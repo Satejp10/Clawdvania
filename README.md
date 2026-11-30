@@ -8,13 +8,13 @@
 
 ### ▶ [**Play it in your browser**](https://satejp10.github.io/Clawdvania/)
 
-No install, no build step, nothing to download — it's one HTML file.
+No install, no build step, nothing to download: the current version is one HTML file.
 
 [![Clawdvania — the title screen, dusk over the autumn hills](docs/screenshot.png)](https://satejp10.github.io/Clawdvania/)
 
-**A five-minute walk home at dusk**, starring **Clawd**, the orange pixel-crab. Cross the autumn hills as the light fades, gather the wisps that drift along the way (they'll orbit you and light your path), rest on the bench at the overlook, and make it to the cottage before dark. Inspired by the quiet moments of *Ori* and *Hollow Knight* — none of the combat, all of the atmosphere.
+**A five-minute walk home at dusk**, starring **Clawd**, the orange pixel-crab. Cross the autumn hills as the light fades, gather the wisps that drift along the way (they'll orbit you and light your path), rest on the bench at the overlook, and make it to the cottage before dark. Inspired by the quiet moments of *Ori* and *Hollow Knight*. There's no combat: the walk is all atmosphere.
 
-**Single self-contained `index.html`.** Vanilla JS + Canvas 2D. No engine, no build step, no asset files — Clawd is an inline pixel-array sprite and the world is entirely procedural. Open the file in a browser and play.
+**How it's built today:** one self-contained `index.html`, vanilla JS and Canvas 2D, with no engine, build step or asset files. Clawd is an inline pixel-array sprite and the world is entirely procedural. Open the file in a browser and play.
 
 **Look:** a painterly *Autumn Dusk* atmosphere (an indigo sky with an amber glow on the horizon where the sun has just set, three ranges of parallax hills and trees, the lit cottage waiting on the far hill from the very first screen, drifting leaves, soft turf) rendered smooth at the screen's own resolution, up to 2× (HiDPI/`devicePixelRatio`-aware, so it's sharp, not pixelated). Clawd himself stays crisp pixel art as a deliberate contrast, drawn at a whole number of screen pixels per sprite pixel so his pixels stay even as he moves.
 
@@ -58,4 +58,4 @@ The gaps in the ground are **ditches, not pits**: the first two bottom out in ea
 
 **Version 0.3**, shown in the bottom-right corner of the game.
 
-The walk home is complete: title, wisps, an optional ravine, deepening dusk, bench vista, an ending where Clawd steps inside and the walk can start over, and fully synthesized audio (wind, footsteps, pentatonic chimes, an ending swell) — still one file, zero assets. Feel-tuning continues; whatever comes after the walk comes later.
+The walk home is complete: title, wisps, an optional ravine, deepening dusk, bench vista, an ending where Clawd steps inside and the walk can start over, and fully synthesized audio (wind, footsteps, pentatonic chimes, an ending swell), all in one file with zero assets. Feel-tuning continues; whatever comes after the walk comes later.

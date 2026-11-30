@@ -1,11 +1,12 @@
 # Clawdvania: features
 
-Every feature in one place: what's built, what's planned, what's only an idea, and what's
-been ruled out. The details live in the linked plans, [`LOG.md`](LOG.md) and
-[`AUDIT.md`](../../AUDIT.md); this file is the index. When a feature changes state, or the
-owner suggests a new one, update this file in the same commit.
+Every feature in one place: what's built, what's planned and what's only an idea. Nothing is
+ruled out: on 2026-11-30 the owner lifted every rule on what the game can be and how it's
+built, so each idea is judged on its merits. The details live in the linked plans,
+[`LOG.md`](LOG.md) and [`AUDIT.md`](../../AUDIT.md); this file is the index. When a feature
+changes state, or the owner suggests a new one, update this file in the same commit.
 
-Last updated 2026-11-25, with v0.3 live.
+Last updated 2026-11-30, with v0.3 live.
 
 ## Built
 
@@ -39,7 +40,7 @@ notes are left, and once they're built the game is "stable".
 
 | Feature | When |
 |---|---|
-| **The open smaller notes in `AUDIT.md`.** Count wisp pickups in the fixed 60 Hz step instead of the render pass, rename `const screen`, respect the reduced-motion setting, and add a LICENSE and a favicon. | After the owner's verdict on the WebGL prototype (built 2026-11-25, see Ideas), because two of them (`const screen`, reduced motion) touch the drawing code it would replace. The last item on the "stable" list. |
+| **The open smaller notes in `AUDIT.md`.** Count wisp pickups in the fixed 60 Hz step instead of the render pass, rename `const screen`, respect the reduced-motion setting, and add a LICENSE and a favicon. | After the owner decides whether to roll out the WebGL prototype (see Ideas), because two of them (`const screen`, reduced motion) touch the drawing code it would replace. The last item on the "stable" list. |
 | **The claude-works submission.** | Paused until the game is "stable" (the owner's call, 2026-08-01). |
 
 ## Ideas
@@ -52,10 +53,11 @@ Not agreed and not planned. Each one needs the owner's yes, then a plan.
 look had been tried. On 2026-11-25 the owner judged v0.3 still too crude, and said it doesn't use
 what Opus 5.5 can do with animation, so that condition is met.*
 
-**Prototype built 2026-11-25, waiting on the owner's verdict.** The owner said go the same day.
-It's a separate file with v0.3's game logic untouched, polished on one screen (the title and the
-first stretch of the walk) but playable to the end: `plans/webgl.md`. Judged from a side-by-side
-video with v0.3 in `review/webgl-prototype/`. In it:
+**Prototype built 2026-11-25 and merged in Satejp10/Clawdvania#25, but not live.** The owner
+said go the same day, and on 2026-11-30 called it "a visible improvement". No rollout decision
+yet. It's a separate file with v0.3's game logic untouched, polished on one screen (the title
+and the first stretch of the walk) but playable to the end: `plans/webgl.md`. Judged from a
+side-by-side video with v0.3 in `review/webgl-prototype/`. In it:
 
 - **Light that lights things.** The wisps, Clawd's lantern and the cottage window light the
   ground, the trees and Clawd, and the dusk closes in around them.
@@ -80,18 +82,21 @@ mechanic, not planned.*
 - A new move from the air: Clawd drives straight down, like Hollow Knight's Desolate Dive,
   and a cracked floor breaks under him to open a secret area.
 
-Settled by the owner, 2026-11-24, for if it's ever planned:
+Settled by the owner, 2026-11-24, for if it's ever planned. The first two rested on rules
+lifted on 2026-11-30, so they're open again:
 
-- **A slam, not a slash.** The game has no combat.
-- **Small pockets, not a second area,** like the ravine's hollows.
+- **A slam, not a slash,** under the no-combat rule.
+- **Small pockets, not a second area,** like the ravine's hollows, under the one-area rule.
 - **Clawd has the move from the start,** like the double jump and the cling.
 
 Still to settle before planning (suggestions):
 
 - **Controls.** Down isn't used on the keyboard today, so Down in the air could trigger it.
   Phones only have left, right and jump, so they'd need a fourth button.
-- **Safety.** Every secret area needs a way out with plain jumps. Broken floors come back on
-  R and on "walk again". `tools/verify.js` has to learn the new move and the new tiles.
+- **Safety.** Today every place Clawd can stand has a way home with plain jumps, and
+  `tools/verify.js` checks it; a secret area would keep that or change the check on purpose.
+  Broken floors come back on R and on "walk again". `tools/verify.js` has to learn the new
+  move and the new tiles.
 
 ### Smaller ideas
 
@@ -107,15 +112,18 @@ Still to settle before planning (suggestions):
 - **A different sound below the ravine's lip,** such as muffled wind or a drip. From the
   ravine plan.
 
-## Ruled out
+### Reopened 2026-11-30
 
-Don't bring these back unless the owner reopens them.
+These were ruled out until 2026-11-30, when the owner lifted every rule on what the game can
+be and how it's built.
 
-- **A second area.** The game is a five-minute walk with one optional ravine (2026-08-01).
-- **Combat.** The README promises "none of the combat".
-- **Gating the walk home behind a move,** like the raised wall of Satejp10/Clawdvania#12
-  (2026-11-16).
-- **A 3D rewrite** (2026-11-18). It would be a different game.
-- **A fail state, a timer or score, or backtracking.** Proposed on 2026-08-01, confirmed by
-  the owner on 2026-11-24. Backtracking means returning to earlier areas; a local trip like
-  the ravine is fine.
+- **A second area** (reopened 2026-11-30). Ruled out on 2026-08-01, when the game was kept to
+  a five-minute walk with one optional ravine.
+- **Combat** (reopened 2026-11-30). Ruled out because the README promised "none of the
+  combat".
+- **Gating the walk home behind a move** (reopened 2026-11-30), like the raised wall of
+  Satejp10/Clawdvania#12. Ruled out on 2026-11-16.
+- **A 3D rewrite** (reopened 2026-11-30). Ruled out on 2026-11-18 as "a different game".
+- **A fail state, a timer or score, or backtracking** (reopened 2026-11-30). Proposed on
+  2026-08-01 and confirmed by the owner on 2026-11-24. Backtracking meant returning to earlier
+  areas; a local trip like the ravine was fine.

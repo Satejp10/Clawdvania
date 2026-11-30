@@ -115,7 +115,8 @@ function searchCore(opts) {
   const realWallAt = wallAt, realAirJumps = T.airJumps;
   // A wisp is picked up within 15px of where it currently is, and it bobs up to 5px away
   // from its spot. So within 10px of the spot is a certain pickup and beyond 20px is a
-  // certain miss; in between depends on the bob, which a level should never rely on.
+  // certain miss; in between depends on the bob, so the reach check fails a wisp that lands
+  // there, whichever way EXPECT says it should go.
   const R_SURE = 10, R_MAYBE = 20;
   const TMAX = 170;                     // ticks before an airborne manoeuvre is abandoned
   const HOLDS = [1e9, 6];               // jump held to the apex, or tapped
