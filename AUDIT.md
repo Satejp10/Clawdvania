@@ -77,7 +77,8 @@ Two aggravating details:
   a full-speed jump carries ~79px).
 - Fill the gaps and move the challenge to the platforms above.
 
-The middle option best matches "none of the combat, all of the atmosphere".
+The middle option best matched the README's line at the time, "none of the combat, all of the
+atmosphere".
 
 ### 2. `R` after the ending leaves the game unfinishable until reload · **high** · ✅ FIXED
 
@@ -204,7 +205,7 @@ softens it slightly.
   drifting leaves are cheap to gate.
 - **No LICENSE file** on a public repo.
 - **No favicon**, so anything serving this over HTTP takes a 404 per load. A one-line
-  emoji data-URI keeps the zero-assets promise intact.
+  emoji data-URI fixes it without adding a file.
 
 ---
 

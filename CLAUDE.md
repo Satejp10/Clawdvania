@@ -22,21 +22,48 @@ as suggestions and don't get built unasked.
 
 ## The project
 
-A single self-contained `index.html` — vanilla JS + Canvas 2D, no engine, no
-build step, no asset files, runs from `file://`. Everything lives in that one
-file; there is nothing to install and no test suite to run. The one tool is
-`tools/verify.js`, a movement checker in plain Node (see below).
+The current build, as facts rather than rules:
+
+- **The live game** is one self-contained `index.html`: vanilla JS drawing with Canvas 2D,
+  with no engine, library, build step or asset files, and it runs from `file://`. Playing it
+  needs nothing installed, and there's no test suite. The checks are `tools/verify.js`, a
+  movement checker in plain Node (see below), and
+  `.claude/context/plans/poster-pass/check.js`, which drives the game in headless Chromium.
+- **A WebGL2 renderer** exists as a prototype, `.claude/context/plans/webgl/prototype.html`,
+  merged in Satejp10/Clawdvania#25 but not live. The owner called it "a visible improvement"
+  on 2026-11-30; whether to roll it out isn't decided. See `.claude/context/plans/webgl.md`.
+- **The game** is a walk home of about five minutes, in one area with an optional ravine
+  under the third ditch (`.claude/context/plans/ravine.md`). It has no combat, fail state,
+  timer or score.
 
 Live at https://satejp10.github.io/Clawdvania/ (GitHub Pages, served from
 `main`). Note the capital C — the lowercase path 404s.
 
-**Scope, decided 2026-08-01:** it's a **portfolio piece**, so when polish and content
-compete, polish wins. It stays a **five-minute vignette** — the agreed vertical addition
-is *one* ravine, not a second area. It's built (2026-11-16): an optional pocket under the
-third ditch, per `.claude/context/plans/ravine.md`. "One file" is locked, but data
-URIs satisfy it, so that constraint doesn't block asset-shaped work. Confirmed 2026-11-24:
-no fail state, no timer or score, and no backtracking, meaning no returning to earlier
-areas (a local trip like the ravine is fine).
+**Decided 2026-11-30: no rules limit what Clawdvania can be or how it's built.** The owner
+lifted all of them, including no combat. Each of these is now an open choice, decided per
+change on its merits: one file with nothing loaded at runtime, no asset files and `file://`;
+no engine, library or build step, and Canvas 2D first; 2D only; no combat; no fail state,
+timer, score or backtracking; nothing gating the walk home, and the ravine optional; a
+five-minute vignette with one area; polish over content. Smaller invariants written as
+"never", "always" or "locked" (the two cottages never on screen together, say) describe the
+current build; they aren't rules.
+
+These habits stay, because they keep sessions honest rather than limit the game:
+
+- End every response with a TLDR (above).
+- Flag suggestions as suggestions, and don't build them unasked.
+- Update `.claude/context/FEATURES.md` in the same commit as a feature change.
+  `.claude/context/LOG.md` stays append-only.
+- Use `tools/verify.js` for movement changes: `--baseline` when the walk shouldn't change,
+  and update `EXPECT` in the same commit when it changes on purpose. Its checks, and
+  `check.js`'s, test today's level; they change when a gameplay change lands.
+- Keep the fixed 60 Hz simulation separate from rendering.
+- Work on a branch and open a draft PR; the owner merges.
+- If a change adds files, a library or a build step, keep `verify.js` and `check.js`
+  working in the same PR.
+
+Older plans, reports and log entries mention rules that were lifted on 2026-11-30. They're
+history; this file and the 2026-11-30 log entry win.
 
 Things worth knowing before changing it:
 
@@ -62,6 +89,5 @@ Things worth knowing before changing it:
 
 `AUDIT.md` tracks known issues and what's still open.
 
-`.claude/context/FEATURES.md` lists every feature: built, planned, ideas and ruled out.
-When a feature changes state, or the owner suggests a new one, update it in the same
-commit.
+`.claude/context/FEATURES.md` lists every feature: built, planned and ideas. When a
+feature changes state, or the owner suggests a new one, update it in the same commit.

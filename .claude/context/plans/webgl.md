@@ -1,6 +1,8 @@
 # WebGL prototype: the look and the animation, judged against v0.3
 
-**Status: built 2026-11-25, waiting on the owner's verdict.** The live game is untouched.
+**Status: built 2026-11-25 and merged in Satejp10/Clawdvania#25; not live.** On 2026-11-30
+the owner called it "a visible improvement". No rollout decision yet. The live game is
+untouched.
 
 The owner said "go" on 2026-11-25 to the proposal in `FEATURES.md` (Ideas): rebuild one
 screen, the title and the first stretch of the walk, with real light, a world that moves and
@@ -101,9 +103,10 @@ its frame times say nothing about a laptop or a phone. The owner's phone is the 
 
 ## Open, for the owner
 
-1. **The verdict**: roll it out, change it, or drop it.
+1. **The verdict**: roll it out, change it, or drop it. On 2026-11-30 the owner called it "a
+   visible improvement" but hasn't decided.
 2. Clawd: stay pixel art, or go smooth?
-3. If it's rolled out: the renderer replaces v0.3's in `index.html` (one file still); the
+3. If it's rolled out: the renderer replaces v0.3's in `index.html`; the
    smaller notes that touch drawing (`const screen`, reduced motion) are done as part of it;
    `poster-pass/check.js`, which reads v0.3's canvas, needs redoing; the README stops saying
    "vanilla Canvas 2D"; and a fallback for browsers without WebGL2 is decided.

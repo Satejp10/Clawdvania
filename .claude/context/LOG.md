@@ -401,3 +401,29 @@ Entry format:
 - open: the owner's verdict (roll out, change or drop); Clawd pixel or smooth; speed on real GPUs and phones is unmeasured (the recording machine draws WebGL on the CPU).
 - next: the owner watches the video in the draft PR (and can open `prototype.html`). The smaller notes wait for the verdict.
 - broke/fixed: the tool that writes PR text turned every image in it into broken text (a WebP, then a GIF), and a link to the MP4 too. Plain links to the JPG stills and to a folder came through, and the images in Satejp10/Clawdvania#23 came through on 2026-11-24. So the PR links the review folder, where GitHub plays the GIF when it's clicked; `record.js` now makes that GIF in place of the WebP. For later PRs: link files or folders, don't embed images.
+
+## 2026-11-30 | session 13 | web
+- decided: the owner lifted every rule on what Clawdvania can be and how it's built, including no combat. Each one is now an open choice, decided per change on its merits. This entry supersedes every earlier entry that set these rules, including 2026-08-01 session 2 (the five-minute vignette with one ravine and no second area, "one file" locked, polish over content, and the proposed no fail state, timer, score or backtracking), 2026-11-12 session 5 (the ravine optional, and an optional pocket must never trap anyone), 2026-11-16 session 6 (no gate on the walk home), 2026-11-18 session 9 (Canvas 2D first, no 3D rewrite), 2026-11-23 session 10 (the two cottages never on screen together) and 2026-11-24 session 11 (no fail state, timer, score or backtracking confirmed; for breakable floors, a slam not a slash and small pockets not a second area).
+- decided: lifted, so these are now open choices:
+  - one self-contained `index.html`; nothing loaded at runtime; no asset files; runs from `file://`
+  - no engine or library; no build step; Canvas 2D first
+  - 2D only (the 2026-11-18 "no 3D rewrite" ruling)
+  - no combat
+  - no fail state, no timer or score, no backtracking
+  - nothing may gate the walk home; the ravine stays optional
+  - a five-minute vignette with one area; no second area
+  - polish beats content
+  - smaller design invariants written as "never", "always" or "locked" (for example, the two cottages never on screen together) now describe the current build; they aren't rules
+- decided: these habits stay, because they keep sessions honest and don't limit the game:
+  - end every response with a TLDR
+  - flag suggestions as suggestions and don't build them unasked
+  - update `FEATURES.md` in the same commit as a feature change; this log stays append-only
+  - use `tools/verify.js` for movement changes: `--baseline` when the walk should not change, and update `EXPECT` in the same commit when it changes on purpose
+  - keep the fixed 60 Hz simulation separate from rendering
+  - work on a branch and open a draft PR; the owner merges
+  - if a change adds files, a library or a build step, keep `verify.js` and `check.js` working in the same PR
+- note: the owner merged Satejp10/Clawdvania#25 on 2026-11-25 at 14:49 UTC (merge `7e1c055`). It added the prototype, its tools, the video and the docs beside the game; `index.html` didn't change, and the live site still serves v0.3.
+- note: the owner's verdict on the WebGL prototype (2026-11-30): "a visible improvement". No rollout decision yet.
+- did: updated the living docs, docs only, no game code. `CLAUDE.md` describes the current build as facts and records this decision. `FEATURES.md` lost its Ruled out section; its five items are under Ideas, each marked "reopened 2026-11-30". The README, `AUDIT.md`, `plans/webgl.md` and one comment in `tools/verify.js` no longer state lifted rules. No comment in `index.html` stated one, so it's unchanged; its link-preview text still says "none of the combat" (page content, not a comment). Old reports, finished plans and past entries here are left as they are.
+- open: roll out, change or drop the prototype; Clawd pixel or smooth; the prototype's speed on real GPUs and phones.
+- next: the owner's call on the prototype. The smaller notes still wait on it.
