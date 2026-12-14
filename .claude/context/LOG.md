@@ -434,3 +434,11 @@ Entry format:
 - did: added `webgl.html` at the repo root, an exact copy of `.claude/context/plans/webgl/prototype.html`. `index.html` is unchanged, and nothing on the main page links to the new address. Loads in headless Chromium with no console errors.
 - note: GitHub Pages serves `main` from the root, so the file goes live when the PR merges. The copy and the original must be kept in step by hand.
 - open: the prototype's speed on the owner's phone; then roll out, change or drop it.
+
+## 2026-12-14 — WebGL version replaces v0.3 as the main game (v0.4)
+
+- asked: the owner tried `/webgl.html` on a phone ("so far so good, its working") and said "yes replae it" to making the WebGL version the main game, with v0.3 kept at its own address.
+- did: `index.html` (v0.3) moved to `v03.html`; `.claude/context/plans/webgl/prototype.html` moved to `index.html`, with its title, corner label (now "v0.4") and the no-WebGL2 message (now links to `v03.html`) changed. `webgl.html` now just redirects to the main page. `docs/screenshot.png` and `docs/thumbnail.png` replaced with `check.js` shots of the new build. CLAUDE.md, README, FEATURES and `plans/webgl.md` updated.
+- did: `check.js` prints SKIP for its pixels and poses checks on the WebGL build, because both read Clawd off v0.3's Canvas 2D sprite, which the WebGL build doesn't draw. They still run and pass on `v03.html`.
+- checked: `node tools/verify.js index.html --baseline v03.html` PASS (6 checks), lockstep 674,462 ticks, 0 differences. `check.js index.html` PASS (8 checks, 2 skipped). `check.js v03.html` PASS (10 checks). The redirect and the no-WebGL2 message checked in headless Chromium.
+- open: the smaller AUDIT notes, now unblocked; Clawd pixel or smooth.

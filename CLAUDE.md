@@ -24,14 +24,18 @@ as suggestions and don't get built unasked.
 
 The current build, as facts rather than rules:
 
-- **The live game** is one self-contained `index.html`: vanilla JS drawing with Canvas 2D,
-  with no engine, library, build step or asset files, and it runs from `file://`. Playing it
+- **The live game** (v0.4, live since 2026-12-14) is one self-contained `index.html`: vanilla
+  JS drawing the world with WebGL2 and the HUD with Canvas 2D, with no engine, library, build
+  step or asset files, and it runs from `file://`. Playing it
   needs nothing installed, and there's no test suite. The checks are `tools/verify.js`, a
   movement checker in plain Node (see below), and
   `.claude/context/plans/poster-pass/check.js`, which drives the game in headless Chromium.
-- **A WebGL2 renderer** exists as a prototype, `.claude/context/plans/webgl/prototype.html`,
-  merged in Satejp10/Clawdvania#25 but not live. The owner called it "a visible improvement"
-  on 2026-11-30; whether to roll it out isn't decided. See `.claude/context/plans/webgl.md`.
+- **The WebGL2 renderer** started as the prototype from Satejp10/Clawdvania#25
+  (`.claude/context/plans/webgl.md`). The owner tried it on a phone and made it the main game
+  on 2026-12-14. **v0.3**, the Canvas 2D build, is kept as a backup at `v03.html`, and the
+  no-WebGL2 message links to it. `webgl.html` only redirects to the main page. `check.js`
+  skips its two sprite checks (pixels, poses) on the WebGL build; they still run on
+  `v03.html`.
 - **The game** is a walk home of about five minutes, in one area with an optional ravine
   under the third ditch (`.claude/context/plans/ravine.md`). It has no combat, fail state,
   timer or score.
