@@ -427,3 +427,10 @@ Entry format:
 - did: updated the living docs, docs only, no game code. `CLAUDE.md` describes the current build as facts and records this decision. `FEATURES.md` lost its Ruled out section; its five items are under Ideas, each marked "reopened 2026-11-30". The README, `AUDIT.md`, `plans/webgl.md` and one comment in `tools/verify.js` no longer state lifted rules. No comment in `index.html` stated one, so it's unchanged; its link-preview text still says "none of the combat" (page content, not a comment). Old reports, finished plans and past entries here are left as they are.
 - open: roll out, change or drop the prototype; Clawd pixel or smooth; the prototype's speed on real GPUs and phones.
 - next: the owner's call on the prototype. The smaller notes still wait on it.
+
+## 2026-12-14 — WebGL prototype at its own address on the live site
+
+- asked: the owner asked to put the prototype on the live site at `/webgl.html`, to test it on a phone before deciding on a rollout.
+- did: added `webgl.html` at the repo root, an exact copy of `.claude/context/plans/webgl/prototype.html`. `index.html` is unchanged, and nothing on the main page links to the new address. Loads in headless Chromium with no console errors.
+- note: GitHub Pages serves `main` from the root, so the file goes live when the PR merges. The copy and the original must be kept in step by hand.
+- open: the prototype's speed on the owner's phone; then roll out, change or drop it.

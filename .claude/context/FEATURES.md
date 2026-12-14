@@ -68,6 +68,12 @@ side-by-side video with v0.3 in `review/webgl-prototype/`. In it:
   smooth.
 - **Finish:** bloom and tone mapping.
 
+**On the live site for testing from 2026-12-14** at
+https://satejp10.github.io/Clawdvania/webgl.html (once the PR merges), so the owner can try it
+on a phone. `webgl.html` at the repo root is a plain copy of `plans/webgl/prototype.html`; the
+main page is still v0.3 and nothing links to the new address. Change the prototype in one place
+and copy it over, or the two drift.
+
 It took one session. Not yet known: its speed on real GPUs and phones (the recording machine
 draws WebGL on the CPU). Open: roll it out, change it or drop it, and whether Clawd stays pixel
 art.
