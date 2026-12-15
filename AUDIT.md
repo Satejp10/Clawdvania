@@ -188,24 +188,30 @@ softens it slightly.
 - ~~**`wispCount >= 12` is hardcoded** in the end card (`index.html:1469`). Should be
   `WISP_SPOTS.length` — add a thirteenth wisp and the "every last wisp" line silently
   stops being reachable.~~ ✅ **Fixed** — now reads `WISP_SPOTS.length`.
-- **Gameplay state lives in the render pass.** `updateWisps` (`index.html:1335`) sets
+- ~~**Gameplay state lives in the render pass.** `updateWisps` (`index.html:1335`) sets
   `wispCount` and gates the ending, but runs from `render()` on variable `dt` rather
   than in the fixed-step loop. The margin is comfortable today (~7px of player movement
   per render frame at 20 FPS against a 15px pickup radius), but collection is
-  framerate-dependent, which the rest of the sim carefully isn't.
+  framerate-dependent, which the rest of the sim carefully isn't.~~ ✅ **Fixed** in v0.4
+  (2026-12-15): pickup is `collectWisps()`, run every fixed step after `updatePlayer`. The
+  wisps' bob is still visual, in `updateWisps`. v0.3 (`v03.html`) keeps the old way.
 - **`render()` mutates `game.t`, `playT`, `game.tfade`, `game.endT`.** Documented and
   coherent, but the sim/render split is leakier than the comments imply.
-- **`const screen` shadows `window.screen`** (`index.html:1165`). There's already a
+- ~~**`const screen` shadows `window.screen`** (`index.html:1165`). There's already a
   comment and a `window.screen` workaround at the orientation lock — rename it (`cvs`)
-  rather than keep working around it.
+  rather than keep working around it.~~ ✅ **Fixed** in v0.4: renamed `cvs`.
 - ~~**After the ending you can walk right past the cottage** to the boundary wall.~~ ✅ **Fixed**
   in v0.2: input is ignored once the ending starts, so Clawd stays at the door and goes inside.
-- **No `prefers-reduced-motion` handling.** The whole game is motion, so a full
+- ~~**No `prefers-reduced-motion` handling.** The whole game is motion, so a full
   accommodation isn't realistic, but the title card's `tilt` keyframe animation and the
-  drifting leaves are cheap to gate.
-- **No LICENSE file** on a public repo.
-- **No favicon**, so anything serving this over HTTP takes a 404 per load. A one-line
-  emoji data-URI fixes it without adding a file.
+  drifting leaves are cheap to gate.~~ ✅ **Fixed** in v0.4: with reduce motion on, the
+  rotate-your-phone card doesn't animate and no leaves fall. Grass, clouds, wisps and
+  fireflies still move.
+- ~~**No LICENSE file** on a public repo.~~ ✅ **Fixed** 2026-12-15: `LICENSE`, all rights
+  reserved (the owner's choice).
+- ~~**No favicon**, so anything serving this over HTTP takes a 404 per load. A one-line
+  emoji data-URI fixes it without adding a file.~~ ✅ **Fixed**: a 🦀 data-URI icon in
+  `index.html` and `v03.html`.
 
 ---
 

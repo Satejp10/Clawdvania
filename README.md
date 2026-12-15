@@ -59,3 +59,7 @@ The gaps in the ground are **ditches, not pits**: the first two bottom out in ea
 **Version 0.4** (the WebGL version, live since 2026-12-14), shown in the bottom-right corner of the game.
 
 The walk home is complete: title, wisps, an optional ravine, deepening dusk, bench vista, an ending where Clawd steps inside and the walk can start over, and fully synthesized audio (wind, footsteps, pentatonic chimes, an ending swell), all in one file with zero assets. Feel-tuning continues; whatever comes after the walk comes later.
+
+## License
+
+All rights reserved. See [`LICENSE`](LICENSE).
