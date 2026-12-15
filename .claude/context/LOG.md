@@ -449,3 +449,8 @@ Entry format:
 - did: wisp pickup moved out of `render()` into `collectWisps()`, run every fixed 60 Hz step after `updatePlayer`, so collection no longer depends on the frame rate. `const screen` renamed `cvs`, and the orientation lock uses plain `screen` again. With the reduce-motion setting on, the rotate-your-phone card holds still and no leaves fall. A 🦀 data-URI favicon in `index.html` and `v03.html`. `check.js`'s `H.ticks` now picks up wisps each step, as `frame()` does. AUDIT and FEATURES updated.
 - checked: `verify.js index.html --baseline v03.html` PASS (6 checks, 0 differences over 674,462 ticks). `check.js` PASS on `index.html` (8, 2 skipped) and `v03.html` (10). In headless Chromium: walking right from the spawn with no render calls picks up the first wisp; with reduced motion emulated there are 0 leaves and the card's animation is off; no page errors.
 - open: the LICENSE, waiting on the owner's choice (MIT recommended).
+
+## 2026-12-15 — LICENSE
+
+- decided: the owner picked "All rights reserved" for the repo's license (MIT was offered and recommended).
+- did: added `LICENSE` (copyright 2026 Satej Patil, all rights reserved) and a License line in the README. AUDIT's last smaller note is struck through, and FEATURES marks the smaller notes done.

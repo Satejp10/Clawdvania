@@ -41,7 +41,7 @@ notes are left, and once they're built the game is "stable".
 
 | Feature | When |
 |---|---|
-| **The open smaller notes in `AUDIT.md`.** Count wisp pickups in the fixed 60 Hz step instead of the render pass, rename `const screen`, respect the reduced-motion setting, and add a LICENSE and a favicon. | In progress 2026-12-15: wisp pickup, the rename, reduced motion and the favicon are done in v0.4; the LICENSE waits on the owner's choice. The last item on the "stable" list. |
+| **The open smaller notes in `AUDIT.md`.** Count wisp pickups in the fixed 60 Hz step instead of the render pass, rename `const screen`, respect the reduced-motion setting, and add a LICENSE and a favicon. | Done 2026-12-15 in v0.4: wisp pickup, the rename, reduced motion, the favicon, and a LICENSE (all rights reserved, the owner's choice). The last item on the "stable" list. |
 | **The claude-works submission.** | Paused until the game is "stable" (the owner's call, 2026-08-01). |
 
 ## Ideas

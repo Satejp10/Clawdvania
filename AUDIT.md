@@ -207,7 +207,8 @@ softens it slightly.
   drifting leaves are cheap to gate.~~ ✅ **Fixed** in v0.4: with reduce motion on, the
   rotate-your-phone card doesn't animate and no leaves fall. Grass, clouds, wisps and
   fireflies still move.
-- **No LICENSE file** on a public repo. Waiting on the owner's choice of license.
+- ~~**No LICENSE file** on a public repo.~~ ✅ **Fixed** 2026-12-15: `LICENSE`, all rights
+  reserved (the owner's choice).
 - ~~**No favicon**, so anything serving this over HTTP takes a 404 per load. A one-line
   emoji data-URI fixes it without adding a file.~~ ✅ **Fixed**: a 🦀 data-URI icon in
   `index.html` and `v03.html`.
