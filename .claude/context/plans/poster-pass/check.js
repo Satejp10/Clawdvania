@@ -18,6 +18,9 @@
  *             real render() draws, not worked out separately)
  *   errors    no page errors anywhere
  *
+ * pixels and poses test v0.3's Canvas 2D sprite, so on the WebGL build (v0.4 on) they print
+ * SKIP; run the script on v03.html to exercise them.
+ *
  * What it writes to outdir (default ./poster-pass-shots), for a person to look at:
  *   title, walk, bench, door, closing, ravine .png   at 1280x720
  *   docs-screenshot.png  (1536x864) and docs-thumbnail.png (1200x750), framed like the
@@ -37,6 +40,10 @@ fs.mkdirSync(outDir, { recursive: true });
 
 const results = [];
 function report(ok, text) { results.push(ok); console.log((ok ? "PASS  " : "FAIL  ") + text); }
+// pixels and poses read Clawd off v0.3's Canvas 2D sprite. The WebGL build (v0.4 on) draws him
+// with WebGL instead, so they don't apply there; they still run on v03.html. Skips aren't counted.
+function skip(text) { console.log("SKIP  " + text); }
+const isWebGL = (page) => page.evaluate(() => typeof gl !== "undefined");
 
 // Moments to photograph. Each runs inside the page with the helper H (see setup below).
 // Positions are design px: Clawd's hitbox top-left.
@@ -136,6 +143,7 @@ async function checkEnding(page) {
 
 async function checkPixels(page) {
   await load(page);
+  if (await isWebGL(page)) return skip("pixels: WebGL build, Clawd isn't drawn as a Canvas 2D sprite");
   const at = await page.evaluate(() => {
     H.begin(); H.put(49, 374); H.ticks(30); render(60, STEP);
     const k = Math.max(1, Math.round(S));
@@ -163,6 +171,7 @@ async function checkPixels(page) {
 // is looked up in BAKED to get its pose set and frame.
 async function checkPoses(page) {
   await load(page);
+  if (await isWebGL(page)) return skip("poses: WebGL build, Clawd isn't drawn from the baked pose frames");
   const drawn = await page.evaluate(() => {
     const names = new Map();
     for (const [set, frames] of Object.entries(BAKED))

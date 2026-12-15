@@ -1,0 +1,2005 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Clawdvania</title>
+<meta name="description" content="Clawd the pixel crab walks home at dusk. Metroidvania movement, none of the combat. One HTML file, zero assets, vanilla Canvas 2D.">
+<meta name="theme-color" content="#1a1526">
+<!-- Link previews. These are read by crawlers only — the game never fetches the
+     image, so it still runs from file:// with nothing to load. The URL has to be
+     absolute because a crawler resolves it against its own host, not this page. -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Clawdvania">
+<meta property="og:url" content="https://satejp10.github.io/Clawdvania/">
+<meta property="og:title" content="Clawdvania — a walk home at dusk">
+<meta property="og:description" content="Clawd the pixel crab walks home at dusk. Metroidvania movement, none of the combat. One HTML file, zero assets, vanilla Canvas 2D.">
+<meta property="og:image" content="https://satejp10.github.io/Clawdvania/docs/thumbnail.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="750">
+<meta property="og:image:alt" content="The Clawdvania title screen: dusk over autumn hills, drifting leaves and wisps, with Clawd the orange pixel crab on the ground at the left.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Clawdvania — a walk home at dusk">
+<meta name="twitter:description" content="Clawd the pixel crab walks home at dusk. Metroidvania movement, none of the combat. One HTML file, zero assets, vanilla Canvas 2D.">
+<meta name="twitter:image" content="https://satejp10.github.io/Clawdvania/docs/thumbnail.png">
+<meta name="twitter:image:alt" content="The Clawdvania title screen: dusk over autumn hills, with Clawd the orange pixel crab on the ground at the left.">
+<style>
+  html, body { margin: 0; padding: 0; height: 100%; background: #000; overflow: hidden;
+               overscroll-behavior: none; touch-action: none; user-select: none; -webkit-user-select: none; }
+  canvas { display: block; position: absolute; left: 0; top: 0; image-rendering: auto; touch-action: none; }
+
+  /* --- touch controls (shown only on coarse-pointer devices, see JS) --- */
+  #touch { display: none; position: fixed; inset: 0; pointer-events: none; z-index: 5;
+           font-family: system-ui, sans-serif; }
+  #touch.on { display: block; }
+  .tbtn {
+    position: absolute; pointer-events: auto; touch-action: none;
+    display: flex; align-items: center; justify-content: center;
+    border-radius: 50%; border: 1.5px solid rgba(238,197,132,0.35);
+    background: radial-gradient(circle at 35% 30%, rgba(70,58,82,0.55), rgba(26,21,38,0.65));
+    color: rgba(238,197,132,0.85);
+    box-shadow: 0 2px 10px rgba(0,0,0,0.35);
+    -webkit-tap-highlight-color: transparent;
+  }
+  .tbtn:active, .tbtn.held { background: radial-gradient(circle at 35% 30%, rgba(201,138,74,0.55), rgba(43,35,56,0.7));
+                             border-color: rgba(238,197,132,0.7); color: #ffe9c4; }
+  .tbtn svg { width: 46%; height: 46%; fill: currentColor; }
+  #tLeft  { left: max(4vw, env(safe-area-inset-left)); bottom: 6vh; width: 17vmin; height: 17vmin; }
+  #tRight { left: calc(max(4vw, env(safe-area-inset-left)) + 20vmin); bottom: 6vh; width: 17vmin; height: 17vmin; }
+  #tJump  { right: max(5vw, env(safe-area-inset-right)); bottom: 7vh; width: 21vmin; height: 21vmin; }
+
+  /* --- portrait "rotate your device" overlay (touch devices only) --- */
+  #rotate { display: none; position: fixed; inset: 0; z-index: 10;
+            background: linear-gradient(#31406b, #5d5a7e 55%, #a5776c 90%, #c99a6d);
+            color: #ffe9c4; text-align: center;
+            font-family: system-ui, sans-serif; }
+  #rotate .inner { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); }
+  #rotate .phone { font-size: 64px; display: inline-block; animation: tilt 1.6s ease-in-out infinite; }
+  @keyframes tilt { 0%, 25% { transform: rotate(0deg); } 60%, 100% { transform: rotate(90deg); } }
+  body.portrait-touch #rotate { display: block; }
+
+  /* --- build version, bottom-right; the same number is in README.md --- */
+  #build-version { position: fixed; right: 10px; bottom: 8px; z-index: 6; pointer-events: none;
+                   padding: 2px 7px; border-radius: 6px; background: rgba(26,21,38,0.55);
+                   color: rgba(238,197,132,0.85); font: 12px/1.4 system-ui, sans-serif;
+                   letter-spacing: 0.04em; user-select: none; }
+  #touch.on ~ #build-version { display: none; }  /* touch screens: the jump button sits in this corner */
+</style>
+</head>
+<body>
+<canvas id="screen"></canvas>
+<div id="touch">
+  <div class="tbtn" id="tLeft"><svg viewBox="0 0 24 24"><path d="M15.5 4.5 8 12l7.5 7.5 1.8-1.8L11.6 12l5.7-5.7z"/></svg></div>
+  <div class="tbtn" id="tRight"><svg viewBox="0 0 24 24"><path d="M8.5 4.5 16 12l-7.5 7.5-1.8-1.8L12.4 12 6.7 6.3z"/></svg></div>
+  <div class="tbtn" id="tJump"><svg viewBox="0 0 24 24"><path d="M12 4l6.5 6.5-1.8 1.8L13 8.6V20h-2V8.6l-3.7 3.7-1.8-1.8z"/></svg></div>
+</div>
+<div id="build-version">v0.3</div>
+<div id="rotate"><div class="inner">
+  <div class="phone">📱</div>
+  <div style="margin-top:14px;font-size:18px;font-weight:600">Rotate your device</div>
+  <div style="margin-top:6px;font-size:13px;opacity:.75">Clawdvania plays in landscape</div>
+</div></div>
+<script>
+"use strict";
+
+// ============================================================================
+// TUNING — every feel constant lives here. Tweak, refresh, replay.
+// Units: px, px/s, px/s^2, seconds (ms where named *Ms).
+// ============================================================================
+const TUNING = {
+  // Run
+  runMax: 140,            // px/s top ground speed
+  groundAccelTime: 0.10,  // s to reach runMax on ground
+  airControl: 0.75,       // fraction of ground accel while airborne
+  groundFriction: 1600,   // px/s^2 decel when no input on ground
+  airFriction: 350,       // px/s^2 decel when no input in air
+
+  // Jump (gravity + jump velocity are DERIVED from these two)
+  jumpApexTiles: 3.25,    // apex height in tiles
+  timeToApex: 0.32,       // s from takeoff to apex
+  fallGravityMult: 1.7,   // gravity multiplier while falling
+  jumpCutMult: 0.4,       // vy multiplier on jump release while rising
+  maxFallSpeed: 300,      // px/s fall cap (also anti-tunneling)
+
+  // Wall cling — hold the direction INTO the wall to hang on (Mantis Claw style).
+  // Let go of that direction and Clawd drops; tap jump and he kicks off.
+  wallSlideSpeed: 40,     // px/s the cling slides down at
+  wallJumpMult: 0.98,     // fraction of JUMP_VEL on a kick-off
+  wallJumpVx: 155,        // px/s pushed away from the wall
+  wallLockMs: 130,        // horizontal input ignored after a kick-off, so you clear the wall
+  wallCoyoteMs: 90,       // grace to still kick off just after sliding past the wall's end
+
+  // Double jump — one extra beat in the air. Refreshed by ground contact AND by
+  // catching a wall, so a cling-and-kick chain never strands you without it.
+  airJumps: 1,            // extra jumps between one wall/ground touch and the next
+  airJumpMult: 0.86,      // fraction of JUMP_VEL — lighter than a standing jump
+
+  // Forgiveness — the stuff "feels good" is made of
+  coyoteMs: 100,          // grace after walking off a ledge
+  jumpBufferMs: 120,      // early jump press remembered before landing
+
+  // Player
+  hitboxW: 14,
+  hitboxH: 10,
+
+  // Camera
+  camLerp: 0.12,          // per-tick lerp factor toward focus (at 60Hz)
+  camDeadzoneX: 24,       // px half-width the focus can wander without pull
+  camDeadzoneY: 12,
+  camLookahead: 40,       // px shifted toward facing direction
+
+  // Sprite
+  idleFps: 3,             // idle breathe animation speed
+  scuttleFps: 10,         // scuttle animation speed
+  apexPoseVy: 80,         // px/s: slower than this, up or down, shows the top-of-jump pose
+};
+
+// ============================================================================
+// Constants (not feel — structure)
+// ============================================================================
+const VIEW_W = 512, VIEW_H = 288;   // design viewport (16:9). Smaller = more zoomed-in.
+const TILE = 16;
+const STEP = 1 / 60;
+
+// Derived jump physics: h = 1/2 g t^2  =>  g = 2h/t^2 ; v = g t = 2h/t
+const APEX_PX  = TUNING.jumpApexTiles * TILE;
+const GRAV_RISE = 2 * APEX_PX / (TUNING.timeToApex * TUNING.timeToApex);
+const JUMP_VEL  = 2 * APEX_PX / TUNING.timeToApex;
+
+// ============================================================================
+// Level — array of strings, 1 char per tile. '#' solid, '.' empty, 'P' spawn,
+// ':' hollow (empty, but roofed: the baker paints rock behind it so the sky
+// doesn't show through the hillside).
+// 112 wide x 38 tall. The walk is rows 0-26; rows 26-37 are the ravine.
+// Cols 89-110: the homecoming meadow (cottage is drawn art, not tiles).
+// Row 16 cols 20-23: secret ledge. Perch at 85-88 is the vista bench.
+// The first two gaps in rows 24-25 are ditches, not pits: row 26 is solid under
+// them, so they bottom out in drawn earth two tiles down. Step in, hop out (or
+// cling your way up the side).
+// The third gap (cols 68-72) is the mouth of the ravine, an optional side pocket
+// under the walk. The gorge drops to a floor at row 36, with one-tile rungs on
+// alternating walls every two rows, so plain jumps climb back out. Off its left
+// side, through a door at col 67 rows 34-35, are two roofed hollows: a grotto
+// (cols 62-66) and a three-wide chimney (cols 58-60). See RAVINE below.
+// Cols 0 and 111 are empty above the floor: solidAt already bounds the room, so
+// tiles there only baked into dark pillars standing in the sky. The floor rows
+// keep theirs — blanking those would open a one-tile well at each end.
+// ============================================================================
+const LEVEL = [
+  "................................................................................................................",
+  "................................................................................................................",
+  "................................................................................................................",
+  "................................................................................................................",
+  "................................................................................................................",
+  "................................................................................................................",
+  "................................................................................................................",
+  "................................................................................................................",
+  "................................................................................................................",
+  "................................................................................................................",
+  "................................................................................................................",
+  "................................................................................................................",
+  "................................................................................................................",
+  "................................................................................................................",
+  "................................................................................................................",
+  "................................................................................................................",
+  "....................####........................................................................................",
+  ".....................................................................................####.......................",
+  ".....................................#####......................................................................",
+  "..............#####.............................................................................................",
+  "..................................###.........................####..............####............................",
+  "......#####.................................##......###.........................................................",
+  "..............................####..........##.............##.............####..................................",
+  "...P..........................####..........##.............##...................................................",
+  "####################....######################....##################.....#######################################",
+  "####################....######################....##################.....#######################################",
+  "####################################################################....########################################",
+  "##########################################################:::#######.....#######################################",
+  "##########################################################:::########....#######################################",
+  "##########################################################:::#######.....#######################################",
+  "##########################################################:::#:::::#....########################################",
+  "##########################################################:::#:::::#.....#######################################",
+  "##########################################################:::#:::::##....#######################################",
+  "##########################################################:::::::::#.....#######################################",
+  "##########################################################::::::::::....########################################",
+  "##########################################################::::::::::....########################################",
+  "################################################################################################################",
+  "################################################################################################################",
+];
+
+// Parse level
+const ROOM_W = LEVEL[0].length * TILE;
+const ROOM_H = LEVEL.length * TILE;
+// The walk happens in the top 27 rows; everything below them is the ravine.
+// The surface camera still clamps to SURFACE_H, so the walk is framed as it always was.
+const SURFACE_H = 27 * TILE;
+const RAVINE = {
+  x0: 58 * TILE, x1: 73 * TILE,             // inside faces of its outer walls
+  gorgeX0: 68 * TILE, gorgeX1: 73 * TILE,   // the open slot under the ditch
+  lipY: 24 * TILE,                          // the surface line it is cut into
+  floorY: 36 * TILE,                        // its floor
+  panTime: 0.5,                             // s for the camera to tilt down into it, or back up
+};
+RAVINE.camX = (RAVINE.x0 + RAVINE.x1) / 2 - VIEW_W / 2;   // one fixed frame that shows all of it
+let SPAWN = { x: 3 * TILE, y: 13 * TILE };
+for (let r = 0; r < LEVEL.length; r++) {
+  if (LEVEL[r].length !== LEVEL[0].length) console.error("LEVEL row " + r + " has length " + LEVEL[r].length + ", expected " + LEVEL[0].length);
+  const c = LEVEL[r].indexOf("P");
+  if (c >= 0) SPAWN = { x: c * TILE + (TILE - TUNING.hitboxW) / 2, y: (r + 1) * TILE - TUNING.hitboxH };
+}
+
+function solidAt(px, py) {
+  if (px < 0 || px >= ROOM_W) return true;      // side walls
+  if (py < 0) return false;                     // open sky
+  if (py >= ROOM_H) return true;                // solid below room
+  const ch = LEVEL[(py / TILE) | 0][(px / TILE) | 0];
+  return ch === "#";
+}
+
+// ============================================================================
+// Clawd sprite — inline pixel arrays, zero asset files.
+// Palette: . transparent  d dark-coral  o coral  l light  w white  b black
+// Frames are drawn facing RIGHT; flipped at draw time when facing left.
+// ============================================================================
+const PALETTE = {
+  d: "#a94a2d",
+  o: "#d97757",  // Claude coral
+  l: "#f09b7d",
+  w: "#ffffff",
+  b: "#1d130e",
+};
+
+const SPR_W = 16, SPR_H = 12;
+
+// Body poses only — eyes are stamped on at bake time (see EYES below), so
+// 10 poses x 4 expressions never has to be hand-drawn.
+// Boxy official Clawd: flat coral slab, side nubs, four stub legs.
+//
+// A frame may carry `hold: <seconds>` to override its set's baseline rate (see
+// ANIM_FPS / TIMING below). Even cadence is the default; uneven holds are how an
+// anticipation frame gets to sit while the frames around it snap past. `jump` is
+// the set that uses them: its launch frame holds for 3 ticks, then the rise holds
+// for as long as Clawd keeps rising.
+const BODY = {
+  idle: [
+    { eyeY: 3, rows: [
+      "................",
+      "..oooooooooooo..",
+      "..oooooooooooo..",
+      "..oooooooooooo..",
+      "oooooooooooooooo",
+      "oooooooooooooooo",
+      "..oooooooooooo..",
+      "..oooooooooooo..",
+      "..oooooooooooo..",
+      "...oo.oo.oo.oo..",
+      "...oo.oo.oo.oo..",
+      "...oo.oo.oo.oo..",
+    ]},
+    { eyeY: 4, rows: [   // breathe: body settles 1px, legs compress
+      "................",
+      "................",
+      "..oooooooooooo..",
+      "..oooooooooooo..",
+      "..oooooooooooo..",
+      "oooooooooooooooo",
+      "oooooooooooooooo",
+      "..oooooooooooo..",
+      "..oooooooooooo..",
+      "..oooooooooooo..",
+      "...oo.oo.oo.oo..",
+      "...oo.oo.oo.oo..",
+    ]},
+  ],
+  scuttle: [
+    { eyeY: 3, rows: [   // legs 1 & 3 planted
+      "................",
+      "..oooooooooooo..",
+      "..oooooooooooo..",
+      "..oooooooooooo..",
+      "oooooooooooooooo",
+      "oooooooooooooooo",
+      "..oooooooooooo..",
+      "..oooooooooooo..",
+      "..oooooooooooo..",
+      "...oo.oo.oo.oo..",
+      "...oo.oo.oo.oo..",
+      "...oo....oo.....",
+    ]},
+    { eyeY: 3, rows: [   // all planted
+      "................",
+      "..oooooooooooo..",
+      "..oooooooooooo..",
+      "..oooooooooooo..",
+      "oooooooooooooooo",
+      "oooooooooooooooo",
+      "..oooooooooooo..",
+      "..oooooooooooo..",
+      "..oooooooooooo..",
+      "...oo.oo.oo.oo..",
+      "...oo.oo.oo.oo..",
+      "...oo.oo.oo.oo..",
+    ]},
+    { eyeY: 3, rows: [   // legs 2 & 4 planted
+      "................",
+      "..oooooooooooo..",
+      "..oooooooooooo..",
+      "..oooooooooooo..",
+      "oooooooooooooooo",
+      "oooooooooooooooo",
+      "..oooooooooooo..",
+      "..oooooooooooo..",
+      "..oooooooooooo..",
+      "...oo.oo.oo.oo..",
+      "...oo.oo.oo.oo..",
+      "......oo....oo..",
+    ]},
+  ],
+  // In the air the set follows the arc (see airPose): `jump` going up, `top` near the
+  // apex, `fall` coming down. `jump` runs on its own clock, started by the jump itself.
+  jump: [
+    { eyeY: 5, hold: 0.06, rows: [   // launch: gathered low, legs bent out. The anticipation:
+      "................",            // shown while the jump is already under way, so nothing
+      "................",            // waits for it. 0.06 s falls between the 3rd and 4th
+      "................",            // tick, so it lasts exactly 3 ticks.
+      "..oooooooooooo..",
+      "..oooooooooooo..",
+      "..oooooooooooo..",
+      "oooooooooooooooo",
+      "oooooooooooooooo",
+      "..oooooooooooo..",
+      "..oooooooooooo..",
+      "..oooooooooooo..",
+      "..oo..oo.oo..oo.",
+    ]},
+    { eyeY: 1, hold: Infinity, rows: [   // rise: eyes up, arms swept down, legs trailing.
+      "..oooooooooooo..",                // Held until the arc turns over.
+      "..oooooooooooo..",
+      "..oooooooooooo..",
+      "..oooooooooooo..",
+      "..oooooooooooo..",
+      "oooooooooooooooo",
+      "oooooooooooooooo",
+      "..oooooooooooo..",
+      "...oo.oo.oo.oo..",
+      "...oo.oo.oo.oo..",
+      "...o..o..o..o...",
+      "................",
+    ]},
+  ],
+  top: [
+    { eyeY: 3, rows: [   // legs splayed, dangling (v0.2's one air pose)
+      "................",
+      "..oooooooooooo..",
+      "..oooooooooooo..",
+      "..oooooooooooo..",
+      "oooooooooooooooo",
+      "oooooooooooooooo",
+      "..oooooooooooo..",
+      "..oooooooooooo..",
+      "..oooooooooooo..",
+      "...oo.oo.oo.oo..",
+      "...oo.......oo..",
+      "................",
+    ]},
+  ],
+  fall: [
+    { eyeY: 4, rows: [   // arms flung up, eyes on the ground, legs reaching for it
+      "................",
+      "o.oooooooooooo.o",
+      "oooooooooooooooo",
+      "..oooooooooooo..",
+      "..oooooooooooo..",
+      "..oooooooooooo..",
+      "..oooooooooooo..",
+      "..oooooooooooo..",
+      "..oooooooooooo..",
+      "...oo.oo.oo.oo..",
+      "...oo.oo.oo.oo..",
+      "...oo.oo.oo.oo..",
+    ]},
+  ],
+  // Drawn hooked onto a wall on the RIGHT (flipped for a left-hand wall):
+  // wall-side legs reach out and grip, far-side legs tuck up under the shell.
+  cling: [
+    { eyeY: 3, rows: [
+      "................",
+      "..oooooooooooo..",
+      "..oooooooooooo.o",
+      "..oooooooooooo..",
+      "oooooooooooooooo",
+      "oooooooooooooooo",
+      "..oooooooooooo.o",
+      "..oooooooooooo..",
+      "..oooooooooooo.o",
+      "....oo.oo.oo.oo.",
+      "........oo.oo...",
+      "................",
+    ]},
+  ],
+};
+
+// Eye variants, drawn for the LEFT eye and mirrored for the right.
+// dx = offset from the eye anchor column, dy = offset from the frame's eyeY.
+const EYE_L_COL = 5, EYE_R_COL = 10;
+const EYES = {
+  open:  { dx: 0,  dy: 0, rows: ["b", "b"] },
+  blink: { dx: 0,  dy: 1, rows: ["b"] },
+  ouch:  { dx: -1, dy: 0, rows: ["b.", ".b", "b."] },   // >_<
+  happy: { dx: -1, dy: 0, rows: [".b.", "b.b"] },       // ^_^
+};
+
+function stampEyes(rows, eyeY, v) {
+  const grid = rows.map(r => r.padEnd(SPR_W, ".").split(""));
+  const stamp = (vrows, colLeft) => {
+    for (let dy = 0; dy < vrows.length; dy++)
+      for (let dx = 0; dx < vrows[dy].length; dx++)
+        if (vrows[dy][dx] !== ".") grid[eyeY + dy][colLeft + dx] = vrows[dy][dx];
+  };
+  const w = v.rows[0].length;
+  stamp(v.rows, EYE_L_COL + v.dx);
+  const mirrored = v.rows.map(r => r.split("").reverse().join(""));
+  stamp(mirrored, EYE_R_COL - v.dx - w + 1);
+  return grid.map(r => r.join(""));
+}
+
+// Pre-render every frame (and its mirror) to offscreen canvases at boot.
+function bakeFrame(rows, flip) {
+  const cv = document.createElement("canvas");
+  cv.width = SPR_W; cv.height = SPR_H;
+  const c = cv.getContext("2d");
+  const img = c.createImageData(SPR_W, SPR_H);
+  for (let y = 0; y < SPR_H; y++) {
+    const row = (rows[y] || "").padEnd(SPR_W, ".");
+    for (let x = 0; x < SPR_W; x++) {
+      const ch = row[flip ? SPR_W - 1 - x : x];
+      const hex = PALETTE[ch];
+      if (!hex) continue;
+      const i = (y * SPR_W + x) * 4;
+      img.data[i]     = parseInt(hex.slice(1, 3), 16);
+      img.data[i + 1] = parseInt(hex.slice(3, 5), 16);
+      img.data[i + 2] = parseInt(hex.slice(5, 7), 16);
+      img.data[i + 3] = 255;
+    }
+  }
+  c.putImageData(img, 0, 0);
+  return cv;
+}
+// BAKED[set][frame][expr] = { right, left } — every pose x expression, once.
+const BAKED = {};
+for (const name of Object.keys(BODY)) {
+  BAKED[name] = BODY[name].map(f => {
+    const out = {};
+    for (const [ename, ev] of Object.entries(EYES)) {
+      const rows = stampEyes(f.rows, f.eyeY + ev.dy, ev);
+      out[ename] = { right: bakeFrame(rows, false), left: bakeFrame(rows, true) };
+    }
+    return out;
+  });
+}
+
+// Baseline frame rate per pose set. A frame's own `hold` beats this.
+const ANIM_FPS = {
+  idle:    TUNING.idleFps,
+  scuttle: TUNING.scuttleFps,
+  jump:    1,   // both of its frames set their own hold
+  top:     1,
+  fall:    1,
+  cling:   1,
+};
+// Cumulative frame end-times, built once at boot. ends[i] is when frame i stops
+// being shown; total is one full cycle. Storing ends rather than durations makes
+// the lookup a single walk with no running sum per render.
+const TIMING = {};
+for (const name of Object.keys(BODY)) {
+  const base = 1 / ANIM_FPS[name];
+  const ends = [];
+  let t = 0;
+  for (const f of BODY[name]) { t += (f.hold != null ? f.hold : base); ends.push(t); }
+  TIMING[name] = { ends, total: t };
+}
+// Which frame of `name` is showing at `time` seconds into the animation.
+function frameAt(name, time) {
+  const { ends, total } = TIMING[name];
+  if (ends.length === 1) return 0;
+  let p = time % total;
+  if (p < 0) p += total;                       // animTime never goes negative, but
+  for (let i = 0; i < ends.length; i++)        // don't let a stray one index -1
+    if (p < ends[i]) return i;
+  return ends.length - 1;                      // only reachable on float slop at p==total
+}
+// In the air the pose follows the arc, not a clock: `jump` while rising, `top` while
+// barely moving up or down, `fall` on the way down. Going by velocity makes it right for
+// every way of leaving the ground: a hop, a full jump, a wall kick, the double jump, or
+// just walking off a ledge. Visual only; the physics never reads it.
+function airPose() {
+  const band = TUNING.apexPoseVy;
+  return player.vy < -band ? "jump" : player.vy <= band ? "top" : "fall";
+}
+
+// ============================================================================
+// Game state — title / play / ending. The walk ends at the cottage door.
+// ============================================================================
+const game = { state: "title", t: 0, endT: 0, ended: false, tfade: 0 };
+const WALK_AGAIN_T = 11;   // s into the ending before a key or tap starts the walk over
+function startGame() {
+  initAudio();
+  if (game.state === "title") { game.state = "play"; playT = 0; }
+  else if (game.state === "ending" && game.endT > WALK_AGAIN_T) resetRun();
+}
+
+// ============================================================================
+// Audio — all synthesized (WebAudio), zero asset files. M toggles mute.
+// Quiet Hollow-Knight bed (wind, footsteps), Ori swells at the moments.
+// ============================================================================
+const AU = { ctx: null, master: null, click: null, muted: false, ambT: 5, ready: false };
+function initAudio() {
+  if (AU.ctx) { if (AU.ctx.state === "suspended") AU.ctx.resume().catch(() => {}); return; }
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  try {
+    AU.ctx = new AC();
+    AU.master = AU.ctx.createGain();
+    AU.master.gain.value = AU.muted ? 0 : 0.8;
+    AU.master.connect(AU.ctx.destination);
+    // wind bed: looped brownish noise through a soft lowpass, slow swell LFO
+    const len = 2 * AU.ctx.sampleRate;
+    const buf = AU.ctx.createBuffer(1, len, AU.ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    let lastS = 0;
+    for (let i = 0; i < len; i++) { lastS = (lastS + 0.02 * (Math.random() * 2 - 1)) / 1.02; d[i] = lastS * 3.5; }
+    const src = AU.ctx.createBufferSource(); src.buffer = buf; src.loop = true;
+    const lp = AU.ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 420; lp.Q.value = 0.4;
+    const wg = AU.ctx.createGain(); wg.gain.value = 0.05;
+    const lfo = AU.ctx.createOscillator(); lfo.frequency.value = 0.07;
+    const lfoG = AU.ctx.createGain(); lfoG.gain.value = 0.025;
+    lfo.connect(lfoG); lfoG.connect(wg.gain);
+    src.connect(lp); lp.connect(wg); wg.connect(AU.master);
+    src.start(); lfo.start();
+    // short noise grain for footsteps
+    const cl = AU.ctx.createBuffer(1, (AU.ctx.sampleRate * 0.05) | 0, AU.ctx.sampleRate);
+    const cd = cl.getChannelData(0);
+    for (let i = 0; i < cd.length; i++) cd[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / cd.length, 2);
+    AU.click = cl;
+    AU.ready = true;
+  } catch (e) { /* no audio; the game plays silent */ }
+}
+function toggleMute() {
+  AU.muted = !AU.muted;
+  if (AU.master) AU.master.gain.value = AU.muted ? 0 : 0.8;
+}
+function envG(t0, attack, peak, dur) {
+  const g = AU.ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.linearRampToValueAtTime(peak, t0 + attack);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  g.connect(AU.master);
+  return g;
+}
+function pluck(freq, peak, dur, delay) {
+  if (!AU.ready) return;
+  const t0 = AU.ctx.currentTime + (delay || 0);
+  const o = AU.ctx.createOscillator(); o.type = "sine"; o.frequency.value = freq;
+  const o2 = AU.ctx.createOscillator(); o2.type = "sine"; o2.frequency.value = freq * 2;
+  o.connect(envG(t0, 0.005, peak, dur));
+  o2.connect(envG(t0, 0.005, peak * 0.25, dur * 0.6));
+  o.start(t0); o2.start(t0); o.stop(t0 + dur + 0.05); o2.stop(t0 + dur + 0.05);
+}
+const SCALE = [392, 440, 523.25, 587.33, 659.25, 784]; // G A C D E G pentatonic — no wrong notes
+function sndChime(n) {
+  if (!AU.ready) return;
+  const f = SCALE[(n - 1) % SCALE.length] * (n > SCALE.length ? 2 : 1);
+  pluck(f, 0.13, 0.8); pluck(f * 2, 0.04, 0.5, 0.04);
+}
+function sndJump() {
+  if (!AU.ready) return;
+  const t0 = AU.ctx.currentTime;
+  const o = AU.ctx.createOscillator(); o.type = "triangle";
+  o.frequency.setValueAtTime(240, t0);
+  o.frequency.exponentialRampToValueAtTime(430, t0 + 0.09);
+  o.connect(envG(t0, 0.008, 0.05, 0.14));
+  o.start(t0); o.stop(t0 + 0.2);
+}
+function sndAirJump() {                                    // the second beat: lighter, higher, shorter
+  if (!AU.ready) return;
+  const t0 = AU.ctx.currentTime;
+  const o = AU.ctx.createOscillator(); o.type = "triangle";
+  o.frequency.setValueAtTime(380, t0);
+  o.frequency.exponentialRampToValueAtTime(720, t0 + 0.075);
+  o.connect(envG(t0, 0.005, 0.035, 0.10));
+  o.start(t0); o.stop(t0 + 0.16);
+}
+function sndLand(impact) {
+  if (!AU.ready) return;
+  const t0 = AU.ctx.currentTime;
+  const o = AU.ctx.createOscillator(); o.type = "sine";
+  o.frequency.setValueAtTime(130, t0);
+  o.frequency.exponentialRampToValueAtTime(65, t0 + 0.1);
+  o.connect(envG(t0, 0.004, Math.min(0.14, 0.03 + impact / 3000), 0.13));
+  o.start(t0); o.stop(t0 + 0.18);
+}
+function sndStep() {
+  if (!AU.ready) return;
+  const t0 = AU.ctx.currentTime;
+  const s = AU.ctx.createBufferSource(); s.buffer = AU.click;
+  const bp = AU.ctx.createBiquadFilter(); bp.type = "bandpass";
+  bp.frequency.value = 1500 + Math.random() * 1100; bp.Q.value = 3;
+  s.connect(bp); bp.connect(envG(t0, 0.002, 0.035, 0.05));
+  s.start(t0);
+}
+function sndGrab() {                                       // soft chitinous catch on the wall
+  if (!AU.ready) return;
+  const t0 = AU.ctx.currentTime;
+  const s = AU.ctx.createBufferSource(); s.buffer = AU.click;
+  const bp = AU.ctx.createBiquadFilter(); bp.type = "bandpass";
+  bp.frequency.value = 480 + Math.random() * 260; bp.Q.value = 1.6;
+  s.connect(bp); bp.connect(envG(t0, 0.003, 0.05, 0.1));
+  s.start(t0);
+}
+function sndSwell() {
+  if (!AU.ready) return;
+  const t0 = AU.ctx.currentTime;
+  for (const f of [220, 277.18, 329.63, 440]) {          // warm A-major pad
+    const o = AU.ctx.createOscillator(); o.type = "triangle"; o.frequency.value = f;
+    const o2 = AU.ctx.createOscillator(); o2.type = "triangle"; o2.frequency.value = f * 1.003;
+    const lp = AU.ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 900;
+    const g = AU.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.linearRampToValueAtTime(0.035, t0 + 1.8);
+    g.gain.setValueAtTime(0.035, t0 + 3.2);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + 6.5);
+    o.connect(lp); o2.connect(lp); lp.connect(g); g.connect(AU.master);
+    o.start(t0); o2.start(t0); o.stop(t0 + 7); o2.stop(t0 + 7);
+  }
+  pluck(SCALE[2], 0.1, 1.2, 1.2); pluck(SCALE[4], 0.1, 1.2, 1.55); pluck(SCALE[5], 0.12, 1.8, 1.9);
+}
+function updateAmbient(dt, dusk) {
+  if (!AU.ready || game.state === "title") return;
+  AU.ambT -= dt;
+  if (AU.ambT <= 0) {
+    AU.ambT = 6 + Math.random() * 8;
+    pluck(SCALE[(Math.random() * SCALE.length) | 0] / 2, 0.03 + 0.015 * dusk, 2.2);
+  }
+}
+
+// ============================================================================
+// Input
+// ============================================================================
+const input = { left: false, right: false, jumpHeld: false, jumpPressed: false };
+let debugOn = false;
+
+const KEYMAP = {
+  ArrowLeft: "left", KeyA: "left",
+  ArrowRight: "right", KeyD: "right",
+  ArrowUp: "jump", KeyW: "jump", Space: "jump",
+};
+
+addEventListener("keydown", (e) => {
+  const act = KEYMAP[e.code];
+  if (act || e.code === "KeyR" || e.code === "Backquote" || e.code === "KeyM") e.preventDefault();
+  if (e.repeat) return;
+  startGame(); // any key dismisses the title (and still performs its action)
+  if (act === "left") input.left = true;
+  if (act === "right") input.right = true;
+  if (act === "jump") { input.jumpHeld = true; input.jumpPressed = true; }
+  if (e.code === "KeyR") resetRun();
+  if (e.code === "KeyM") toggleMute();
+  if (e.code === "Backquote") debugOn = !debugOn; // spec says D, but D also moves right; ` is the no-conflict toggle
+});
+addEventListener("pointerdown", startGame);
+addEventListener("keyup", (e) => {
+  const act = KEYMAP[e.code];
+  if (act === "left") input.left = false;
+  if (act === "right") input.right = false;
+  if (act === "jump") input.jumpHeld = false;
+});
+
+// --- touch controls (mobile) — pointer events for reliable multitouch ---
+// Buttons are always bound (cheap, testable); CSS visibility is gated on isTouch.
+const isTouch = matchMedia("(pointer: coarse)").matches || "ontouchstart" in window;
+
+const bindTouchBtn = (id, down, up) => {
+  const el = document.getElementById(id);
+  const press = (e) => { e.preventDefault(); el.classList.add("held"); down(); };
+  const release = (e) => { e.preventDefault(); el.classList.remove("held"); up(); };
+  el.addEventListener("pointerdown", press);
+  el.addEventListener("pointerup", release);
+  el.addEventListener("pointercancel", release);
+  el.addEventListener("pointerleave", release);
+  el.addEventListener("contextmenu", (e) => e.preventDefault());
+};
+bindTouchBtn("tLeft",  () => { input.left = true;  }, () => { input.left = false;  });
+bindTouchBtn("tRight", () => { input.right = true; }, () => { input.right = false; });
+bindTouchBtn("tJump",  () => { input.jumpHeld = true; input.jumpPressed = true; }, () => { input.jumpHeld = false; });
+
+if (isTouch) {
+  document.getElementById("touch").classList.add("on");
+
+  // landscape: overlay in portrait; try to lock orientation where allowed
+  // (lock needs fullscreen on most browsers — attempt on first tap, fail silently)
+  const updateOrient = () => {
+    document.body.classList.toggle("portrait-touch", innerHeight > innerWidth);
+  };
+  addEventListener("resize", updateOrient);
+  updateOrient();
+  let lockTried = false;
+  addEventListener("pointerdown", async () => {
+    if (lockTried) return;
+    lockTried = true;
+    try {
+      await document.documentElement.requestFullscreen({ navigationUI: "hide" });
+      await window.screen.orientation.lock("landscape"); // window.screen — `screen` is shadowed by the canvas below
+    } catch (e) { /* not supported or denied — the rotate overlay covers it */ }
+  }, { once: false });
+}
+
+// ============================================================================
+// Player
+// ============================================================================
+const player = {
+  x: 0, y: 0, vx: 0, vy: 0,
+  w: TUNING.hitboxW, h: TUNING.hitboxH,
+  grounded: false, facing: 1,
+  coyote: 0, buffer: 0, jumpCutDone: true,
+  clinging: false, clingSide: 0, wallCoyote: 0, wallLock: 0,
+  airJumpsLeft: 0,
+  animTime: 0, jumpT: 0,   // animation clocks: one always running, one since the last jump began
+  fallT: 0, ouchT: 0, idleT: 0, blinkT: 0, blinkNext: 3,
+};
+
+// Render/audio event tracker — derived from physics transitions, never feeds back.
+const fx = {
+  prevVy: 0, prevGrounded: false,
+  landImpact: 0, jumped: false, walljumped: false, airjumped: false,  // consumed by render (dust, squash)
+  squash: 0, squashT: 0,
+  sitT: 0, kickT: 0, stepFrame: -1,
+};
+
+// Position only — this is what an out-of-bounds recovery wants. It deliberately
+// leaves the run alone, so it can fire mid-walk without undoing your progress.
+function resetPlayer() {
+  player.x = SPAWN.x; player.y = SPAWN.y;
+  player.vx = 0; player.vy = 0;
+  player.grounded = false; player.facing = 1;
+  player.coyote = 0; player.buffer = 0; player.jumpCutDone = true;
+  player.clinging = false; player.clingSide = 0; player.wallCoyote = 0; player.wallLock = 0;
+  player.airJumpsLeft = 0;
+  player.fallT = 0; player.ouchT = 0; player.idleT = 0; player.blinkT = 0; player.blinkNext = 3;
+  cam.x = clamp(player.x + player.w / 2 - VIEW_W / 2, 0, ROOM_W - VIEW_W);
+  cam.y = clamp(player.y + player.h / 2 - VIEW_H / 2, 0, SURFACE_H - VIEW_H);
+  cam.dive = 0; cam.inRavine = false;
+  cam.fx = player.x + player.w / 2;
+  cam.fy = player.y + player.h / 2;
+}
+
+// Start the walk over — what R means. Moving the crab back to spawn isn't enough
+// once the ending has fired: game.ended stays latched, so the door trigger is
+// spent forever, and the delivered wisps stay parked at the cottage eave. Undo
+// the whole run, not just the position. (wisps/wispCount/playT are declared
+// further down; this only ever runs from a keypress, long after they exist.)
+function resetRun() {
+  resetPlayer();
+  game.state = "play";
+  game.ended = false;
+  game.endT = 0;
+  playT = 0;
+  wispCount = 0;
+  for (const w of wisps) {
+    w.state = "idle";
+    w.x = w.hx; w.y = w.hy;          // back to the spot it drifts around
+    w.tx = 0; w.ty = 0; w.fx = 0; w.fy = 0; w.ft = 0; w.delay = 0;
+  }
+}
+
+function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
+
+// Axis-separated AABB vs tile grid: move X, resolve, then Y, resolve.
+function moveAxis(axis, amount) {
+  if (axis === "x") player.x += amount; else player.y += amount;
+  const x0 = Math.floor(player.x), y0 = Math.floor(player.y);
+  const x1 = Math.ceil(player.x + player.w) - 1, y1 = Math.ceil(player.y + player.h) - 1;
+  const tx0 = Math.floor(x0 / TILE), tx1 = Math.floor(x1 / TILE);
+  const ty0 = Math.floor(y0 / TILE), ty1 = Math.floor(y1 / TILE);
+  let hit = false;
+  for (let ty = ty0; ty <= ty1; ty++) {
+    for (let tx = tx0; tx <= tx1; tx++) {
+      if (!solidAt(tx * TILE, ty * TILE)) continue;
+      hit = true;
+      if (axis === "x") {
+        if (amount > 0) player.x = tx * TILE - player.w;
+        else player.x = (tx + 1) * TILE;
+      } else {
+        if (amount > 0) { player.y = ty * TILE - player.h; player.grounded = true; }
+        else player.y = (ty + 1) * TILE;
+      }
+    }
+  }
+  return hit;
+}
+
+// Is there a solid tile flush against one side of the hitbox? (side: -1 left, +1 right)
+// The vertical probe is inset top and bottom so the lip of a floor you're standing
+// on, or a ceiling you're brushing, never reads as a grabbable wall.
+function wallAt(side) {
+  const px = side > 0 ? player.x + player.w : player.x - 1;
+  if (px < 0 || px >= ROOM_W) return false;   // the room edge stops you; it isn't something to hang from
+  const top = player.y + 1, bot = player.y + player.h - 2;
+  for (let py = top; py < bot; py += TILE) if (solidAt(px, py)) return true;
+  return solidAt(px, bot);
+}
+
+function updatePlayer(dt) {
+  const T = TUNING;
+
+  // --- timers ---
+  player.coyote = player.grounded ? T.coyoteMs / 1000 : Math.max(0, player.coyote - dt);
+  player.buffer = Math.max(0, player.buffer - dt);
+  player.wallLock = Math.max(0, player.wallLock - dt);
+  // Home: once the ending starts, input is ignored and Clawd stays at the door.
+  // (tools/verify.js resets the ending after every tick, so its checks never see this.)
+  const home = game.state === "ending";
+  if (input.jumpPressed) { if (!home) player.buffer = T.jumpBufferMs / 1000; input.jumpPressed = false; }
+
+  // --- horizontal (input is ignored briefly after a wall kick-off) ---
+  const dir = home ? 0 : (input.right ? 1 : 0) - (input.left ? 1 : 0);
+  const accel = (T.runMax / T.groundAccelTime) * (player.grounded ? 1 : T.airControl);
+  if (dir !== 0 && player.wallLock <= 0) {
+    player.vx = clamp(player.vx + dir * accel * dt, -T.runMax, T.runMax);
+    player.facing = dir;
+  } else {
+    const fr = (player.grounded ? T.groundFriction : T.airFriction) * dt;
+    if (Math.abs(player.vx) <= fr) player.vx = 0;
+    else player.vx -= Math.sign(player.vx) * fr;
+  }
+
+  // --- wall cling: airborne, pressing into a wall, and a wall is actually there.
+  // You can only START a cling when you aren't rising, so jumping up a wall you're
+  // already hugging gives a full jump instead of instantly sticking to it. Once
+  // you're on, you stay on until you let go of the direction.
+  const wasClinging = player.clinging;
+  const canCling = !player.grounded && player.wallLock <= 0 && dir !== 0 &&
+                   (wasClinging || player.vy >= 0) && wallAt(dir);
+  if (canCling) {
+    if (!wasClinging) sndGrab();
+    player.clinging = true;
+    player.clingSide = dir;
+    player.facing = dir;                      // face the wall you're holding
+    player.vx = 0;
+    player.wallCoyote = T.wallCoyoteMs / 1000;
+    player.jumpCutDone = true;                // a cling ends any pending jump-cut
+    player.airJumpsLeft = T.airJumps;         // catching a wall gives the second beat back
+  } else {
+    player.clinging = false;
+    player.wallCoyote = Math.max(0, player.wallCoyote - dt);
+  }
+
+  // --- jump: ground beats a kick-off beats the air jump, when several are live ---
+  // Each branch announces itself. It used to be inferred further down from "vy went
+  // sharply negative", which fired a second time on every kick-off — an audibly
+  // doubled note — and couldn't tell the three kinds of jump apart at all.
+  if (player.buffer > 0 && player.coyote > 0) {
+    player.vy = -JUMP_VEL;
+    player.grounded = false;
+    player.coyote = 0;
+    player.buffer = 0;
+    player.jumpCutDone = false;
+    player.jumpT = 0;
+    fx.jumped = true;
+    sndJump();
+  } else if (player.buffer > 0 && player.wallCoyote > 0) {
+    player.vy = -JUMP_VEL * T.wallJumpMult;
+    player.vx = -player.clingSide * T.wallJumpVx;
+    player.facing = -player.clingSide;
+    player.clinging = false;
+    player.wallCoyote = 0;
+    player.buffer = 0;
+    player.jumpCutDone = false;
+    player.wallLock = T.wallLockMs / 1000;
+    player.jumpT = 0;
+    fx.walljumped = true;
+    sndJump();
+  } else if (player.buffer > 0 && player.airJumpsLeft > 0) {
+    player.airJumpsLeft--;
+    player.vy = -JUMP_VEL * T.airJumpMult;   // set, not added: a late beat still lifts you
+    player.buffer = 0;
+    player.jumpCutDone = false;              // the second beat is variable-height too
+    player.jumpT = 0;
+    fx.airjumped = true;
+    sndAirJump();
+  }
+  // variable height: cut upward velocity once on release while rising
+  if (!input.jumpHeld && player.vy < 0 && !player.jumpCutDone) {
+    player.vy *= T.jumpCutMult;
+    player.jumpCutDone = true;
+  }
+
+  // --- gravity (asymmetric); a cling swaps it for a slow, steady slide ---
+  if (player.clinging) {
+    player.vy = Math.min(player.vy + GRAV_RISE * dt, T.wallSlideSpeed);
+  } else {
+    const g = player.vy < 0 ? GRAV_RISE : GRAV_RISE * T.fallGravityMult;
+    player.vy = Math.min(player.vy + g * dt, T.maxFallSpeed);
+  }
+
+  // --- move & collide ---
+  const wasGroundedMoveX = moveAxis("x", player.vx * dt);
+  if (wasGroundedMoveX) player.vx = 0;
+  player.grounded = false;
+  const hitY = moveAxis("y", player.vy * dt);
+  if (hitY) player.vy = 0;
+
+  // landing ends a cling outright — no stale wall state while standing
+  if (player.grounded) { player.clinging = false; player.wallCoyote = 0; player.airJumpsLeft = T.airJumps; }
+
+  // fell out of a pit? (shouldn't happen — floor is solid — but belt & braces)
+  if (player.y > ROOM_H + 64) resetPlayer();
+
+  // --- expression bookkeeping (visual only) ---
+  if (!player.grounded && player.vy > 0) {
+    player.fallT += dt;
+  } else if (player.grounded) {
+    if (player.fallT > THEME.face.ouchFall) player.ouchT = THEME.face.ouchShow;
+    player.fallT = 0;
+  }
+  player.ouchT = Math.max(0, player.ouchT - dt);
+  player.idleT = (player.grounded && dir === 0 && Math.abs(player.vx) < 5) ? player.idleT + dt : 0;
+  player.blinkNext -= dt;
+  if (player.blinkNext <= 0) { player.blinkT = THEME.face.blinkLen; player.blinkNext = 2.5 + Math.random() * 2.5; }
+  player.blinkT = Math.max(0, player.blinkT - dt);
+
+  // --- fx & game events (visual/audio only, derived from transitions) ---
+  if (player.grounded && !fx.prevGrounded && fx.prevVy > 60) {
+    fx.landImpact = Math.max(fx.landImpact, fx.prevVy);
+    sndLand(fx.prevVy);
+  }
+  // bench sit: standing still on the vista stump
+  const onBench = player.grounded && dir === 0 && Math.abs(player.vx) < 5 &&
+    player.x + player.w / 2 > BENCH.x0 && player.x + player.w / 2 < BENCH.x1 &&
+    Math.abs(player.y + player.h - BENCH.feetY) < 1;
+  fx.sitT = onBench ? fx.sitT + dt : 0;
+  // arriving home: the walk ends at the cottage door
+  if (game.state === "play" && !game.ended && player.grounded &&
+      Math.abs(player.x + player.w / 2 - HOME.doorX) < 11) {
+    game.state = "ending"; game.ended = true; game.endT = 0;
+    let n = 0;
+    for (const w of wisps) {
+      if (w.state !== "orbit") continue;
+      w.state = "fly"; w.fx = w.x; w.fy = w.y; w.ft = 0; w.delay = 0.15 + n * 0.13;
+      w.tx = HOME.x + 6 + ((n + 1) * (HOME.w - 12)) / (wispCount + 1);
+      w.ty = HOME.eaveY - 5 - (n % 2) * 6;
+      n++;
+    }
+    sndSwell();
+  }
+  fx.prevVy = player.vy;
+  fx.prevGrounded = player.grounded;
+
+  // --- animation clocks (visual only) ---
+  player.animTime += dt;
+  player.jumpT += dt;
+}
+
+// ============================================================================
+// Camera — lerp follow, deadzone, facing lookahead, clamped to room.
+// ============================================================================
+const cam = { x: 0, y: 0, fx: 0, fy: 0, dive: 0, inRavine: false }; // fx/fy = focus point; dive = 0 on the surface, 1 settled in the ravine
+let camBias = 0; // extra gaze toward the meadow while sitting on the bench (visual)
+
+function updateCamera() {
+  const T = TUNING;
+  camBias += ((fx.sitT > 0.8 ? 85 : 0) - camBias) * 0.02;
+  const px = player.x + player.w / 2 + player.facing * T.camLookahead + camBias;
+  const py = player.y + player.h / 2;
+
+  // deadzone: focus only moves when the look point escapes the box
+  const dx = px - cam.fx;
+  if (dx > T.camDeadzoneX) cam.fx += dx - T.camDeadzoneX;
+  else if (dx < -T.camDeadzoneX) cam.fx += dx + T.camDeadzoneX;
+  const dy = py - cam.fy;
+  if (dy > T.camDeadzoneY) cam.fy += dy - T.camDeadzoneY;
+  else if (dy < -T.camDeadzoneY) cam.fy += dy + T.camDeadzoneY;
+
+  // The ravine is a fixed-frame room. Below the lip and inside its footprint the camera
+  // stops following and settles on one frame showing the whole pocket and the lips above
+  // it. Leaving needs to be a little more decisive than entering (24px above the lip, or
+  // standing on the surface), so a hop on the top rung doesn't make the frame bob.
+  const pcx = player.x + player.w / 2, feet = player.y + player.h;
+  const inside = pcx > RAVINE.x0 && pcx < RAVINE.x1;
+  if (inside && feet > RAVINE.lipY + 1) cam.inRavine = true;
+  else if (!inside || feet < RAVINE.lipY - 24 || (player.grounded && feet <= RAVINE.lipY)) cam.inRavine = false;
+  cam.dive = clamp(cam.dive + (cam.inRavine ? STEP : -STEP) / RAVINE.panTime, 0, 1);
+  const k = cam.dive * cam.dive * (3 - 2 * cam.dive);   // smoothstep; exactly 0 on the surface
+
+  const surfX = clamp(cam.fx - VIEW_W / 2, 0, ROOM_W - VIEW_W);
+  const surfY = clamp(cam.fy - VIEW_H / 2, 0, SURFACE_H - VIEW_H);
+  const targetX = surfX + (RAVINE.camX - surfX) * k;
+  const targetY = surfY + (ROOM_H - VIEW_H - surfY) * k;
+  cam.x += (targetX - cam.x) * T.camLerp;
+  cam.y += (targetY - cam.y) * T.camLerp;
+  // clamp again so lerp overshoot can never show outside the room
+  cam.x = clamp(cam.x, 0, ROOM_W - VIEW_W);
+  cam.y = clamp(cam.y, 0, ROOM_H - VIEW_H);
+}
+
+// ============================================================================
+// THEME — Ori-inspired luminous forest. All procedural, zero assets.
+// Visual only; TUNING stays feel-only.
+// ============================================================================
+const THEME = {
+  // Autumn Dusk — the ArtStation storybook reference, graded toward the posters in v0.2:
+  // deep indigo overhead and a warm band low down where the sun has just set behind the
+  // hills, with the glow sitting in the valley rather than up in a corner.
+  sky: [[0, "#1d2252"], [0.30, "#33305f"], [0.46, "#55406c"], [0.56, "#80506d"],
+        [0.63, "#b56664"], [0.69, "#df8a58"], [0.74, "#f0a45e"], [1, "#f3b46a"]],
+  sunPos: [260, 212], sunR: 230, sunColor: "255,176,96", sunA: 0.38,
+  // the farthest range: pale and warm, half lost in the glow
+  back: { top: "#76526c", bot: "#5c4565", baseY: 198, amp: 12, seed: 303, treeN: 0 },
+  // cottageX 471 is a crest of this range that is on screen from the first frame
+  far: { top: "#5b4a63", bot: "#463a52", baseY: 200, amp: 26, seed: 101, treeN: 8,
+         tree: { trunk: "#3a2f42", leafHi: "#b0684a", leafLo: "#6e4340" }, cottageX: 471 },
+  mid: { top: "#413650", bot: "#2e2740", baseY: 268, amp: 22, seed: 202, treeN: 6,
+         tree: { trunk: "#241d30", leafHi: "#a85638", leafLo: "#59352f" } },
+  cottageBody: "#4b3d5a", cottageRoof: "#3b3049",   // the far cottage, seen through haze
+  windowLit: "#ffd98a", windowGlow: "rgba(255,200,120,0.5)",
+  earthTop: "#463a52", earthBot: "#2b2338", earthSpeck: "#59462e",
+  grass: "#c08a4a", grassGlow: "#eec584", accent: "#c9563f",
+  rim: "#54455e", underShade: "#1a1526",
+  hollow: "#120e1c",        // rock behind the roofed parts of the ravine
+  leafColors: ["#c9803f", "#a85638", "#d9a05a"],
+  leafCount: 80,
+  mist: { y: 240, a: 0.10, tint: "#c9a08a" },
+  gradeTop: "rgba(40,40,90,0.10)", gradeBot: "rgba(180,120,80,0.08)",
+  vignette: 0.34,
+  face: {           // state-based expressions (visual only)
+    ouchFall: 0.45, // s of continuous falling that earns a >_< landing
+    ouchShow: 0.5,  // s the >_< face lingers
+    happyAfter: 4,  // s of standing still before ^_^
+    blinkLen: 0.12, // s a blink lasts
+  },
+};
+
+function mulberry32(seed) {
+  return function () {
+    seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function makeCanvas(w, h) { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; }
+
+// --- sky: gradient + sun glow + faint god rays (screen-space, baked once) ---
+const skyCv = makeCanvas(VIEW_W, VIEW_H);
+{
+  const c = skyCv.getContext("2d");
+  const gr = c.createLinearGradient(0, 0, 0, VIEW_H);
+  for (const [p, col] of THEME.sky) gr.addColorStop(p, col);
+  c.fillStyle = gr; c.fillRect(0, 0, VIEW_W, VIEW_H);
+  // the sun has just set: a wide, flat glow sitting on the horizon
+  const [sx, sy] = THEME.sunPos;
+  c.save();
+  c.translate(sx, sy);
+  c.scale(1, 0.45);
+  const sun = c.createRadialGradient(0, 0, 10, 0, 0, THEME.sunR);
+  sun.addColorStop(0, "rgba(" + THEME.sunColor + "," + THEME.sunA + ")");
+  sun.addColorStop(1, "rgba(" + THEME.sunColor + ",0)");
+  c.fillStyle = sun; c.fillRect(-THEME.sunR, -THEME.sunR, THEME.sunR * 2, THEME.sunR * 2);
+  c.restore();
+}
+
+// --- parallax hill layers: gradient fills, shaded blob trees (the far cottage is drawn live) ---
+const LAYER_W = VIEW_W * 2;
+
+function drawTree(c, x, groundY, size, tones, rnd) {
+  c.fillStyle = tones.trunk;
+  c.fillRect(x - size * 0.08, groundY - size * 1.5, Math.max(2, size * 0.16), size * 1.5);
+  const cy = groundY - size * 1.6;
+  for (let i = 0; i < 6; i++) {
+    const ox = (rnd() - 0.5) * size * 1.2, oy = -(rnd()) * size * 0.7;
+    const r = size * (0.45 + rnd() * 0.35);
+    const g = c.createRadialGradient(x + ox - r * 0.3, cy + oy - r * 0.4, r * 0.15, x + ox, cy + oy, r);
+    g.addColorStop(0, tones.leafHi);
+    g.addColorStop(1, tones.leafLo);
+    c.fillStyle = g;
+    c.beginPath(); c.arc(x + ox, cy + oy, r, 0, 6.29); c.fill();
+  }
+}
+
+function drawCottage(c, x, y) {
+  const s = 20;
+  c.fillStyle = THEME.cottageBody;
+  c.fillRect(x - s / 2, y - s * 0.8, s, s * 0.8);
+  c.fillStyle = THEME.cottageRoof;
+  c.beginPath();
+  c.moveTo(x - s * 0.65, y - s * 0.75);
+  c.lineTo(x, y - s * 1.35);
+  c.lineTo(x + s * 0.65, y - s * 0.75);
+  c.closePath(); c.fill();
+  c.fillRect(x + s * 0.18, y - s * 1.28, s * 0.14, s * 0.4);       // chimney
+}
+// Its two lit windows and their halo, drawn separately so they can fade with it.
+function drawCottageLight(c, x, y, a) {
+  const s = 20;
+  c.globalAlpha = a;
+  const g = c.createRadialGradient(x, y - s * 0.45, 1, x, y - s * 0.45, s * 0.6);
+  g.addColorStop(0, THEME.windowGlow); g.addColorStop(1, "rgba(255,200,120,0)");
+  c.fillStyle = g; c.fillRect(x - s, y - s, s * 2, s * 1.2);       // glow halo
+  c.fillStyle = THEME.windowLit;
+  c.fillRect(x - 7, y - s * 0.5, 4, 4);                            // lit windows
+  c.fillRect(x + 3, y - s * 0.5, 4, 4);
+  c.globalAlpha = 1;
+}
+// Chimney smoke: a few soft puffs rising and leaning on the breeze. x, y is the chimney
+// top in screen space; s scales it (the far cottage is smaller); a is overall opacity.
+function drawSmoke(c, x, y, t, s, a) {
+  for (let i = 0; i < 8; i++) {
+    const p = (t * 0.18 + i / 8) % 1;                              // 0 at the chimney, 1 gone
+    const px = x + (p * 16 + Math.sin(p * 5 + i * 1.7) * 2.2) * s;
+    const py = y - p * 34 * s;
+    const pa = a * 0.2 * Math.min(1, p * 5) * (1 - p);
+    c.fillStyle = "rgba(196,182,204," + pa.toFixed(3) + ")";
+    c.beginPath(); c.arc(px, py, (2 + p * 6.5) * s, 0, 6.29); c.fill();
+  }
+}
+// The far cottage hands over to the real one. Fully there until the camera passes 860,
+// gone by 1060, before the real cottage's roof enters the frame (at cam.x 1094).
+function farHomeAlpha(cx) {
+  const t = clamp((cx - 860) / 200, 0, 1);
+  return 1 - t * t * (3 - 2 * t);
+}
+
+function makeHillLayer(L) {
+  const cv = makeCanvas(LAYER_W, VIEW_H);
+  const c = cv.getContext("2d");
+  const rnd = mulberry32(L.seed);
+  const ph = [rnd() * 6.28, rnd() * 6.28, rnd() * 6.28];
+  const yAt = (x) => L.baseY
+    + Math.sin((x / LAYER_W) * 2 * Math.PI + ph[0]) * L.amp
+    + Math.sin((x / LAYER_W) * 6 * Math.PI + ph[1]) * L.amp * 0.4
+    + Math.sin((x / LAYER_W) * 14 * Math.PI + ph[2]) * L.amp * 0.15;
+  const g = c.createLinearGradient(0, L.baseY - L.amp - 20, 0, VIEW_H);
+  g.addColorStop(0, L.top); g.addColorStop(1, L.bot);
+  c.fillStyle = g;
+  c.beginPath();
+  c.moveTo(0, VIEW_H);
+  for (let x = 0; x <= LAYER_W; x += 4) c.lineTo(x, yAt(x));
+  c.lineTo(LAYER_W, VIEW_H);
+  c.closePath(); c.fill();
+  for (let i = 0; i < L.treeN; i++) {                              // wrap-safe trees
+    const tx = rnd() * LAYER_W, ty = yAt(tx) + 6, s = 10 + rnd() * 14;
+    for (const ox of [-LAYER_W, 0, LAYER_W]) drawTree(c, tx + ox, ty, s, L.tree, mulberry32(L.seed + i * 7));
+  }
+  // The cottage isn't baked in: render() draws it live, so it can fade out before the
+  // real one comes into view. Only where it stands is worked out here.
+  if (L.cottageX != null) L.cottageY = yAt(L.cottageX) + 4;
+  return cv;
+}
+const layerBack = makeHillLayer(THEME.back);
+const layerFar = makeHillLayer(THEME.far);
+const layerMid = makeHillLayer(THEME.mid);
+
+// Warm haze over the farthest range, so it fades into the glow. Baked into that layer:
+// the haze doesn't change sideways, so it can scroll with the layer for free instead of
+// costing a full-screen pass of its own.
+{
+  const c = layerBack.getContext("2d");
+  const g = c.createLinearGradient(0, 150, 0, VIEW_H);
+  g.addColorStop(0, "rgba(232,140,96,0)");
+  g.addColorStop(0.35, "rgba(232,140,96,0.30)");
+  g.addColorStop(1, "rgba(150,90,120,0.18)");
+  c.fillStyle = g; c.fillRect(0, 150, LAYER_W, VIEW_H - 150);
+}
+
+// --- drifting mist band (tileable, baked once, drawn with its own parallax) ---
+const mistCv = makeCanvas(LAYER_W, VIEW_H);
+{
+  const c = mistCv.getContext("2d");
+  c.filter = "blur(6px)";
+  c.globalAlpha = THEME.mist.a;
+  c.fillStyle = THEME.mist.tint;
+  const step = LAYER_W / 18;
+  for (let i = -1; i <= 19; i++) {
+    c.beginPath();
+    c.ellipse(i * step, THEME.mist.y + Math.sin(i * 2.1) * 8, 70, 22, 0, 0, 6.29);
+    c.fill();
+  }
+}
+
+// --- home cottage + vista bench (playfield landmarks, design px) ---
+const HOME = {
+  x: 1616, w: 64, groundY: 384, doorX: 1648, eaveY: 338,
+  win: { x: 1622, y: 350, w: 12, h: 12 },
+  chimX: 1665, chimY: 308,                 // top of the chimney, where the smoke starts
+};
+const BENCH = { x0: 1372, x1: 1398, feetY: 272, cx: 1385 }; // stump on the vista perch
+
+// --- tile layer: whole room baked once, smooth painterly earth + soft turf ---
+// Supersampled (TILE_SS) so thin foreground detail (blades, lit tip) stays crisp
+// once the design buffer is scaled up to the display.
+const TILE_SS = 2;
+const tileCv = makeCanvas(ROOM_W * TILE_SS, ROOM_H * TILE_SS);
+{
+  const c = tileCv.getContext("2d");
+  c.scale(TILE_SS, TILE_SS);          // author in design px, store at TILE_SS resolution
+  c.imageSmoothingEnabled = true;
+  c.lineCap = "round";
+  c.lineJoin = "round";
+  const noAlpha = "rgba(0,0,0,0)";
+  for (let ty = 0; ty < LEVEL.length; ty++) {
+    for (let tx = 0; tx < LEVEL[0].length; tx++) {
+      const x = tx * TILE, y = ty * TILE;
+      const rnd = mulberry32(tx * 971 + ty * 331);
+      if (LEVEL[ty][tx] === ":") {
+        // hollow: open to walk through, but roofed — paint the rock behind it so the
+        // sky doesn't show through the hillside. Darker than the earth in front of it.
+        c.fillStyle = THEME.hollow;
+        c.fillRect(x, y, TILE, TILE);
+        c.globalAlpha = 0.16;
+        for (let i = 0; i < 2; i++) {
+          c.fillStyle = rnd() < 0.5 ? THEME.earthBot : "#0d0a16";
+          c.beginPath();
+          c.arc(x + rnd() * TILE, y + rnd() * TILE, 3 + rnd() * 4, 0, 6.29);
+          c.fill();
+        }
+        c.globalAlpha = 1;
+        continue;
+      }
+      if (LEVEL[ty][tx] !== "#") continue;
+      const openAbove = !solidAt(x, y - TILE);
+      const openBelow = !solidAt(x, y + TILE);
+      const openL = !solidAt(x - TILE, y);
+      const openR = !solidAt(x + TILE, y);
+
+      // earth body: soft vertical gradient (lit near an exposed top, dark below)
+      const eg = c.createLinearGradient(0, y, 0, y + TILE);
+      eg.addColorStop(0, openAbove ? THEME.earthTop : THEME.earthBot);
+      eg.addColorStop(1, THEME.earthBot);
+      c.fillStyle = eg;
+      c.fillRect(x, y, TILE, TILE);
+
+      // soft mottling — large low-alpha blobs, no hard specks
+      c.globalAlpha = 0.10;
+      for (let i = 0; i < 2; i++) {
+        c.fillStyle = rnd() < 0.5 ? THEME.earthSpeck : THEME.underShade;
+        c.beginPath();
+        c.arc(x + rnd() * TILE, y + 3 + rnd() * (TILE - 4), 2 + rnd() * 3, 0, 6.29);
+        c.fill();
+      }
+      c.globalAlpha = 1;
+
+      // exposed-face shading — soft gradients into the tile
+      if (openL) {
+        const sg = c.createLinearGradient(x, 0, x + 5, 0);
+        sg.addColorStop(0, THEME.rim); sg.addColorStop(1, noAlpha);
+        c.fillStyle = sg; c.fillRect(x, y, 5, TILE);
+      }
+      if (openR) {
+        const sg = c.createLinearGradient(x + TILE, 0, x + TILE - 5, 0);
+        sg.addColorStop(0, THEME.rim); sg.addColorStop(1, noAlpha);
+        c.fillStyle = sg; c.fillRect(x + TILE - 5, y, 5, TILE);
+      }
+      if (openBelow) {
+        const ug = c.createLinearGradient(0, y + TILE, 0, y + TILE - 5);
+        ug.addColorStop(0, THEME.underShade); ug.addColorStop(1, noAlpha);
+        c.fillStyle = ug; c.fillRect(x, y + TILE - 5, TILE, 5);
+      }
+
+      // turf cap on exposed tops: soft glow band + smooth curved blades
+      if (openAbove) {
+        const tg = c.createLinearGradient(0, y - 1, 0, y + 7);
+        tg.addColorStop(0, THEME.grassGlow);
+        tg.addColorStop(0.45, THEME.grass);
+        tg.addColorStop(1, noAlpha);
+        c.fillStyle = tg; c.fillRect(x, y - 1, TILE, 8);
+        c.globalAlpha = 0.7;                                   // lit tip highlight
+        c.fillStyle = THEME.grassGlow; c.fillRect(x, y, TILE, 1);
+        c.globalAlpha = 1;
+        const blades = 3 + ((rnd() * 2) | 0);
+        for (let i = 0; i < blades; i++) {
+          const bx = x + 2 + rnd() * (TILE - 4);
+          const h = 3 + rnd() * 4, lean = (rnd() - 0.5) * 4.5;
+          c.strokeStyle = rnd() < 0.35 ? THEME.grassGlow : THEME.grass;
+          c.lineWidth = 1;
+          c.beginPath();
+          c.moveTo(bx, y + 1);
+          c.quadraticCurveTo(bx + lean * 0.5, y - h * 0.6, bx + lean, y - h);
+          c.stroke();
+        }
+        if (rnd() < 0.22) {                                    // occasional soft berry
+          c.fillStyle = THEME.accent;
+          c.beginPath();
+          c.arc(x + 4 + rnd() * (TILE - 8), y - 1, 1.5, 0, 6.29);
+          c.fill();
+        }
+      }
+    }
+  }
+
+  // --- the home cottage, baked into the room (window + glow drawn live) ---
+  {
+    const hx = HOME.x, gy = HOME.groundY, hw = HOME.w, top = gy - 48;
+    const bg = c.createLinearGradient(0, top, 0, gy);
+    bg.addColorStop(0, "#4a3e5c"); bg.addColorStop(1, "#352b46");
+    c.fillStyle = bg; c.fillRect(hx, top, hw, 48);              // body
+    c.fillStyle = "#5a4c6e";                                    // eave-lit top edge
+    c.fillRect(hx, top, hw, 2);
+    const roof = c.createLinearGradient(0, gy - 84, 0, HOME.eaveY);
+    roof.addColorStop(0, "#3d3252"); roof.addColorStop(1, "#2a2138");
+    c.fillStyle = roof;
+    c.beginPath();                                              // roof
+    c.moveTo(hx - 10, HOME.eaveY);
+    c.lineTo(hx + hw / 2, gy - 84);
+    c.lineTo(hx + hw + 10, HOME.eaveY);
+    c.lineTo(hx + hw + 10, HOME.eaveY + 3);
+    c.lineTo(hx - 10, HOME.eaveY + 3);
+    c.closePath(); c.fill();
+    c.fillStyle = "#2a2138";                                    // chimney
+    c.fillRect(hx + hw - 18, gy - 76, 7, 22);
+    c.fillStyle = "#241d30";                                    // door arch
+    c.beginPath();
+    c.moveTo(HOME.doorX - 9, gy);
+    c.lineTo(HOME.doorX - 9, gy - 18);
+    c.quadraticCurveTo(HOME.doorX, gy - 30, HOME.doorX + 9, gy - 18);
+    c.lineTo(HOME.doorX + 9, gy);
+    c.closePath(); c.fill();
+    c.fillStyle = "#2c2438";                                    // window frame (dark until the ending)
+    c.fillRect(HOME.win.x - 2, HOME.win.y - 2, HOME.win.w + 4, HOME.win.h + 4);
+    c.fillStyle = "#171224";
+    c.fillRect(HOME.win.x, HOME.win.y, HOME.win.w, HOME.win.h);
+    c.fillStyle = "#3d3252";                                    // step stone
+    c.fillRect(HOME.doorX - 12, gy - 2, 24, 2);
+  }
+
+  // --- vista bench: a mossy stump on the perch ---
+  {
+    const bx = BENCH.cx, by = BENCH.feetY;
+    const tg = c.createLinearGradient(0, by - 7, 0, by);
+    tg.addColorStop(0, "#5c4a55"); tg.addColorStop(1, "#3a2f42");
+    c.fillStyle = tg;
+    c.beginPath();
+    c.roundRect(bx - 9, by - 7, 18, 7, 2);
+    c.fill();
+    c.fillStyle = THEME.grass;                                  // moss cap
+    c.fillRect(bx - 9, by - 7, 18, 2);
+    c.fillStyle = THEME.grassGlow;
+    c.fillRect(bx - 9, by - 7, 18, 1);
+  }
+}
+
+// --- color grade + vignette (baked once) ---
+const vigCv = makeCanvas(VIEW_W, VIEW_H);
+{
+  const c = vigCv.getContext("2d");
+  const grade = c.createLinearGradient(0, 0, 0, VIEW_H);
+  grade.addColorStop(0, THEME.gradeTop);
+  grade.addColorStop(1, THEME.gradeBot);
+  c.fillStyle = grade; c.fillRect(0, 0, VIEW_W, VIEW_H);
+  const g = c.createRadialGradient(VIEW_W / 2, VIEW_H / 2, VIEW_H * 0.45, VIEW_W / 2, VIEW_H / 2, VIEW_W * 0.62);
+  g.addColorStop(0, "rgba(10,12,26,0)");
+  g.addColorStop(1, "rgba(10,12,26," + THEME.vignette + ")");
+  c.fillStyle = g; c.fillRect(0, 0, VIEW_W, VIEW_H);
+}
+
+// --- star field: fades in as dusk deepens (screen-space, baked once) ---
+const starCv = makeCanvas(VIEW_W, VIEW_H);
+{
+  const c = starCv.getContext("2d");
+  const rnd = mulberry32(4242);
+  for (let i = 0; i < 70; i++) {
+    const x = rnd() * VIEW_W, y = rnd() * VIEW_H * 0.62;
+    const r = rnd() < 0.8 ? 0.6 : 1.1;
+    c.globalAlpha = 0.35 + rnd() * 0.6;
+    c.fillStyle = rnd() < 0.15 ? "#ffe9c4" : "#dfe6ff";
+    c.beginPath(); c.arc(x, y, r, 0, 6.29); c.fill();
+  }
+}
+
+// --- foreground silhouette layer: dark branches + grass tufts, parallax > 1 ---
+const layerFg = makeCanvas(LAYER_W, VIEW_H);
+{
+  const c = layerFg.getContext("2d");
+  const rnd = mulberry32(909);
+  c.fillStyle = "#141020";
+  c.strokeStyle = "#141020";
+  c.lineCap = "round";
+  // slender branches dipping in from the top edge, dressed with leaf clusters
+  for (let i = 0; i < 3; i++) {
+    const bx = rnd() * LAYER_W, bw = 70 + rnd() * 60, dip = 10 + rnd() * 10;
+    const dir = rnd() < 0.5 ? -1 : 1;
+    for (const ox of [-LAYER_W, 0, LAYER_W]) {
+      c.lineWidth = 2.5;
+      c.beginPath();
+      c.moveTo(bx + ox, -3);
+      c.quadraticCurveTo(bx + ox + dir * bw * 0.5, dip, bx + ox + dir * bw, dip * 0.6);
+      c.stroke();
+      for (let k = 0; k < 7; k++) {                    // leaf clusters along the branch
+        const t = 0.25 + rnd() * 0.75;
+        const lx = bx + ox + dir * bw * t;
+        const ly = dip * (1 - Math.abs(t - 0.55)) + rnd() * 3;
+        c.beginPath();
+        c.ellipse(lx, ly, 3 + rnd() * 3, 1.6 + rnd() * 1.6, rnd() * 3, 0, 6.29);
+        c.fill();
+      }
+    }
+  }
+  // grass tufts along the bottom edge (kept short so they never hide the player)
+  for (let i = 0; i < 46; i++) {
+    const gx = rnd() * LAYER_W, h = 5 + rnd() * 9, lean = (rnd() - 0.5) * 6;
+    for (const ox of [-LAYER_W, 0, LAYER_W]) {
+      c.beginPath();
+      c.moveTo(gx + ox - 2, VIEW_H + 1);
+      c.quadraticCurveTo(gx + ox + lean, VIEW_H - h, gx + ox + lean * 1.4, VIEW_H - h - 2);
+      c.quadraticCurveTo(gx + ox + lean + 2, VIEW_H - h * 0.5, gx + ox + 2, VIEW_H + 1);
+      c.closePath(); c.fill();
+    }
+  }
+}
+
+// --- falling leaves — visual only, room-space ---
+const leaves = [];
+{
+  const rnd = mulberry32(777);
+  for (let i = 0; i < THEME.leafCount; i++) leaves.push({
+    x: rnd() * ROOM_W, y: rnd() * SURFACE_H,
+    vy: 8 + rnd() * 14, ph: rnd() * 6.28, sp: 0.5 + rnd(),
+    rot: rnd() * 6.28, rotSp: (rnd() - 0.5) * 2,
+    a: 0.55 + rnd() * 0.4,
+    col: THEME.leafColors[(rnd() * THEME.leafColors.length) | 0],
+  });
+}
+function updateLeaves(dt) {
+  for (const m of leaves) {
+    m.ph += m.sp * dt;
+    m.rot += m.rotSp * dt;
+    m.x += Math.sin(m.ph) * 12 * dt;
+    m.y += m.vy * dt;
+    // Leaves fall through the surface band. Below it only the ones over the open gorge
+    // keep going, so they drift down the gap instead of across solid rock.
+    const bottom = (m.x > RAVINE.gorgeX0 && m.x < RAVINE.gorgeX1) ? RAVINE.floorY : SURFACE_H;
+    if (m.y > bottom + 8) { m.y = -8; m.x = Math.random() * ROOM_W; }
+    if (m.x < -8) m.x += ROOM_W;
+    if (m.x > ROOM_W + 8) m.x -= ROOM_W;
+  }
+}
+
+// ============================================================================
+// Wisps — gentle collectibles that orbit Clawd and follow him home.
+// idle (bobbing in place) -> orbit (collected) -> fly -> lantern (at the eave).
+// ============================================================================
+const WISP_SPOTS = [           // design px centers; 11-12 live on the secret ledge, 13-15 down the ravine
+  [200, 368], [136, 323], [256, 291], [349, 344],
+  [624, 275], [712, 320], [765, 357], [1016, 307],
+  [1128, 352], [1408, 253],
+  [336, 240], [365, 243],
+  [1128, 424], [1032, 488], [952, 440],
+];
+const wisps = WISP_SPOTS.map(([x, y], i) => ({
+  x, y, hx: x, hy: y, state: "idle", i, t: Math.random() * 6.28,
+  tx: 0, ty: 0, fx: 0, fy: 0, ft: 0, delay: 0,
+}));
+let wispCount = 0;
+
+function updateWisps(dt) {
+  const pcx = player.x + player.w / 2, pcy = player.y + player.h / 2 - 2;
+  for (const w of wisps) {
+    w.t += dt;
+    if (w.state === "idle") {
+      w.x = w.hx + Math.sin(w.t * 1.3) * 3;
+      w.y = w.hy + Math.sin(w.t * 2.1) * 4;
+      const dx = w.x - pcx, dy = w.y - pcy;
+      if (game.state !== "title" && dx * dx + dy * dy < 15 * 15) {
+        w.state = "orbit";
+        wispCount++;
+        sndChime(wispCount);
+      }
+    } else if (w.state === "orbit") {
+      const ang = w.t * 1.6 + w.i * 2.4;
+      const r = 13 + (w.i % 3) * 4;
+      w.x += (pcx + Math.cos(ang) * r - w.x) * Math.min(1, dt * 6);
+      w.y += (pcy + Math.sin(ang) * r * 0.6 - 6 - w.y) * Math.min(1, dt * 6);
+    } else if (w.state === "fly") {
+      w.delay -= dt;
+      if (w.delay <= 0) {
+        w.ft = Math.min(1, w.ft + dt / 1.4);
+        const e = 1 - Math.pow(1 - w.ft, 3);
+        w.x = w.fx + (w.tx - w.fx) * e;
+        w.y = w.fy + (w.ty - w.fy) * e - Math.sin(e * Math.PI) * 24;
+        if (w.ft >= 1) w.state = "lantern";
+      }
+    } else {                    // lantern: settled at the cottage eave
+      w.x = w.tx + Math.sin(w.t * 1.2 + w.i) * 1.5;
+      w.y = w.ty + Math.sin(w.t * 1.7 + w.i) * 1.5;
+    }
+  }
+}
+
+// ============================================================================
+// Particles — dust puffs, grass flecks. Visual only, room-space.
+// ============================================================================
+const parts = [];
+function spawnPart(x, y, vx, vy, life, size, col, a) {
+  if (parts.length < 200) parts.push({ x, y, vx, vy, life, tot: life, size, col, a });
+}
+function updateParts(dt) {
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const p = parts[i];
+    p.life -= dt;
+    if (p.life <= 0) { parts.splice(i, 1); continue; }
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.vy += 130 * dt;
+  }
+}
+
+// ============================================================================
+// Rendering — Smooth HD. The world is drawn straight to the display at physical
+// resolution through a design->screen transform. VIEW_W x VIEW_H is the "design
+// space" the camera and physics live in; it's scaled up with bilinear smoothing
+// (painterly, not pixelated). Clawd stays a crisp pixel sprite; HUD text is
+// drawn at native resolution so it's razor sharp.
+// ============================================================================
+const screen = document.getElementById("screen");
+const sctx = screen.getContext("2d");
+
+let S = 1, offX = 0, offY = 0, dpr = 1;
+function onResize() {
+  // Back the display canvas with PHYSICAL pixels so the browser never has to
+  // bilinear-stretch the final frame (that fractional stretch is what blurred
+  // everything on HiDPI displays, e.g. devicePixelRatio 1.5).
+  // Capped at 2 (audit finding 5). The art is 512x288 scaled up, so past 2x there is no
+  // detail to gain, only more fill per full-screen pass on 4K screens.
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const pw = Math.round(innerWidth * dpr);
+  const ph = Math.round(innerHeight * dpr);
+  screen.width = pw;
+  screen.height = ph;
+  screen.style.width = innerWidth + "px";
+  screen.style.height = innerHeight + "px";
+  // Fractional scale (no floor) — smooth HD, not chunky integer pixel-doubling.
+  S = Math.min(pw / VIEW_W, ph / VIEW_H);
+  offX = (pw - VIEW_W * S) / 2;
+  offY = (ph - VIEW_H * S) / 2;
+}
+addEventListener("resize", onResize);
+onResize();
+
+function drawParallax(cv, factor, cx) {
+  let off = -((cx * factor) % LAYER_W);
+  if (off > 0) off -= LAYER_W;
+  sctx.drawImage(cv, off, 0, LAYER_W, VIEW_H);
+  if (off + LAYER_W < VIEW_W) sctx.drawImage(cv, off + LAYER_W, 0, LAYER_W, VIEW_H);
+}
+
+let playT = 0; // seconds of play — fades the control hint out after a few seconds
+function render(fps, dt) {
+  const cx = Math.round(cam.x), cy = Math.round(cam.y);
+  game.t += dt;
+  if (game.state !== "title") playT += dt;
+  if (game.state !== "title" && game.tfade < 1) game.tfade = Math.min(1, game.tfade + dt / 0.7);
+  if (game.ended) game.endT += dt;
+  // dusk deepens as the camera travels toward home (0 at spawn, 1 at the cottage)
+  const duskD = clamp((cx + VIEW_W / 2 - 260) / 1200, 0, 1);
+  updateAmbient(dt, duskD);
+
+  // letterbox bars
+  sctx.setTransform(1, 0, 0, 1, 0, 0);
+  sctx.imageSmoothingEnabled = true;
+  sctx.imageSmoothingQuality = "high";
+  sctx.fillStyle = "#000";
+  sctx.fillRect(0, 0, screen.width, screen.height);
+
+  // Enter design space (fractional scale + letterbox offset), clipped to viewport.
+  sctx.setTransform(S, 0, 0, S, offX, offY);
+  sctx.save();
+  sctx.beginPath();
+  sctx.rect(0, 0, VIEW_W, VIEW_H);
+  sctx.clip();
+
+  // sky + parallax hills + mist — smooth (bilinear) upscale = painterly, not pixelated
+  sctx.drawImage(skyCv, 0, 0, VIEW_W, VIEW_H);
+  if (duskD > 0.35) {                       // first stars as the dusk deepens
+    sctx.globalAlpha = Math.pow((duskD - 0.35) / 0.65, 1.6) * 0.9;
+    sctx.drawImage(starCv, 0, 0, VIEW_W, VIEW_H);
+    sctx.globalAlpha = 1;
+  }
+  drawParallax(layerBack, 0.12, cx);
+  drawParallax(layerFar, 0.25, cx);
+  // home on the far hill: on screen from the first frame, gone before the real one shows
+  const farHome = farHomeAlpha(cx);
+  if (farHome > 0) {
+    const hx = THEME.far.cottageX - cx * 0.25, hy = THEME.far.cottageY;
+    sctx.globalAlpha = farHome;
+    drawCottage(sctx, hx, hy);
+    sctx.globalAlpha = 1;
+    drawCottageLight(sctx, hx, hy, farHome);
+    drawSmoke(sctx, hx + 5, hy - 26, game.t, 0.45, farHome);
+  }
+  drawParallax(mistCv, 0.35, cx);
+  drawParallax(layerMid, 0.5, cx);
+
+  // tiles (visible slice of the baked room; baked at TILE_SS for foreground crispness)
+  sctx.drawImage(tileCv, cx * TILE_SS, cy * TILE_SS, VIEW_W * TILE_SS, VIEW_H * TILE_SS, 0, 0, VIEW_W, VIEW_H);
+
+  // chimney smoke from the real cottage
+  if (HOME.chimX - cx > -40 && HOME.chimX - cx < VIEW_W + 10) drawSmoke(sctx, HOME.chimX - cx, HOME.chimY - cy, game.t, 1, 1);
+
+  // falling leaves — filled shapes, anti-aliased edges (smooth). Drawn before the night
+  // tint because they are part of the world, not a light.
+  updateLeaves(dt);
+  for (const m of leaves) {
+    const x = m.x - cx, y = m.y - cy;
+    if (x < -6 || x > VIEW_W + 6 || y < -6 || y > VIEW_H + 6) continue;
+    sctx.save();
+    sctx.translate(x, y);
+    sctx.rotate(m.rot);
+    sctx.globalAlpha = m.a;
+    sctx.fillStyle = m.col;
+    sctx.beginPath();
+    sctx.ellipse(0, 0, 2.4, 1.2, 0, 0, 6.29);
+    sctx.fill();
+    sctx.restore();
+  }
+  sctx.globalAlpha = 1;
+
+  // dusk deepening: the world settles into night as you near home. Everything that gives
+  // off light is drawn after this, so the night dims the world but never the lights.
+  if (duskD > 0.02) {
+    sctx.fillStyle = "rgba(16,13,42," + (0.34 * duskD).toFixed(3) + ")";
+    sctx.fillRect(0, 0, VIEW_W, VIEW_H);
+  }
+
+  // the cottage window lights up when you make it home
+  if (game.ended) {
+    const lit = Math.min(1, game.endT / 1.3);
+    const wx = HOME.win.x - cx, wy = HOME.win.y - cy;
+    if (wx > -80 && wx < VIEW_W + 80) {
+      sctx.fillStyle = "rgba(255,217,138," + (0.95 * lit).toFixed(3) + ")";
+      sctx.fillRect(wx, wy, HOME.win.w, HOME.win.h);
+      sctx.fillStyle = "rgba(24,17,10," + (0.85 * lit).toFixed(3) + ")";
+      sctx.fillRect(wx + HOME.win.w / 2 - 0.5, wy, 1, HOME.win.h);   // muntins
+      sctx.fillRect(wx, wy + HOME.win.h / 2 - 0.5, HOME.win.w, 1);
+      sctx.save();
+      sctx.globalCompositeOperation = "lighter";
+      const hg = sctx.createRadialGradient(wx + 6, wy + 6, 2, wx + 6, wy + 6, 44);
+      hg.addColorStop(0, "rgba(255,200,120," + (0.35 * lit).toFixed(3) + ")");
+      hg.addColorStop(1, "rgba(255,200,120,0)");
+      sctx.fillStyle = hg;
+      sctx.fillRect(wx - 44, wy - 44, 100, 100);
+      sctx.restore();
+    }
+    // the door opens on a warm room as Clawd steps inside, then closes behind him
+    const door = Math.sin(Math.PI * clamp((game.endT - 3.3) / 1.6, 0, 1));
+    if (door > 0.01) {
+      const dx = HOME.doorX - cx, dy = HOME.groundY - 12 - cy;
+      sctx.save();
+      sctx.globalCompositeOperation = "lighter";
+      const dg = sctx.createRadialGradient(dx, dy, 1, dx, dy, 30);
+      dg.addColorStop(0, "rgba(255,190,110," + (0.55 * door).toFixed(3) + ")");
+      dg.addColorStop(1, "rgba(255,190,110,0)");
+      sctx.fillStyle = dg;
+      sctx.fillRect(dx - 30, dy - 30, 60, 60);
+      sctx.restore();
+    }
+  }
+
+  // Clawd — sprite is 16x12 around a 14x10 hitbox. Kept crisp (nearest-neighbor)
+  // as a deliberate pixel mascot standing out against the smooth painterly world.
+  const moving = Math.abs(player.vx) > 5;
+  let poseSet;
+  if (player.clinging)       poseSet = "cling";
+  else if (!player.grounded) poseSet = airPose();
+  else if (moving)           poseSet = "scuttle";
+  else                       poseSet = "idle";
+  const frameIdx = frameAt(poseSet, poseSet === "jump" ? player.jumpT : player.animTime);
+  const launching = poseSet === "jump" && frameIdx === 0;
+  const frame = BAKED[poseSet][frameIdx];
+  if (poseSet === "scuttle") {                 // footstep ticks on frame changes
+    if (frameIdx !== fx.stepFrame) { fx.stepFrame = frameIdx; sndStep(); }
+  } else fx.stepFrame = -1;
+  const expr = player.ouchT > 0 ? "ouch"
+    : (game.ended && game.endT < 7) ? "happy"
+    : fx.sitT > 1.5 ? "happy"
+    : player.idleT > THEME.face.happyAfter ? "happy"
+    : player.blinkT > 0 ? "blink" : "open";
+  const img = player.facing < 0 ? frame[expr].left : frame[expr].right;
+
+  const footX = Math.round(player.x - cx) + player.w / 2;
+  const footY = Math.round(player.y - cy) + player.h;
+
+  // at the end Clawd steps inside: he fades as the door glows
+  const clawdA = game.ended ? 1 - clamp((game.endT - 3.6) / 0.6, 0, 1) : 1;
+
+  // lantern glow: Clawd carries the light as the dusk deepens. Capped and warm, so a full
+  // lantern lights him up instead of washing him out in a pale haze.
+  const lamp = Math.min(10, wispCount);
+  const glowA = duskD * (0.07 + 0.018 * lamp) * clawdA;
+  if (glowA > 0.015) {
+    sctx.save();
+    sctx.globalCompositeOperation = "lighter";
+    const gr = sctx.createRadialGradient(footX, footY - 6, 2, footX, footY - 6, 24 + lamp * 1.6);
+    gr.addColorStop(0, "rgba(255,186,104," + glowA.toFixed(3) + ")");
+    gr.addColorStop(1, "rgba(255,186,104,0)");
+    sctx.fillStyle = gr;
+    sctx.fillRect(footX - 60, footY - 66, 120, 120);
+    sctx.restore();
+  }
+  // a soft contact shadow keeps him planted
+  if (player.grounded && clawdA > 0) {
+    sctx.fillStyle = "rgba(12,8,22," + (0.38 * clawdA).toFixed(3) + ")";
+    sctx.beginPath(); sctx.ellipse(footX, footY, 8, 1.6, 0, 0, 6.29); sctx.fill();
+  }
+
+  // squash & stretch (render-only): impact dip on landing, lengthen at speed in air
+  if (fx.landImpact > 0) {
+    fx.squash = Math.min(0.3, fx.landImpact / 900);
+    fx.squashT = 0.16;
+    const n = 3 + Math.min(6, (fx.landImpact / 60) | 0);
+    for (let i = 0; i < n; i++)
+      spawnPart(player.x + player.w / 2 + (Math.random() - 0.5) * 10, player.y + player.h,
+        (Math.random() - 0.5) * 70, -(10 + Math.random() * 40),
+        0.3 + Math.random() * 0.15, 1 + Math.random() * 1.5, THEME.mist.tint, 0.5);
+    fx.landImpact = 0;
+  }
+  if (fx.jumped) {
+    for (let i = 0; i < 3; i++)
+      spawnPart(player.x + player.w / 2 + (Math.random() - 0.5) * 8, player.y + player.h,
+        (Math.random() - 0.5) * 50, 10 + Math.random() * 20,
+        0.25, 1 + Math.random(), THEME.mist.tint, 0.4);
+    fx.jumped = false;
+  }
+  if (fx.airjumped) {                                     // a ring of air kicked out underfoot
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * Math.PI * 2;
+      spawnPart(player.x + player.w / 2 + Math.cos(a) * 4, player.y + player.h - 2,
+        Math.cos(a) * 52, Math.sin(a) * 14 + 6,
+        0.3, 1 + Math.random(), THEME.mist.tint, 0.5);
+    }
+    fx.squash = -0.16;                                    // negative squash reads as a stretch
+    fx.squashT = 0.16;
+    fx.airjumped = false;
+  }
+  if (fx.walljumped) {                                    // dust kicked off the wall face
+    const wx = player.x + (player.clingSide > 0 ? player.w : 0);
+    for (let i = 0; i < 4; i++)
+      spawnPart(wx, player.y + 2 + Math.random() * 7,
+        -player.clingSide * (25 + Math.random() * 45), 10 + Math.random() * 25,
+        0.3, 1 + Math.random(), THEME.mist.tint, 0.45);
+    fx.walljumped = false;
+  }
+  fx.kickT -= dt;
+  if (player.clinging && player.vy > 5 && fx.kickT <= 0) {              // scrape while sliding
+    fx.kickT = 0.09;
+    const wx = player.x + (player.clingSide > 0 ? player.w : 0);
+    spawnPart(wx, player.y + 3 + Math.random() * 6,
+      -player.clingSide * (8 + Math.random() * 16), -(4 + Math.random() * 12),
+      0.35, 1, THEME.mist.tint, 0.4);
+  }
+  if (player.grounded && Math.abs(player.vx) > 110 && fx.kickT <= 0) {   // grass flecks
+    fx.kickT = 0.12;
+    spawnPart(player.x + (player.vx > 0 ? 0 : player.w), player.y + player.h - 1,
+      -Math.sign(player.vx) * (20 + Math.random() * 30), -(20 + Math.random() * 30),
+      0.4, 1.2, Math.random() < 0.4 ? THEME.grassGlow : THEME.grass, 0.7);
+  }
+  let sclX = 1, sclY = 1;
+  if (fx.squashT > 0) {
+    const k = Math.sin((fx.squashT / 0.16) * Math.PI);
+    sclY = 1 - fx.squash * k;
+    sclX = 1 + fx.squash * 0.9 * k;
+    fx.squashT -= dt;
+  } else if (!player.grounded && Math.abs(player.vy) > 140) {
+    const st = Math.min(0.16, (Math.abs(player.vy) - 140) / 1100);
+    sclY = 1 + st;
+    sclX = 1 - st * 0.7;
+  }
+  if (launching) sclX = sclY = 1;   // the launch frame is the crouch itself: stretching it would undo it
+  // Drawn in device pixels at a whole-number scale (audit finding 4). At a fractional
+  // scale the same sprite pixel comes out 2 px wide in one spot and 3 px in the next, so
+  // his eyes changed width as he walked. Feet stay anchored on the hitbox.
+  if (clawdA > 0) {
+    const k = Math.max(1, Math.round(S));
+    sctx.save();
+    sctx.imageSmoothingEnabled = false;
+    sctx.globalAlpha = clawdA;
+    sctx.setTransform(k * sclX, 0, 0, k * sclY, Math.round(offX + footX * S), Math.round(offY + footY * S));
+    sctx.drawImage(img, -SPR_W / 2, -SPR_H);
+    sctx.restore();
+  }
+
+  // wisps (drawn over Clawd so orbiters pass in front)
+  updateWisps(dt);
+  for (const w of wisps) {
+    const x = w.x - cx, y = w.y - cy;
+    if (x < -12 || x > VIEW_W + 12 || y < -12 || y > VIEW_H + 12) continue;
+    const pulse = 0.6 + 0.4 * Math.sin(w.t * 3);
+    sctx.save();
+    sctx.globalCompositeOperation = "lighter";
+    const g = sctx.createRadialGradient(x, y, 0.5, x, y, 10);
+    g.addColorStop(0, "rgba(255,214,140," + (0.75 * pulse).toFixed(3) + ")");
+    g.addColorStop(0.35, "rgba(255,170,80," + (0.28 * pulse).toFixed(3) + ")");
+    g.addColorStop(1, "rgba(255,150,60,0)");
+    sctx.fillStyle = g;
+    sctx.fillRect(x - 10, y - 10, 20, 20);
+    sctx.fillStyle = "rgba(255,246,226," + pulse.toFixed(3) + ")";
+    sctx.beginPath(); sctx.arc(x, y, 1.4, 0, 6.29); sctx.fill();
+    sctx.restore();
+  }
+
+  // particles (dust, grass flecks)
+  updateParts(dt);
+  for (const p of parts) {
+    const x = p.x - cx, y = p.y - cy;
+    if (x < -6 || x > VIEW_W + 6 || y < -6 || y > VIEW_H + 6) continue;
+    sctx.globalAlpha = p.a * (p.life / p.tot);
+    sctx.fillStyle = p.col;
+    sctx.beginPath(); sctx.arc(x, y, p.size, 0, 6.29); sctx.fill();
+  }
+  sctx.globalAlpha = 1;
+
+  // foreground silhouettes (branches above, grass below) — closest parallax layer
+  drawParallax(layerFg, 1.5, cx);
+
+  // vignette / color grade
+  sctx.drawImage(vigCv, 0, 0, VIEW_W, VIEW_H);
+  sctx.restore(); // drop viewport clip
+
+  // ---- HUD at native resolution (drawn after transform reset = razor sharp) ----
+  sctx.setTransform(1, 0, 0, 1, 0, 0);
+  const PX = d => offX + d * S, PY = d => offY + d * S, PS = d => d * S;
+  sctx.textBaseline = "top";
+
+  if (debugOn) {
+    sctx.fillStyle = "rgba(0,0,0,0.6)";
+    sctx.fillRect(PX(2), PY(2), PS(184), PS(70));
+    sctx.fillStyle = "#7CFC9A";
+    sctx.font = PS(8) + "px monospace";
+    const L = [
+      "pos  " + player.x.toFixed(1) + ", " + player.y.toFixed(1),
+      "vel  " + player.vx.toFixed(1) + ", " + player.vy.toFixed(1),
+      "grounded " + player.grounded + "  facing " + (player.facing > 0 ? "R" : "L"),
+      "coyote " + (player.coyote * 1000).toFixed(0) + "ms  buffer " + (player.buffer * 1000).toFixed(0) + "ms  air " + player.airJumpsLeft,
+      "cling " + (player.clinging ? (player.clingSide > 0 ? "R" : "L") : "-") +
+        "  wallCoy " + (player.wallCoyote * 1000).toFixed(0) + "ms  lock " + (player.wallLock * 1000).toFixed(0) + "ms",
+      "fps " + fps.toFixed(0) + "  cam " + cam.x.toFixed(0) + "," + cam.y.toFixed(0),
+    ];
+    for (let i = 0; i < L.length; i++) sctx.fillText(L[i], PX(6), PY(6 + i * 10));
+  }
+
+  // Letter-spaced capitals like the posters, centred on x. Spaced by hand, because
+  // canvas letterSpacing isn't in every browser yet.
+  const spaced = (text, x, y, gap) => {
+    const ws = [...text].map((ch) => sctx.measureText(ch).width);
+    let px = x - (ws.reduce((a, b) => a + b, 0) + gap * (ws.length - 1)) / 2;
+    sctx.textAlign = "left";
+    [...text].forEach((ch, i) => { sctx.fillText(ch, px, y); px += ws[i] + gap; });
+  };
+
+  // hint — native-res sans-serif, fades out after the first few seconds of play
+  // (skipped on touch devices — they have on-screen buttons instead)
+  const hintA = (isTouch || game.state === "title") ? 0 : Math.max(0, Math.min(0.55, (6 - playT) * 0.6));
+  if (hintA > 0.002) {
+    sctx.fillStyle = "rgba(235,240,245," + hintA.toFixed(3) + ")";
+    sctx.font = "600 " + PS(8.5) + "px system-ui, -apple-system, sans-serif";
+    sctx.textAlign = "center";
+    sctx.fillText("arrows / A D  move      space  jump      R  reset      M  mute      `  debug",
+      PX(VIEW_W / 2), PY(VIEW_H - 15));
+    sctx.textAlign = "left";
+  }
+
+  // wisp counter — quiet, top-right, only once you've met one
+  if (wispCount > 0) {
+    const wcx = PX(VIEW_W - 24), wcy = PY(12);
+    sctx.globalAlpha = 0.6;
+    const g = sctx.createRadialGradient(wcx, wcy, 0.5, wcx, wcy, PS(5));
+    g.addColorStop(0, "rgba(255,230,170,0.9)");
+    g.addColorStop(1, "rgba(255,200,120,0)");
+    sctx.fillStyle = g;
+    sctx.fillRect(wcx - PS(5), wcy - PS(5), PS(10), PS(10));
+    sctx.fillStyle = "#ffe9c4";
+    sctx.font = "600 " + PS(8) + "px system-ui, sans-serif";
+    sctx.textAlign = "left";
+    sctx.fillText(String(wispCount), wcx + PS(7), wcy - PS(4));
+    sctx.globalAlpha = 1;
+  }
+
+  // title card — fades away on the first input
+  const titleA = 1 - game.tfade;
+  if (titleA > 0.002) {
+    // on the open sky above the ledges, the way the posters set it; the prompt sits on
+    // the dark earth at the bottom
+    const tg = sctx.createLinearGradient(0, offY, 0, offY + PS(150));
+    tg.addColorStop(0, "rgba(10,8,22," + (0.35 * titleA).toFixed(3) + ")");
+    tg.addColorStop(1, "rgba(10,8,22,0)");
+    sctx.fillStyle = tg;
+    sctx.fillRect(offX, offY, VIEW_W * S, PS(150));
+    sctx.fillStyle = "rgba(255,233,196," + (0.95 * titleA).toFixed(3) + ")";
+    sctx.font = PS(26) + "px Georgia, 'Times New Roman', serif";
+    spaced("CLAWDVANIA", PX(VIEW_W / 2), PY(34), PS(3.2));
+    sctx.fillStyle = "rgba(255,233,196," + (0.72 * titleA).toFixed(3) + ")";
+    sctx.font = "600 " + PS(7) + "px system-ui, sans-serif";
+    spaced("A WALK HOME AT DUSK", PX(VIEW_W / 2), PY(70), PS(2.6));
+    const pulse = 0.45 + 0.3 * Math.sin(game.t * 2.2);
+    sctx.fillStyle = "rgba(235,240,245," + (pulse * titleA).toFixed(3) + ")";
+    sctx.font = "600 " + PS(8) + "px system-ui, sans-serif";
+    sctx.textAlign = "center";
+    sctx.fillText(isTouch ? "tap to begin" : "press any key to begin", PX(VIEW_W / 2), PY(262));
+    sctx.textAlign = "left";
+  }
+
+  // end card — welcome home
+  if (game.ended) {
+    const a = Math.min(1, Math.max(0, (game.endT - 2.2) / 1)) *
+              (1 - Math.min(1, Math.max(0, (game.endT - 8.5) / 1.5)));
+    if (a > 0.002) {
+      sctx.textAlign = "center";
+      sctx.fillStyle = "rgba(255,233,196," + (0.9 * a).toFixed(3) + ")";
+      sctx.font = "700 " + PS(17) + "px Georgia, 'Times New Roman', serif";
+      sctx.fillText("welcome home", PX(VIEW_W / 2), PY(92));
+      const sub = wispCount >= WISP_SPOTS.length ? "every last wisp came home with you"
+        : wispCount > 0 ? wispCount + (wispCount === 1 ? " wisp" : " wisps") + " followed you home"
+        : "the dusk walked you home";
+      sctx.fillStyle = "rgba(235,240,245," + (0.6 * a).toFixed(3) + ")";
+      sctx.font = "italic " + PS(9) + "px Georgia, serif";
+      sctx.fillText(sub, PX(VIEW_W / 2), PY(118));
+      sctx.textAlign = "left";
+    }
+  }
+
+  // closing — once the welcome has faded, night settles over the cottage and a last card
+  // offers the walk again (startGame handles the key or tap)
+  if (game.ended && game.endT > 10) {
+    const k = Math.min(1, (game.endT - 10) / 2);
+    sctx.fillStyle = "rgba(10,8,22," + (0.45 * k).toFixed(3) + ")";
+    sctx.fillRect(offX, offY, VIEW_W * S, VIEW_H * S);
+    sctx.fillStyle = "rgba(255,233,196," + (0.9 * k).toFixed(3) + ")";
+    sctx.font = PS(18) + "px Georgia, 'Times New Roman', serif";
+    spaced("CLAWDVANIA", PX(VIEW_W / 2), PY(96), PS(2.4));
+    sctx.fillStyle = "rgba(235,240,245," + (0.65 * k).toFixed(3) + ")";
+    sctx.font = "italic " + PS(9) + "px Georgia, serif";
+    sctx.textAlign = "center";
+    sctx.fillText("thanks for walking home", PX(VIEW_W / 2), PY(124));
+    sctx.fillStyle = "rgba(235,240,245," + (0.5 * k).toFixed(3) + ")";
+    sctx.font = PS(7.5) + "px Georgia, 'Times New Roman', serif";
+    sctx.fillText("by Satej Patil · made with Claude Code", PX(VIEW_W / 2), PY(146));
+    if (game.endT > WALK_AGAIN_T) {
+      const pulse = 0.45 + 0.3 * Math.sin(game.t * 2.2);
+      sctx.fillStyle = "rgba(235,240,245," + (pulse * k).toFixed(3) + ")";
+      sctx.font = "600 " + PS(8) + "px system-ui, sans-serif";
+      sctx.fillText(isTouch ? "tap to walk again" : "press any key to walk again", PX(VIEW_W / 2), PY(262));
+    }
+    sctx.textAlign = "left";
+  }
+}
+
+// ============================================================================
+// Fixed-timestep loop (accumulator). Delta clamped; accumulator reset on
+// tab-visibility regain (Topple's tab-hidden desync bug — not repeating it).
+// ============================================================================
+let last = performance.now();
+let acc = 0;
+let fpsSmooth = 60;
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) { last = performance.now(); acc = 0; }
+});
+
+function frame(now) {
+  let dt = (now - last) / 1000;
+  last = now;
+  if (dt > 0.1) dt = 0.1;               // clamp huge deltas (tab switch, hitching)
+  if (dt > 0) fpsSmooth += (1 / dt - fpsSmooth) * 0.05;
+
+  acc += dt;
+  while (acc >= STEP) {
+    updatePlayer(STEP);
+    updateCamera();
+    acc -= STEP;
+  }
+  render(fpsSmooth, dt);
+  requestAnimationFrame(frame);
+}
+
+resetPlayer();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

@@ -1,8 +1,9 @@
 # WebGL prototype: the look and the animation, judged against v0.3
 
-**Status: built 2026-11-25 and merged in Satejp10/Clawdvania#25; not live.** On 2026-11-30
-the owner called it "a visible improvement". No rollout decision yet. The live game is
-untouched.
+**Status: live as v0.4 since 2026-12-14.** Built 2026-11-25 and merged in
+Satejp10/Clawdvania#25; on 2026-11-30 the owner called it "a visible improvement", and on
+2026-12-14, after trying it on a phone, made it the main game. `prototype.html` moved to the
+repo root as `index.html`; v0.3 is at `v03.html`. Below is the plan as it was.
 
 The owner said "go" on 2026-11-25 to the proposal in `FEATURES.md` (Ideas): rebuild one
 screen, the title and the first stretch of the walk, with real light, a world that moves and
@@ -13,7 +14,7 @@ side-by-side video with v0.3.
 
 | File | What it is |
 |---|---|
-| `webgl/prototype.html` | The prototype. One file, opens from `file://` like the game. |
+| `webgl/prototype.html` | The prototype. Moved to the repo root as `index.html` on 2026-12-14. |
 | `webgl/route.js` | The scripted run used for the video, checked in the game's own physics. |
 | `webgl/record.js` | Records v0.3 and the prototype through that run, frame for frame. |
 | `../review/webgl-prototype/` | The video (`side-by-side.mp4`, a smaller `.gif`) and two stills. |

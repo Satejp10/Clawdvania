@@ -28,6 +28,7 @@
   html, body { margin: 0; padding: 0; height: 100%; background: #000; overflow: hidden;
                overscroll-behavior: none; touch-action: none; user-select: none; -webkit-user-select: none; }
   canvas { display: block; position: absolute; left: 0; top: 0; image-rendering: auto; touch-action: none; }
+  #hud { pointer-events: none; }
 
   /* --- touch controls (shown only on coarse-pointer devices, see JS) --- */
   #touch { display: none; position: fixed; inset: 0; pointer-events: none; z-index: 5;
@@ -69,12 +70,13 @@
 </head>
 <body>
 <canvas id="screen"></canvas>
+<canvas id="hud"></canvas>
 <div id="touch">
   <div class="tbtn" id="tLeft"><svg viewBox="0 0 24 24"><path d="M15.5 4.5 8 12l7.5 7.5 1.8-1.8L11.6 12l5.7-5.7z"/></svg></div>
   <div class="tbtn" id="tRight"><svg viewBox="0 0 24 24"><path d="M8.5 4.5 16 12l-7.5 7.5-1.8-1.8L12.4 12 6.7 6.3z"/></svg></div>
   <div class="tbtn" id="tJump"><svg viewBox="0 0 24 24"><path d="M12 4l6.5 6.5-1.8 1.8L13 8.6V20h-2V8.6l-3.7 3.7-1.8-1.8z"/></svg></div>
 </div>
-<div id="build-version">v0.3</div>
+<div id="build-version">v0.4</div>
 <div id="rotate"><div class="inner">
   <div class="phone">📱</div>
   <div style="margin-top:14px;font-size:18px;font-weight:600">Rotate your device</div>
@@ -1068,143 +1070,6 @@ function mulberry32(seed) {
 }
 function makeCanvas(w, h) { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; }
 
-// --- sky: gradient + sun glow + faint god rays (screen-space, baked once) ---
-const skyCv = makeCanvas(VIEW_W, VIEW_H);
-{
-  const c = skyCv.getContext("2d");
-  const gr = c.createLinearGradient(0, 0, 0, VIEW_H);
-  for (const [p, col] of THEME.sky) gr.addColorStop(p, col);
-  c.fillStyle = gr; c.fillRect(0, 0, VIEW_W, VIEW_H);
-  // the sun has just set: a wide, flat glow sitting on the horizon
-  const [sx, sy] = THEME.sunPos;
-  c.save();
-  c.translate(sx, sy);
-  c.scale(1, 0.45);
-  const sun = c.createRadialGradient(0, 0, 10, 0, 0, THEME.sunR);
-  sun.addColorStop(0, "rgba(" + THEME.sunColor + "," + THEME.sunA + ")");
-  sun.addColorStop(1, "rgba(" + THEME.sunColor + ",0)");
-  c.fillStyle = sun; c.fillRect(-THEME.sunR, -THEME.sunR, THEME.sunR * 2, THEME.sunR * 2);
-  c.restore();
-}
-
-// --- parallax hill layers: gradient fills, shaded blob trees (the far cottage is drawn live) ---
-const LAYER_W = VIEW_W * 2;
-
-function drawTree(c, x, groundY, size, tones, rnd) {
-  c.fillStyle = tones.trunk;
-  c.fillRect(x - size * 0.08, groundY - size * 1.5, Math.max(2, size * 0.16), size * 1.5);
-  const cy = groundY - size * 1.6;
-  for (let i = 0; i < 6; i++) {
-    const ox = (rnd() - 0.5) * size * 1.2, oy = -(rnd()) * size * 0.7;
-    const r = size * (0.45 + rnd() * 0.35);
-    const g = c.createRadialGradient(x + ox - r * 0.3, cy + oy - r * 0.4, r * 0.15, x + ox, cy + oy, r);
-    g.addColorStop(0, tones.leafHi);
-    g.addColorStop(1, tones.leafLo);
-    c.fillStyle = g;
-    c.beginPath(); c.arc(x + ox, cy + oy, r, 0, 6.29); c.fill();
-  }
-}
-
-function drawCottage(c, x, y) {
-  const s = 20;
-  c.fillStyle = THEME.cottageBody;
-  c.fillRect(x - s / 2, y - s * 0.8, s, s * 0.8);
-  c.fillStyle = THEME.cottageRoof;
-  c.beginPath();
-  c.moveTo(x - s * 0.65, y - s * 0.75);
-  c.lineTo(x, y - s * 1.35);
-  c.lineTo(x + s * 0.65, y - s * 0.75);
-  c.closePath(); c.fill();
-  c.fillRect(x + s * 0.18, y - s * 1.28, s * 0.14, s * 0.4);       // chimney
-}
-// Its two lit windows and their halo, drawn separately so they can fade with it.
-function drawCottageLight(c, x, y, a) {
-  const s = 20;
-  c.globalAlpha = a;
-  const g = c.createRadialGradient(x, y - s * 0.45, 1, x, y - s * 0.45, s * 0.6);
-  g.addColorStop(0, THEME.windowGlow); g.addColorStop(1, "rgba(255,200,120,0)");
-  c.fillStyle = g; c.fillRect(x - s, y - s, s * 2, s * 1.2);       // glow halo
-  c.fillStyle = THEME.windowLit;
-  c.fillRect(x - 7, y - s * 0.5, 4, 4);                            // lit windows
-  c.fillRect(x + 3, y - s * 0.5, 4, 4);
-  c.globalAlpha = 1;
-}
-// Chimney smoke: a few soft puffs rising and leaning on the breeze. x, y is the chimney
-// top in screen space; s scales it (the far cottage is smaller); a is overall opacity.
-function drawSmoke(c, x, y, t, s, a) {
-  for (let i = 0; i < 8; i++) {
-    const p = (t * 0.18 + i / 8) % 1;                              // 0 at the chimney, 1 gone
-    const px = x + (p * 16 + Math.sin(p * 5 + i * 1.7) * 2.2) * s;
-    const py = y - p * 34 * s;
-    const pa = a * 0.2 * Math.min(1, p * 5) * (1 - p);
-    c.fillStyle = "rgba(196,182,204," + pa.toFixed(3) + ")";
-    c.beginPath(); c.arc(px, py, (2 + p * 6.5) * s, 0, 6.29); c.fill();
-  }
-}
-// The far cottage hands over to the real one. Fully there until the camera passes 860,
-// gone by 1060, before the real cottage's roof enters the frame (at cam.x 1094).
-function farHomeAlpha(cx) {
-  const t = clamp((cx - 860) / 200, 0, 1);
-  return 1 - t * t * (3 - 2 * t);
-}
-
-function makeHillLayer(L) {
-  const cv = makeCanvas(LAYER_W, VIEW_H);
-  const c = cv.getContext("2d");
-  const rnd = mulberry32(L.seed);
-  const ph = [rnd() * 6.28, rnd() * 6.28, rnd() * 6.28];
-  const yAt = (x) => L.baseY
-    + Math.sin((x / LAYER_W) * 2 * Math.PI + ph[0]) * L.amp
-    + Math.sin((x / LAYER_W) * 6 * Math.PI + ph[1]) * L.amp * 0.4
-    + Math.sin((x / LAYER_W) * 14 * Math.PI + ph[2]) * L.amp * 0.15;
-  const g = c.createLinearGradient(0, L.baseY - L.amp - 20, 0, VIEW_H);
-  g.addColorStop(0, L.top); g.addColorStop(1, L.bot);
-  c.fillStyle = g;
-  c.beginPath();
-  c.moveTo(0, VIEW_H);
-  for (let x = 0; x <= LAYER_W; x += 4) c.lineTo(x, yAt(x));
-  c.lineTo(LAYER_W, VIEW_H);
-  c.closePath(); c.fill();
-  for (let i = 0; i < L.treeN; i++) {                              // wrap-safe trees
-    const tx = rnd() * LAYER_W, ty = yAt(tx) + 6, s = 10 + rnd() * 14;
-    for (const ox of [-LAYER_W, 0, LAYER_W]) drawTree(c, tx + ox, ty, s, L.tree, mulberry32(L.seed + i * 7));
-  }
-  // The cottage isn't baked in: render() draws it live, so it can fade out before the
-  // real one comes into view. Only where it stands is worked out here.
-  if (L.cottageX != null) L.cottageY = yAt(L.cottageX) + 4;
-  return cv;
-}
-const layerBack = makeHillLayer(THEME.back);
-const layerFar = makeHillLayer(THEME.far);
-const layerMid = makeHillLayer(THEME.mid);
-
-// Warm haze over the farthest range, so it fades into the glow. Baked into that layer:
-// the haze doesn't change sideways, so it can scroll with the layer for free instead of
-// costing a full-screen pass of its own.
-{
-  const c = layerBack.getContext("2d");
-  const g = c.createLinearGradient(0, 150, 0, VIEW_H);
-  g.addColorStop(0, "rgba(232,140,96,0)");
-  g.addColorStop(0.35, "rgba(232,140,96,0.30)");
-  g.addColorStop(1, "rgba(150,90,120,0.18)");
-  c.fillStyle = g; c.fillRect(0, 150, LAYER_W, VIEW_H - 150);
-}
-
-// --- drifting mist band (tileable, baked once, drawn with its own parallax) ---
-const mistCv = makeCanvas(LAYER_W, VIEW_H);
-{
-  const c = mistCv.getContext("2d");
-  c.filter = "blur(6px)";
-  c.globalAlpha = THEME.mist.a;
-  c.fillStyle = THEME.mist.tint;
-  const step = LAYER_W / 18;
-  for (let i = -1; i <= 19; i++) {
-    c.beginPath();
-    c.ellipse(i * step, THEME.mist.y + Math.sin(i * 2.1) * 8, 70, 22, 0, 0, 6.29);
-    c.fill();
-  }
-}
-
 // --- home cottage + vista bench (playfield landmarks, design px) ---
 const HOME = {
   x: 1616, w: 64, groundY: 384, doorX: 1648, eaveY: 338,
@@ -1212,228 +1077,6 @@ const HOME = {
   chimX: 1665, chimY: 308,                 // top of the chimney, where the smoke starts
 };
 const BENCH = { x0: 1372, x1: 1398, feetY: 272, cx: 1385 }; // stump on the vista perch
-
-// --- tile layer: whole room baked once, smooth painterly earth + soft turf ---
-// Supersampled (TILE_SS) so thin foreground detail (blades, lit tip) stays crisp
-// once the design buffer is scaled up to the display.
-const TILE_SS = 2;
-const tileCv = makeCanvas(ROOM_W * TILE_SS, ROOM_H * TILE_SS);
-{
-  const c = tileCv.getContext("2d");
-  c.scale(TILE_SS, TILE_SS);          // author in design px, store at TILE_SS resolution
-  c.imageSmoothingEnabled = true;
-  c.lineCap = "round";
-  c.lineJoin = "round";
-  const noAlpha = "rgba(0,0,0,0)";
-  for (let ty = 0; ty < LEVEL.length; ty++) {
-    for (let tx = 0; tx < LEVEL[0].length; tx++) {
-      const x = tx * TILE, y = ty * TILE;
-      const rnd = mulberry32(tx * 971 + ty * 331);
-      if (LEVEL[ty][tx] === ":") {
-        // hollow: open to walk through, but roofed — paint the rock behind it so the
-        // sky doesn't show through the hillside. Darker than the earth in front of it.
-        c.fillStyle = THEME.hollow;
-        c.fillRect(x, y, TILE, TILE);
-        c.globalAlpha = 0.16;
-        for (let i = 0; i < 2; i++) {
-          c.fillStyle = rnd() < 0.5 ? THEME.earthBot : "#0d0a16";
-          c.beginPath();
-          c.arc(x + rnd() * TILE, y + rnd() * TILE, 3 + rnd() * 4, 0, 6.29);
-          c.fill();
-        }
-        c.globalAlpha = 1;
-        continue;
-      }
-      if (LEVEL[ty][tx] !== "#") continue;
-      const openAbove = !solidAt(x, y - TILE);
-      const openBelow = !solidAt(x, y + TILE);
-      const openL = !solidAt(x - TILE, y);
-      const openR = !solidAt(x + TILE, y);
-
-      // earth body: soft vertical gradient (lit near an exposed top, dark below)
-      const eg = c.createLinearGradient(0, y, 0, y + TILE);
-      eg.addColorStop(0, openAbove ? THEME.earthTop : THEME.earthBot);
-      eg.addColorStop(1, THEME.earthBot);
-      c.fillStyle = eg;
-      c.fillRect(x, y, TILE, TILE);
-
-      // soft mottling — large low-alpha blobs, no hard specks
-      c.globalAlpha = 0.10;
-      for (let i = 0; i < 2; i++) {
-        c.fillStyle = rnd() < 0.5 ? THEME.earthSpeck : THEME.underShade;
-        c.beginPath();
-        c.arc(x + rnd() * TILE, y + 3 + rnd() * (TILE - 4), 2 + rnd() * 3, 0, 6.29);
-        c.fill();
-      }
-      c.globalAlpha = 1;
-
-      // exposed-face shading — soft gradients into the tile
-      if (openL) {
-        const sg = c.createLinearGradient(x, 0, x + 5, 0);
-        sg.addColorStop(0, THEME.rim); sg.addColorStop(1, noAlpha);
-        c.fillStyle = sg; c.fillRect(x, y, 5, TILE);
-      }
-      if (openR) {
-        const sg = c.createLinearGradient(x + TILE, 0, x + TILE - 5, 0);
-        sg.addColorStop(0, THEME.rim); sg.addColorStop(1, noAlpha);
-        c.fillStyle = sg; c.fillRect(x + TILE - 5, y, 5, TILE);
-      }
-      if (openBelow) {
-        const ug = c.createLinearGradient(0, y + TILE, 0, y + TILE - 5);
-        ug.addColorStop(0, THEME.underShade); ug.addColorStop(1, noAlpha);
-        c.fillStyle = ug; c.fillRect(x, y + TILE - 5, TILE, 5);
-      }
-
-      // turf cap on exposed tops: soft glow band + smooth curved blades
-      if (openAbove) {
-        const tg = c.createLinearGradient(0, y - 1, 0, y + 7);
-        tg.addColorStop(0, THEME.grassGlow);
-        tg.addColorStop(0.45, THEME.grass);
-        tg.addColorStop(1, noAlpha);
-        c.fillStyle = tg; c.fillRect(x, y - 1, TILE, 8);
-        c.globalAlpha = 0.7;                                   // lit tip highlight
-        c.fillStyle = THEME.grassGlow; c.fillRect(x, y, TILE, 1);
-        c.globalAlpha = 1;
-        const blades = 3 + ((rnd() * 2) | 0);
-        for (let i = 0; i < blades; i++) {
-          const bx = x + 2 + rnd() * (TILE - 4);
-          const h = 3 + rnd() * 4, lean = (rnd() - 0.5) * 4.5;
-          c.strokeStyle = rnd() < 0.35 ? THEME.grassGlow : THEME.grass;
-          c.lineWidth = 1;
-          c.beginPath();
-          c.moveTo(bx, y + 1);
-          c.quadraticCurveTo(bx + lean * 0.5, y - h * 0.6, bx + lean, y - h);
-          c.stroke();
-        }
-        if (rnd() < 0.22) {                                    // occasional soft berry
-          c.fillStyle = THEME.accent;
-          c.beginPath();
-          c.arc(x + 4 + rnd() * (TILE - 8), y - 1, 1.5, 0, 6.29);
-          c.fill();
-        }
-      }
-    }
-  }
-
-  // --- the home cottage, baked into the room (window + glow drawn live) ---
-  {
-    const hx = HOME.x, gy = HOME.groundY, hw = HOME.w, top = gy - 48;
-    const bg = c.createLinearGradient(0, top, 0, gy);
-    bg.addColorStop(0, "#4a3e5c"); bg.addColorStop(1, "#352b46");
-    c.fillStyle = bg; c.fillRect(hx, top, hw, 48);              // body
-    c.fillStyle = "#5a4c6e";                                    // eave-lit top edge
-    c.fillRect(hx, top, hw, 2);
-    const roof = c.createLinearGradient(0, gy - 84, 0, HOME.eaveY);
-    roof.addColorStop(0, "#3d3252"); roof.addColorStop(1, "#2a2138");
-    c.fillStyle = roof;
-    c.beginPath();                                              // roof
-    c.moveTo(hx - 10, HOME.eaveY);
-    c.lineTo(hx + hw / 2, gy - 84);
-    c.lineTo(hx + hw + 10, HOME.eaveY);
-    c.lineTo(hx + hw + 10, HOME.eaveY + 3);
-    c.lineTo(hx - 10, HOME.eaveY + 3);
-    c.closePath(); c.fill();
-    c.fillStyle = "#2a2138";                                    // chimney
-    c.fillRect(hx + hw - 18, gy - 76, 7, 22);
-    c.fillStyle = "#241d30";                                    // door arch
-    c.beginPath();
-    c.moveTo(HOME.doorX - 9, gy);
-    c.lineTo(HOME.doorX - 9, gy - 18);
-    c.quadraticCurveTo(HOME.doorX, gy - 30, HOME.doorX + 9, gy - 18);
-    c.lineTo(HOME.doorX + 9, gy);
-    c.closePath(); c.fill();
-    c.fillStyle = "#2c2438";                                    // window frame (dark until the ending)
-    c.fillRect(HOME.win.x - 2, HOME.win.y - 2, HOME.win.w + 4, HOME.win.h + 4);
-    c.fillStyle = "#171224";
-    c.fillRect(HOME.win.x, HOME.win.y, HOME.win.w, HOME.win.h);
-    c.fillStyle = "#3d3252";                                    // step stone
-    c.fillRect(HOME.doorX - 12, gy - 2, 24, 2);
-  }
-
-  // --- vista bench: a mossy stump on the perch ---
-  {
-    const bx = BENCH.cx, by = BENCH.feetY;
-    const tg = c.createLinearGradient(0, by - 7, 0, by);
-    tg.addColorStop(0, "#5c4a55"); tg.addColorStop(1, "#3a2f42");
-    c.fillStyle = tg;
-    c.beginPath();
-    c.roundRect(bx - 9, by - 7, 18, 7, 2);
-    c.fill();
-    c.fillStyle = THEME.grass;                                  // moss cap
-    c.fillRect(bx - 9, by - 7, 18, 2);
-    c.fillStyle = THEME.grassGlow;
-    c.fillRect(bx - 9, by - 7, 18, 1);
-  }
-}
-
-// --- color grade + vignette (baked once) ---
-const vigCv = makeCanvas(VIEW_W, VIEW_H);
-{
-  const c = vigCv.getContext("2d");
-  const grade = c.createLinearGradient(0, 0, 0, VIEW_H);
-  grade.addColorStop(0, THEME.gradeTop);
-  grade.addColorStop(1, THEME.gradeBot);
-  c.fillStyle = grade; c.fillRect(0, 0, VIEW_W, VIEW_H);
-  const g = c.createRadialGradient(VIEW_W / 2, VIEW_H / 2, VIEW_H * 0.45, VIEW_W / 2, VIEW_H / 2, VIEW_W * 0.62);
-  g.addColorStop(0, "rgba(10,12,26,0)");
-  g.addColorStop(1, "rgba(10,12,26," + THEME.vignette + ")");
-  c.fillStyle = g; c.fillRect(0, 0, VIEW_W, VIEW_H);
-}
-
-// --- star field: fades in as dusk deepens (screen-space, baked once) ---
-const starCv = makeCanvas(VIEW_W, VIEW_H);
-{
-  const c = starCv.getContext("2d");
-  const rnd = mulberry32(4242);
-  for (let i = 0; i < 70; i++) {
-    const x = rnd() * VIEW_W, y = rnd() * VIEW_H * 0.62;
-    const r = rnd() < 0.8 ? 0.6 : 1.1;
-    c.globalAlpha = 0.35 + rnd() * 0.6;
-    c.fillStyle = rnd() < 0.15 ? "#ffe9c4" : "#dfe6ff";
-    c.beginPath(); c.arc(x, y, r, 0, 6.29); c.fill();
-  }
-}
-
-// --- foreground silhouette layer: dark branches + grass tufts, parallax > 1 ---
-const layerFg = makeCanvas(LAYER_W, VIEW_H);
-{
-  const c = layerFg.getContext("2d");
-  const rnd = mulberry32(909);
-  c.fillStyle = "#141020";
-  c.strokeStyle = "#141020";
-  c.lineCap = "round";
-  // slender branches dipping in from the top edge, dressed with leaf clusters
-  for (let i = 0; i < 3; i++) {
-    const bx = rnd() * LAYER_W, bw = 70 + rnd() * 60, dip = 10 + rnd() * 10;
-    const dir = rnd() < 0.5 ? -1 : 1;
-    for (const ox of [-LAYER_W, 0, LAYER_W]) {
-      c.lineWidth = 2.5;
-      c.beginPath();
-      c.moveTo(bx + ox, -3);
-      c.quadraticCurveTo(bx + ox + dir * bw * 0.5, dip, bx + ox + dir * bw, dip * 0.6);
-      c.stroke();
-      for (let k = 0; k < 7; k++) {                    // leaf clusters along the branch
-        const t = 0.25 + rnd() * 0.75;
-        const lx = bx + ox + dir * bw * t;
-        const ly = dip * (1 - Math.abs(t - 0.55)) + rnd() * 3;
-        c.beginPath();
-        c.ellipse(lx, ly, 3 + rnd() * 3, 1.6 + rnd() * 1.6, rnd() * 3, 0, 6.29);
-        c.fill();
-      }
-    }
-  }
-  // grass tufts along the bottom edge (kept short so they never hide the player)
-  for (let i = 0; i < 46; i++) {
-    const gx = rnd() * LAYER_W, h = 5 + rnd() * 9, lean = (rnd() - 0.5) * 6;
-    for (const ox of [-LAYER_W, 0, LAYER_W]) {
-      c.beginPath();
-      c.moveTo(gx + ox - 2, VIEW_H + 1);
-      c.quadraticCurveTo(gx + ox + lean, VIEW_H - h, gx + ox + lean * 1.4, VIEW_H - h - 2);
-      c.quadraticCurveTo(gx + ox + lean + 2, VIEW_H - h * 0.5, gx + ox + 2, VIEW_H + 1);
-      c.closePath(); c.fill();
-    }
-  }
-}
 
 // --- falling leaves — visual only, room-space ---
 const leaves = [];
@@ -1532,47 +1175,1507 @@ function updateParts(dt) {
 }
 
 // ============================================================================
-// Rendering — Smooth HD. The world is drawn straight to the display at physical
-// resolution through a design->screen transform. VIEW_W x VIEW_H is the "design
-// space" the camera and physics live in; it's scaled up with bilinear smoothing
-// (painterly, not pixelated). Clawd stays a crisp pixel sprite; HUD text is
-// drawn at native resolution so it's razor sharp.
+// Rendering — WebGL2 (the prototype from PR #25, live as v0.4). Everything above this section is v0.3's game, unchanged
+// (`node tools/verify.js index.html --baseline v03.html` proves the walk plays the
+// same). This section replaces v0.3's Canvas 2D drawing. The world is drawn by WebGL2 with
+// inline GLSL into a high-dynamic-range buffer, lit by the wisps and Clawd's glow, then
+// bloomed, tone mapped and graded. The text (title, hints, cards) is still v0.3's Canvas
+// 2D code, drawn on a transparent canvas on top.
+//
+// One frame, back to front:
+//   bg      sky, drifting clouds, stars, three ranges of hills with swaying trees, the far
+//           cottage and its smoke, mist. At half resolution: it's all soft, and the
+//           softness reads as depth of field behind the sharp playfield.
+//   light   what the wisps and Clawd's glow put on each point of the playfield. The terrain
+//           blocks it: light sinks a few px into the earth and dies, so edges facing a
+//           light catch it and the earth behind them stays dark.
+//   world   the terrain, drawn from a distance field of LEVEL: turf, earth, pebbles, roots,
+//           lit by the sky, the glow behind the hills and the light buffer. Open air shows
+//           bg, plus a faint glow where light passes through the dusk.
+//   grass   ~3,100 blades on every top edge, swaying in gusts and pushed aside by Clawd.
+//   Clawd   pixel art built every frame from what he's doing, lit per pixel.
+//   sprites wisps, their trails and sparks, leaves, dust, fireflies, motes.
+//   fg      big out-of-focus leaves in the bottom corners, like the posters.
+//   post    bloom, then highlights rolled off, a grade, vignette and grain.
 // ============================================================================
-const screen = document.getElementById("screen");
-const sctx = screen.getContext("2d");
+const screen = document.getElementById("screen");    // WebGL2: the world
+const hudCv = document.getElementById("hud");         // Canvas 2D on top: the text
+const sctx = hudCv.getContext("2d");                  // v0.3's HUD code draws here
+const CAPTURE = !!window.__capture;                   // set by the recorder, so it can read frames back
+const gl = screen.getContext("webgl2", {
+  alpha: false, antialias: false, depth: false, stencil: false,
+  premultipliedAlpha: false, preserveDrawingBuffer: CAPTURE, powerPreference: "high-performance",
+});
+if (!gl) document.body.insertAdjacentHTML("beforeend", '<div style="position:fixed;inset:0;z-index:20;display:flex;' +
+  'align-items:center;justify-content:center;color:#ffe9c4;background:#1a1526;font:16px system-ui">' +
+  "<p>This version needs WebGL2, which this browser doesn't offer. " +
+  '<a href="v03.html" style="color:#ffcf8a">Play v0.3 instead</a>.</p></div>');
 
-let S = 1, offX = 0, offY = 0, dpr = 1;
+// Quality. Phones (and ?q=low) get a smaller light buffer, softer sky and fewer bloom levels.
+const QS = String(location.search || "");
+const LOWQ = /[?&]q=low\b/.test(QS) || (isTouch && !/[?&]q=high\b/.test(QS));
+const QUAL = {
+  maxS: LOWQ ? 2.5 : 4,     // the HDR scene is drawn at up to this many px per design px, then scaled
+  bg: LOWQ ? 0.34 : 0.5,    // sky and hills, as a fraction of the scene's resolution
+  light: LOWQ ? 0.5 : 1,    // light buffer px per design px
+  bloom: LOWQ ? 4 : 6,      // bloom levels
+};
+
+let S = 1, offX = 0, offY = 0, dpr = 1;   // design -> device px, letterbox offset (the HUD uses these)
+let SR = 1, VW = 1, VH = 1;               // the scene buffer: SR px per design px, VW x VH px
+let outW = 1, outH = 1, outX = 0, outY = 0;
+
+// ---------------------------------------------------------------------------
+// Colour helpers: palette entries are written as hex, like THEME. The shaders work in
+// linear light, so hex is converted on the way in, and the result is written into the
+// GLSL source as a literal.
+// ---------------------------------------------------------------------------
+const hexRGB = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
+const toLinear = (h) => hexRGB(h).map((v) => Math.pow(v, 2.2));
+const GV = (a) => "vec3(" + a.map((v) => v.toFixed(4)).join(",") + ")";
+const LIN = (h) => GV(toLinear(h));      // linear vec3 literal
+const SRGB = (h) => GV(hexRGB(h));       // sRGB vec3 literal (for gradients mixed like a canvas's)
+
+const MAXL = 24;                          // lights per frame
+const LAYER_W = VIEW_W * 2;               // the hill ranges repeat every 1024 px, as in v0.3
+
+// ---------------------------------------------------------------------------
+// GLSL
+// ---------------------------------------------------------------------------
+const GLSL_HEAD = "#version 300 es\nprecision highp float;\nprecision highp int;\n";
+const SH_COMMON = `
+uniform vec2 uCam;          // camera, design px
+uniform float uTime, uDusk; // seconds; 0 at the start of the walk, 1 at the cottage
+const vec2 VIEW = vec2(${VIEW_W}., ${VIEW_H}.);
+const vec3 SKY_AMB = vec3(.50, .48, .66);   // light from the dusk sky, on a surface open to it
+const vec3 RIM = ${LIN("#ffb27a")};          // the glow behind the hills, catching edges
+const vec3 NIGHT = ${LIN("#100d2a")};
+float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+float hash11(float p) { p = fract(p * .1031); p *= p + 33.33; p *= p + p; return fract(p); }
+float vnoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p), u = f * f * (3. - 2. * f);
+  return mix(mix(hash12(i), hash12(i + vec2(1., 0.)), u.x), mix(hash12(i + vec2(0., 1.)), hash12(i + vec2(1., 1.)), u.x), u.y);
+}
+float fbm(vec2 p) {
+  float s = 0., a = .5;
+  for (int i = 0; i < 4; i++) { s += a * vnoise(p); p = p * 2.03 + vec2(17.1, 9.7); a *= .5; }
+  return s;
+}
+vec3 toLin(vec3 c) { return pow(max(c, 0.), vec3(2.2)); }
+// how much of the glow where the sun went down reaches a point on screen
+float sunAt(vec2 s) { vec2 d = (s - vec2(260., 206.)) / vec2(250., 115.); return exp(-dot(d, d) * 2.); }
+// the breeze: a slow swell, a faster flutter, and a gust that rolls across left to right
+// every 11 s or so (quick to arrive, slow to die)
+float wind(float x, float t) {
+  float w = sin(x * .031 + t * 1.1) * .55 + sin(x * .083 - t * 1.9) * .25 + sin(x * .21 + t * 3.3) * .1;
+  float g = fract(t * .09 - x * .0019);
+  return w + smoothstep(0., .06, g) * smoothstep(.45, .06, g) * 1.6;
+}
+`;
+
+const SH_FULL_VS = `
+layout(location = 0) in vec2 aPos;
+out vec2 vUv;
+void main() { vUv = aPos * .5 + .5; gl_Position = vec4(aPos, 0., 1.); }
+`;
+
+// ---- 1. the sky and the hills ----------------------------------------------
+const SH_BG = SH_COMMON + `
+uniform vec3 uPhB, uPhF, uPhM;   // phases of each range's three sines (v0.3's seeds)
+uniform vec4 uTF[8], uTM[6];     // trees, far and mid range: x, ground y, size, trunk width (layer px)
+uniform vec4 uCF[48], uCM[36];   // their canopy circles: x, y, r
+uniform vec2 uHome;              // the far cottage's foot, layer px
+uniform float uHomeA;            // its fade (it hands over to the real one near the end)
+in vec2 vUv;
+out vec4 o;
+
+float ridge(float xl, float base, float amp, vec3 ph) {
+  float a = xl * ${(2 * Math.PI / LAYER_W).toFixed(9)};
+  return base + sin(a + ph.x) * amp + sin(a * 3. + ph.y) * amp * .4 + sin(a * 7. + ph.z) * amp * .15;
+}
+// v0.3's sky stops, mixed in sRGB as a canvas gradient mixes them
+vec3 skyRamp(float y) {
+  vec3 c = mix(${SRGB("#1d2252")}, ${SRGB("#33305f")}, clamp(y / .30, 0., 1.));
+  c = mix(c, ${SRGB("#55406c")}, clamp((y - .30) / .16, 0., 1.));
+  c = mix(c, ${SRGB("#80506d")}, clamp((y - .46) / .10, 0., 1.));
+  c = mix(c, ${SRGB("#b56664")}, clamp((y - .56) / .07, 0., 1.));
+  c = mix(c, ${SRGB("#df8a58")}, clamp((y - .63) / .06, 0., 1.));
+  c = mix(c, ${SRGB("#f0a45e")}, clamp((y - .69) / .05, 0., 1.));
+  return mix(c, ${SRGB("#f3b46a")}, clamp((y - .74) / .26, 0., 1.));
+}
+float cloudAt(vec2 s) {
+  vec2 p = vec2(s.x + uCam.x * .03 + uTime * 3., s.y);
+  float band = smoothstep(46., 92., s.y) * smoothstep(196., 146., s.y);
+  float n = fbm(vec2(p.x * .0085, p.y * .048)) + .42 * fbm(vec2(p.x * .026, p.y * .1) + 4.7);
+  return smoothstep(.74, 1.06, n) * band;
+}
+// one canopy circle of a tree, v0.3's radial gradient plus leafy clumps and a lit top edge
+void canopy(inout vec3 col, vec2 q, vec2 s, vec4 c, vec2 off, vec3 hi, vec3 lo, float id) {
+  vec2 cc = c.xy + off, dv = q - cc;
+  float d = length(dv);
+  if (d > c.z * 1.2 + 1.) return;
+  float ang = atan(dv.y, dv.x);
+  float rr = c.z * (1. + .09 * sin(ang * 7. + id * 3.1) + .05 * sin(ang * 12. + id * 1.7));   // leafy, scalloped edge
+  float cov = smoothstep(rr + .7, rr - .7, d);
+  if (cov <= 0.) return;
+  // v0.3's light from the upper left of each clump, broken into a few painted tones
+  float t = clamp((length(dv - vec2(-.3, -.4) * c.z) - .15 * c.z) / (c.z * 1.1), 0., 1.);
+  t = clamp(t + (vnoise(q * .17 + id * 5.7) - .5) * .45, 0., 1.);
+  t = mix(t, floor(t * 3. + .5) / 3., .7);
+  vec3 cs = toLin(mix(hi, lo, t)) * .9;
+  float rim = smoothstep(rr - 2., rr - .2, d) * smoothstep(.3, -.7, dv.y / c.z);
+  col = mix(col, cs + RIM * rim * (.1 + .9 * sunAt(s)), cov);
+}
+void main() {
+  vec2 s = vec2(vUv.x, 1. - vUv.y) * VIEW;
+  float lift = max(0., 144. - uCam.y);   // the camera rises on the high ledges: far things move less
+
+  // ---- sky ----
+  vec3 sk = skyRamp(s.y / VIEW.y);
+  vec2 sd = (s - vec2(260., 212.)) / vec2(230., 103.5);
+  sk = mix(sk, vec3(1., .69, .376), .38 * clamp(1. - length(sd), 0., 1.));   // v0.3's sun glow
+  vec3 col = toLin(sk);
+  // the last of the sun, hot right on the horizon (this is what blooms)
+  col += ${LIN("#ffb066")} * .38 * exp(-pow((s.y - 196.) / 20., 2.)) * exp(-pow((s.x - 262.) / 150., 2.));
+  // stars: a few at the top from the start, more as the dusk deepens
+  vec2 g = floor(s / 3.);
+  float h = hash12(g + 7.1);
+  float clouds = cloudAt(s);
+  if (h > .978 && s.y < 165.) {
+    vec2 c = (g + .5 + (vec2(hash12(g + 1.3), hash12(g + 2.9)) - .5) * 1.6) * 3.;
+    float tw = .55 + .45 * sin(uTime * (1.3 + h * 5.) + h * 40.);
+    float st = smoothstep(1., 0., length(s - c)) * tw * (.12 + .88 * uDusk) * smoothstep(165., 40., s.y);
+    col += vec3(.95, .9, 1.) * st * 1.3 * (1. - clouds);
+  }
+  // clouds: long streaks in the warm band, lit from below by the glow
+  if (clouds > 0.) {
+    float under = clamp((cloudAt(s - vec2(0., 2.5)) - cloudAt(s + vec2(0., 2.5))) * 2.2, 0., 1.);
+    vec3 cb = mix(${LIN("#3a3363")}, ${LIN("#8a5470")}, smoothstep(70., 185., s.y));
+    vec3 cl = ${LIN("#ffa070")} * (.25 + 1.1 * sunAt(s));
+    col = mix(col, cb + cl * (.25 + .75 * under), clouds * .8);
+  }
+
+  // ---- the back range: pale and warm, half lost in the glow, a treeline along its crest ----
+  {
+    float f = .12, xl = mod(s.x + uCam.x * f, 1024.), y = s.y - lift * f;
+    float top = ridge(xl, 198., 12., uPhB) - smoothstep(.5, .75, vnoise(vec2(xl * .09, 1.))) * (1.2 + 2.2 * vnoise(vec2(xl * .55, 5.)));
+    float a = smoothstep(-.7, .7, y - top);
+    if (a > 0.) {
+      vec3 c = mix(${SRGB("#76526c")}, ${SRGB("#5c4565")}, clamp((y - 166.) / 122., 0., 1.));
+      float hz = y < 198. ? .30 * clamp((y - 150.) / 48., 0., 1.) : mix(.30, .18, clamp((y - 198.) / 90., 0., 1.));
+      c = mix(c, mix(vec3(.91, .55, .38), vec3(.59, .35, .47), clamp((y - 198.) / 90., 0., 1.)), hz);   // v0.3's haze
+      vec3 lc = toLin(c) * (.92 + .16 * vnoise(vec2(xl * .05, y * .1)));
+      lc += RIM * exp(-(y - top) / 1.1) * (.2 + 1.1 * sunAt(s));
+      col = mix(col, lc, a);
+    }
+  }
+  // ---- the far range, its trees, and home on its crest ----
+  {
+    float f = .25, xl = mod(s.x + uCam.x * f, 1024.), y = s.y - lift * f;
+    vec2 q = vec2(xl, y);
+    float top = ridge(xl, 200., 26., uPhF);
+    float a = smoothstep(-.7, .7, y - top);
+    if (a > 0.) {
+      vec3 c = mix(${SRGB("#5b4a63")}, ${SRGB("#463a52")}, clamp((y - 154.) / 134., 0., 1.));
+      vec3 lc = toLin(c) * (.9 + .2 * vnoise(vec2(xl * .07, y * .12)));
+      lc = mix(lc, ${LIN("#c9876a")}, .16 * smoothstep(240., 190., y));   // haze
+      lc += RIM * exp(-(y - top) / 1.0) * (.15 + 1.0 * sunAt(s));
+      col = mix(col, lc, a);
+    }
+    for (int i = 0; i < 8; i++) {
+      vec4 t = uTF[i];
+      float dx = xl - t.x; dx -= 1024. * floor(dx / 1024. + .5);
+      if (abs(dx) > t.z * 1.5 + 2. || y < t.y - t.z * 3.3 || y > t.y + 1.) continue;
+      vec2 lq = vec2(t.x + dx, y);
+      if (abs(dx) < t.w * .5 && y > t.y - t.z * 1.5) col = mix(col, ${LIN("#3a2f42")}, .9);
+      float sw = sin(uTime * .8 + float(i) * 1.9) * .3 * t.z / 16.;
+      for (int k = 0; k < 6; k++) {
+        vec4 c = uCF[i * 6 + k];
+        canopy(col, lq, s, c, vec2(sw * clamp((t.y - c.y) / (t.z * 2.4), 0., 1.), 0.),
+               ${SRGB("#b0684a")}, ${SRGB("#6e4340")}, float(i * 6 + k));
+      }
+    }
+    // the cottage (not wrapped: it stands at one place on the walk, like v0.3's)
+    if (uHomeA > 0.) {
+      vec2 hq = vec2(s.x + uCam.x * f, y) - uHome;
+      vec3 c = col; float ca = 0.;
+      if (abs(hq.x) < 10. && hq.y > -16. && hq.y < 0.) { c = ${LIN("#4b3d5a")}; ca = 1.; }
+      if (hq.y > -27. && hq.y < -15. && abs(hq.x) < 13. * (hq.y + 27.) / 12.) { c = ${LIN("#3b3049")}; ca = 1.; }
+      if (hq.x > 3.6 && hq.x < 6.4 && hq.y > -25.6 && hq.y < -17.6) { c = ${LIN("#3b3049")}; ca = 1.; }
+      if (ca > 0. && hq.y < -15.5 && hq.y > -27.) c += RIM * .5 * smoothstep(1.5, 0., abs(hq.y + 27. - abs(hq.x) * 12. / 13.)) * sunAt(s);
+      // fence posts and rail either side, and two little trees like the posters
+      for (int k = 0; k < 8; k++) {
+        float px = (k < 4 ? -15. - float(k) * 4. : 15. + float(k - 4) * 4.);
+        float gy = ridge(mod(uHome.x + px, 1024.), 200., 26., uPhF) + 4. - uHome.y;
+        if (abs(hq.x - px) < .45 && hq.y > gy - 4. && hq.y < gy) { c = ${LIN("#2c2338")}; ca = 1.; }
+        if (abs(hq.x - px) < 2.1 && abs(hq.y - (gy - 2.6)) < .3) { c = ${LIN("#2c2338")}; ca = 1.; }
+      }
+      vec4 lt = vec4(-27.5, -1., 5.5, 0.), rt = vec4(27.5, 1., 6.5, 0.);
+      for (int k = 0; k < 2; k++) {
+        vec4 tr = k == 0 ? lt : rt;
+        float gy = ridge(mod(uHome.x + tr.x, 1024.), 200., 26., uPhF) + 5. - uHome.y;
+        if (abs(hq.x - tr.x) < .7 && hq.y > gy - 9. && hq.y < gy) { c = ${LIN("#2f2638")}; ca = 1.; }
+        vec2 cc = vec2(tr.x + sin(uTime * .9 + tr.y) * .3, gy - 9. - tr.z * .6);
+        float dd = length(hq - cc);
+        if (dd < tr.z) {
+          c = toLin(mix(${SRGB("#a0603f")}, ${SRGB("#5e3a3a")}, clamp(length(hq - cc + vec2(1., 1.5)) / tr.z, 0., 1.)));
+          c *= .8 + .4 * vnoise(hq * .9 + tr.y * 9.);
+          c += RIM * smoothstep(tr.z - 1.4, tr.z, dd) * step(hq.y, cc.y) * .9 * sunAt(s);
+          ca = 1.;
+        }
+      }
+      col = mix(col, c, ca * uHomeA);
+      // lit windows, with a flicker, and their halo (both bloom)
+      float fl = .9 + .1 * sin(uTime * 7.3) * sin(uTime * 3.1 + 1.);
+      vec2 w1 = hq - vec2(-5., -8.), w2 = hq - vec2(5., -8.);
+      float win = step(max(abs(w1.x), abs(w1.y)), 2.) + step(max(abs(w2.x), abs(w2.y)), 2.);
+      col += ${LIN("#ffd98a")} * 3.2 * fl * win * uHomeA;
+      col += ${LIN("#ffb860")} * .5 * fl * exp(-dot(hq - vec2(0., -8.), hq - vec2(0., -8.)) / 70.) * uHomeA;
+      // chimney smoke, v0.3's puffs
+      for (int i = 0; i < 8; i++) {
+        float p = fract(uTime * .18 + float(i) / 8.);
+        vec2 pc = vec2(5., -26.) + vec2(p * 16. + sin(p * 5. + float(i) * 1.7) * 2.2, -p * 34.) * .45;
+        float r = (2. + p * 6.5) * .45;
+        float pa = uHomeA * .2 * min(1., p * 5.) * (1. - p);
+        col = mix(col, ${LIN("#c4b6cc")} * (.6 + .8 * sunAt(s)), pa * smoothstep(r, r * .2, length(hq - pc)));
+      }
+    }
+  }
+  // ---- mist between the ranges, drifting ----
+  {
+    float f = .35, xm = s.x + uCam.x * f, y = s.y - lift * f;
+    float band = exp(-pow((y - 236.) / 17., 2.));
+    float n = fbm(vec2(xm * .011 + uTime * .025, y * .055 - uTime * .01));
+    col = mix(col, ${LIN("#c9a08a")} * (.55 + .9 * sunAt(s)), band * smoothstep(.38, .78, n) * .32);
+  }
+  // ---- the mid range: closer, darker, bigger trees that sway ----
+  {
+    float f = .5, xl = mod(s.x + uCam.x * f, 1024.), y = s.y - lift * f;
+    float top = ridge(xl, 268., 22., uPhM);
+    float a = smoothstep(-.7, .7, y - top);
+    if (a > 0.) {
+      vec3 lc = toLin(mix(${SRGB("#413650")}, ${SRGB("#2e2740")}, clamp((y - 226.) / 62., 0., 1.)));
+      lc *= .88 + .24 * fbm(vec2(xl * .05, y * .09));
+      lc += RIM * .8 * exp(-(y - top) / 1.0) * (.15 + .9 * sunAt(s));
+      col = mix(col, lc, a);
+    }
+    for (int i = 0; i < 6; i++) {
+      vec4 t = uTM[i];
+      float dx = xl - t.x; dx -= 1024. * floor(dx / 1024. + .5);
+      if (abs(dx) > t.z * 1.5 + 2. || y < t.y - t.z * 3.3 || y > t.y + 1.) continue;
+      vec2 lq = vec2(t.x + dx, y);
+      if (abs(dx) < t.w * .5 && y > t.y - t.z * 1.5) col = ${LIN("#241d30")};
+      float sw = sin(uTime * .9 + float(i) * 2.3) * .6 * t.z / 16. + wind(t.x * 4., uTime) * .25;
+      for (int k = 0; k < 6; k++) {
+        vec4 c = uCM[i * 6 + k];
+        canopy(col, lq, s, c, vec2(sw * clamp((t.y - c.y) / (t.z * 2.4), 0., 1.), 0.),
+               ${SRGB("#a85638")}, ${SRGB("#59352f")}, float(50 + i * 6 + k));
+      }
+    }
+  }
+  // the dusk deepening, as v0.3 lays it over everything
+  col = mix(col, NIGHT, .34 * uDusk);
+  o = vec4(col, 1.);
+}
+`;
+
+// ---- 2. the light buffer --------------------------------------------------
+const SH_LIGHT = SH_COMMON + `
+uniform sampler2D uSdf;
+uniform vec2 uRoom;
+uniform vec4 uL[${MAXL}];    // x, y, radius, height in front of the plane
+uniform vec4 uLc[${MAXL}];   // colour x intensity
+uniform int uN;
+in vec2 vUv;
+out vec4 o;
+float sd(vec2 p) { return texture(uSdf, p / uRoom).r; }
+void main() {
+  vec2 p = uCam + vec2(vUv.x, 1. - vUv.y) * VIEW;
+  float jit = hash12(floor(p * 2.) + .37);   // fixed to the world, so it doesn't crawl
+  vec3 sum = vec3(0.);
+  for (int i = 0; i < ${MAXL}; i++) {
+    if (i >= uN) break;
+    vec2 d = uL[i].xy - p;
+    float dist = length(d), r = uL[i].z;
+    if (dist >= r) continue;
+    float x = dist / r, f = 1. - x * x;
+    f = f * f / (1. + dist * dist * .0015);
+    // walk toward the light, adding up how much earth the ray goes through
+    float solid = 0.;
+    for (int k = 0; k < 12; k++) solid += clamp(.5 - sd(p + d * ((float(k) + jit) / 12.)), 0., 1.);
+    sum += uLc[i].rgb * f * exp(-solid * dist / 12. / 3.2);
+  }
+  o = vec4(sum, 1.);
+}
+`;
+
+// ---- 3. the terrain ------------------------------------------------------
+const SH_WORLD = SH_COMMON + `
+uniform sampler2D uBg, uLight, uSdf;
+uniform vec2 uRoom;
+uniform float uS;          // scene px per design px
+uniform float uScatter;    // how much the dusk air glows where light passes through it
+uniform vec4 uHomeP;       // the real cottage: x, ground y, width, window lit (0..1)
+uniform float uDoor;       // the doorway's glow as Clawd steps inside
+in vec2 vUv;
+out vec4 o;
+float sd(vec2 p) { return texture(uSdf, p / uRoom).r; }
+vec2 nrm(vec2 p) {         // toward the open air
+  vec2 g = vec2(sd(p + vec2(1., 0.)) - sd(p - vec2(1., 0.)), sd(p + vec2(0., 1.)) - sd(p - vec2(0., 1.)));
+  float l = length(g);
+  return l > 1e-4 ? g / l : vec2(0., -1.);
+}
+// The real cottage and the bench stump, as v0.3 bakes them, but lit. Returns colour and coverage.
+vec4 props(vec2 p, vec2 s, vec3 L) {
+  float hx = uHomeP.x, gy = uHomeP.y, hw = uHomeP.z, ey = gy - 46.;
+  vec3 c = vec3(0.); float a = 0.; vec3 emis = vec3(0.);
+  if (p.x > hx - 12. && p.x < hx + hw + 12. && p.y > gy - 86. && p.y < gy) {
+    if (p.x > hx && p.x < hx + hw && p.y > gy - 48.) {
+      c = mix(${LIN("#4a3e5c")}, ${LIN("#352b46")}, (p.y - gy + 48.) / 48.); a = 1.;
+      if (p.y < gy - 46.) c = ${LIN("#5a4c6e")};
+      c *= .85 + .3 * vnoise(vec2(p.x * .6, floor(p.y / 3.) * 2.1));            // boards
+    }
+    float apex = gy - 84., rh = (hw / 2. + 10.) * (p.y - apex) / (ey - apex);
+    if (p.y > apex && p.y < ey + 3. && abs(p.x - hx - hw / 2.) < (p.y < ey ? rh : hw / 2. + 10.)) {
+      c = mix(${LIN("#3d3252")}, ${LIN("#2a2138")}, (p.y - apex) / (ey - apex)); a = 1.;
+      c *= .85 + .25 * step(.5, fract((p.y - apex) / 4.));                        // shingle rows
+      c += RIM * .6 * smoothstep(2., 0., abs(p.y - apex - abs(p.x - hx - hw / 2.) * (ey - apex) / (hw / 2. + 10.))) * (.3 + sunAt(s));
+    }
+    if (p.x > hx + hw - 18. && p.x < hx + hw - 11. && p.y > gy - 76. && p.y < gy - 54.) { c = ${LIN("#2a2138")}; a = 1.; }
+    float dx = p.x - ${HOME.doorX}.;
+    float archTop = gy - 18. - 12. * (1. - pow(abs(dx) / 9., 2.));
+    if (abs(dx) < 9. && p.y > archTop && p.y < gy) {
+      c = ${LIN("#241d30")}; a = 1.;
+      emis += ${LIN("#ffbe6e")} * 2.2 * uDoor * smoothstep(9., 2., abs(dx));
+    }
+    vec2 w = p - vec2(${HOME.win.x + HOME.win.w / 2}., ${HOME.win.y + HOME.win.h / 2}.);
+    if (max(abs(w.x), abs(w.y)) < 8.) { c = ${LIN("#2c2438")}; a = 1.; }
+    if (max(abs(w.x), abs(w.y)) < 6.) {
+      c = ${LIN("#171224")};
+      float mullion = step(.5, abs(w.x)) * step(.5, abs(w.y));
+      emis += ${LIN("#ffd98a")} * 3. * uHomeP.w * mullion;
+    }
+    if (abs(p.x - ${HOME.doorX}.) < 12. && p.y > gy - 2.) { c = ${LIN("#3d3252")}; a = 1.; }
+  }
+  vec2 b = p - vec2(${BENCH.cx}., ${BENCH.feetY - 3.5});
+  vec2 bq = abs(b) - vec2(7., 1.5);
+  if (length(max(bq, 0.)) + min(max(bq.x, bq.y), 0.) < 2.) {
+    c = mix(${LIN("#5c4a55")}, ${LIN("#3a2f42")}, clamp((b.y + 3.5) / 7., 0., 1.)); a = 1.;
+    if (b.y < -1.5) c = mix(${LIN("#c08a4a")}, ${LIN("#eec584")}, step(b.y, -2.6));
+  }
+  if (a <= 0.) return vec4(0.);
+  vec3 lit = c * (SKY_AMB * .62 + L * 1.8);
+  lit = mix(lit, NIGHT, .34 * uDusk) + emis;
+  return vec4(lit, a);
+}
+vec3 terrain(vec2 p, float depth, vec2 s, vec3 L) {
+  vec2 n = nrm(p);
+  float up = clamp(-n.y, 0., 1.);
+  // what it's made of: earth that darkens with depth, mottled, with faint strata and pebbles
+  float m = fbm(p * vec2(.15, .21));
+  vec3 earth = mix(${LIN("#5a4a66")}, ${LIN("#3a2f48")}, smoothstep(1., 16., depth)) * (.72 + .56 * m);
+  earth *= .9 + .1 * sin(p.y * .8 + 6. * fbm(p * .035));
+  vec2 cell = floor(p / 6.), f = fract(p / 6.) - .5;
+  float ph = hash12(cell);
+  if (ph > .84 && depth > 4. && depth < 30.) {
+    float pd = length((f - (vec2(hash12(cell + 3.1), hash12(cell + 7.7)) - .5) * .35) * vec2(1., 1.4));
+    float pr = .17 + .1 * hash12(cell + 9.);
+    earth = mix(earth, ${LIN("#5d4c66")} * (.8 + .5 * (f.y < 0. ? 1. : .4)), smoothstep(pr, pr - .06, pd));
+  }
+  // turf on the tops: a grass band whose depth wobbles, streaked like blades
+  float turfD = 2.4 + 1.8 * vnoise(vec2(p.x * .4, 3.)) + .9 * vnoise(vec2(p.x * 1.6, 9.));
+  float turf = smoothstep(.45, .8, up) * smoothstep(turfD + .5, turfD - .5, depth);
+  vec3 grass = mix(${LIN("#6b4628")}, ${LIN("#c08a4a")}, smoothstep(turfD + .5, .2, depth));
+  grass *= .7 + .55 * vnoise(vec2(p.x * 2.3, p.y * .5));
+  // moss creeping down the sides just under a top corner
+  float side = smoothstep(.6, .9, abs(n.x)) * smoothstep(5., 1., depth);
+  float moss = side * smoothstep(.55, .3, vnoise(vec2(p.y * .35, p.x * .2))) * .7;
+  vec3 alb = mix(mix(earth, ${LIN("#5e5a34")}, moss), grass, turf);
+  // light: the sky (less of it deeper in), the warm glow catching edges, and the light buffer
+  float sky = exp(-depth / 7.);
+  vec3 amb = SKY_AMB * (.4 + .6 * sky) * (.6 + .4 * up) * (1. - .3 * uDusk);
+  // the glow behind the hills: a thin light on every edge, strongest on faces turned toward it
+  vec2 toSun = normalize(vec2(262., 200.) - s);
+  float face = pow(max(0., dot(n, toSun)), 1.5);
+  vec3 rim = RIM * exp(-depth / 1.4) * (.3 + .7 * up + 1.2 * face) * (.2 + 1.3 * sunAt(s));
+  vec3 base = mix(alb * (amb + rim), NIGHT, .34 * uDusk);
+  return base + alb * L * 2.4;
+}
+void main() {
+  vec2 s = vec2(vUv.x, 1. - vUv.y) * VIEW;
+  vec2 p = uCam + s;
+  vec3 L = texture(uLight, vUv).rgb;
+  vec3 col = texture(uBg, vUv).rgb;
+  // underground (the ravine) is a cave, not sky
+  float cave = smoothstep(410., 446., p.y);
+  if (cave > 0.) col = mix(col, ${LIN("#120e1c")} * (.55 + .7 * fbm(p * .07)), cave);
+  // the dusk air glows faintly where light passes through it
+  col += L * uScatter;
+  float d = sd(p);
+  // organic side faces: a little wobble, but none on tops, where Clawd's feet go
+  vec2 n0 = nrm(p);
+  if (d < 6. && d > -6.) d += (vnoise(vec2(p.y * .45, p.x * .1)) - .5) * 1.6 * smoothstep(.5, .9, abs(n0.x));
+  // roots and wisps of grass hanging under overhangs
+  if (d > 0. && d < 11. && n0.y > .75) {
+    float cx = floor(p.x * 1.5);
+    float h = hash11(cx * .37 + 11.);
+    if (h > .8) {
+      float len = 1.5 + 8. * hash11(cx * 1.3 + 2.) * hash11(cx * .71 + 5.);
+      float sw = sin(uTime * 1.2 + cx * .7) * .45 * (d / len);
+      float xr = (fract(p.x * 1.5) - .5) / 1.5 - sw;
+      float ra = smoothstep(.45, .1, abs(xr) * uS) * smoothstep(len, len - 1., d);
+      vec3 rc = (h > .93 ? ${LIN("#7a5a30")} : ${LIN("#3a2a35")}) * (SKY_AMB * .35 + L);
+      col = mix(col, rc, ra);
+    }
+  }
+  vec4 pr = props(p, s, L);
+  col = mix(col, pr.rgb, pr.a);
+  {                          // smoke from the real cottage's chimney, v0.3's puffs
+    vec2 hq = p - vec2(${HOME.chimX}., ${HOME.chimY}.);
+    if (hq.x > -8. && hq.x < 30. && hq.y > -46. && hq.y < 6.) {
+      for (int i = 0; i < 8; i++) {
+        float ph = fract(uTime * .18 + float(i) / 8.);
+        vec2 pc = vec2(ph * 16. + sin(ph * 5. + float(i) * 1.7) * 2.2, -ph * 34.);
+        float r = 2. + ph * 6.5, pa = .2 * min(1., ph * 5.) * (1. - ph);
+        col = mix(col, ${LIN("#c4b6cc")} * (SKY_AMB * .45 + L * .8 + .3 * sunAt(s)), pa * smoothstep(r, r * .2, length(hq - pc)));
+      }
+    }
+  }
+  float aa = .8 / uS;
+  float cov = smoothstep(aa, -aa, d);
+  if (cov > 0.) col = mix(col, terrain(p, max(-d, 0.), s, L), cov);
+  o = vec4(col, 1.);
+}
+`;
+
+// ---- 4. grass --------------------------------------------------------------
+const SH_GRASS_VS = SH_COMMON + `
+layout(location = 0) in vec4 aA;     // root x, root y, height, width (design px)
+layout(location = 1) in vec4 aB;     // lean (px at the tip), how much the wind moves it, shade, phase
+layout(location = 2) in float aBend; // pushed by Clawd and landings, px at the tip (sprung on the CPU)
+uniform float uS;
+out vec2 vW;
+out float vT, vE, vHalf, vShade;
+void main() {
+  float i = float(gl_VertexID);
+  float t = floor(i * .5) / 4.;
+  float side = mod(i, 2.) * 2. - 1.;
+  float h = aA.z, w = aA.w;
+  float sway = aB.x + wind(aA.x, uTime + aB.w * .15) * aB.y + aBend;
+  sway = clamp(sway, -h * .95, h * .95);
+  vec2 P2 = vec2(sway, -sqrt(max(h * h - sway * sway * .8, h * h * .12)));
+  vec2 P1 = vec2(0., P2.y * .55);
+  vec2 pos = 2. * (1. - t) * t * P1 + t * t * P2;
+  vec2 tg = 2. * (1. - t) * P1 + 2. * t * (P2 - P1);
+  vec2 nr = normalize(vec2(-tg.y, tg.x) + vec2(1e-5));
+  float hw = .5 * w * (1. - t * .88);
+  float pad = .8 / uS;
+  vec2 wp = aA.xy + pos + nr * side * (hw + pad);
+  vW = wp; vT = t; vShade = aB.z;
+  vE = side * (hw + pad) * uS;
+  vHalf = hw * uS;
+  vec2 sp = (wp - uCam) / VIEW;
+  gl_Position = vec4(sp.x * 2. - 1., 1. - sp.y * 2., 0., 1.);
+}
+`;
+const SH_GRASS_FS = SH_COMMON + `
+uniform sampler2D uLight;
+uniform vec2 uRes;
+in vec2 vW;
+in float vT, vE, vHalf, vShade;
+out vec4 o;
+void main() {
+  float a = clamp(vHalf + .5 - abs(vE), 0., 1.);
+  if (a <= .003) discard;
+  vec3 L = texture(uLight, gl_FragCoord.xy / uRes).rgb;
+  vec3 tip = mix(${LIN("#c08a4a")}, ${LIN("#eec584")}, vShade);
+  vec3 alb = mix(${LIN("#5a3a26")}, tip, smoothstep(0., .75, vT));
+  vec2 s = vW - uCam;
+  vec3 amb = SKY_AMB * (.3 + .7 * vT) * (1. - .3 * uDusk);
+  vec3 back = RIM * vT * vT * (.2 + 1.5 * sunAt(s));   // the glow coming through the tips
+  vec3 c = mix(alb * (amb + back), NIGHT, .34 * uDusk) + alb * L * (1.6 + 1.2 * vT);
+  o = vec4(c, a);
+}
+`;
+
+// ---- 5. Clawd ------------------------------------------------------------
+const SH_QUAD_VS = `
+uniform vec4 uRect;   // x, y, w, h in scene px (y down)
+uniform vec2 uRes;
+out vec2 vUv;
+void main() {
+  vec2 c = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
+  vUv = c;
+  vec2 px = uRect.xy + c * uRect.zw;
+  gl_Position = vec4(px.x / uRes.x * 2. - 1., 1. - px.y / uRes.y * 2., 0., 1.);
+}
+`;
+const SH_CLAWD = SH_COMMON + `
+uniform sampler2D uAlb, uNrm;
+uniform vec2 uFoot;              // world px of his feet (the grid's bottom middle)
+uniform vec2 uGrid;              // grid size, sprite px
+uniform float uAlpha;
+uniform vec4 uL[${MAXL}];
+uniform vec4 uLc[${MAXL}];
+uniform int uN;
+in vec2 vUv;
+out vec4 o;
+void main() {
+  vec4 a = texture(uAlb, vUv);
+  if (a.a < .5 || uAlpha <= 0.) discard;
+  vec4 nn = texture(uNrm, vUv);
+  vec3 N = normalize(vec3(nn.xy * 2. - 1., .85));
+  vec2 sp = floor(vUv * uGrid);
+  vec3 wp = vec3(uFoot + vec2(sp.x - uGrid.x * .5 + .5, sp.y - uGrid.y + .5), 0.);
+  vec3 alb = toLin(a.rgb);
+  vec2 s = wp.xy - uCam;
+  float legs = step(.6, nn.a) * step(nn.a, .8);
+  // a soft fill so he reads as his own colour, more from above, less underneath
+  float shade = .9 + .18 * max(0., -N.y) - .22 * legs - .12 * smoothstep(.5, 1., vUv.y);
+  vec3 lit = vec3(.96, .9, 1.) * shade * (1. - .25 * uDusk);
+  // the glow behind the hills catches the edges that face it
+  vec2 toSun = normalize(vec2(262., 200.) - s + vec2(0., -12.));
+  lit += RIM * pow(max(0., dot(N.xy, toSun)), 1.4) * nn.b * (.45 + 1.4 * sunAt(s));
+  vec3 base = mix(alb * lit, NIGHT, .22 * uDusk);
+  vec3 sum = vec3(0.);
+  for (int i = 0; i < ${MAXL}; i++) {
+    if (i >= uN) break;
+    vec3 d = vec3(uL[i].xy, uL[i].w) - wp;
+    float dist = length(d), r = uL[i].z * 1.1;
+    if (dist >= r) continue;
+    float x = dist / r, f = 1. - x * x;
+    f = f * f / (1. + dist * dist * .0015);
+    sum += uLc[i].rgb * f * (max(0., dot(N, d / dist)) * .9 + .25);
+  }
+  o = vec4(base + alb * sum * 2.0, uAlpha);
+}
+`;
+
+// ---- 6 & 7. sprites: wisps, sparks, leaves, dust, fireflies, the foreground ----
+const SH_SPR_VS = SH_COMMON + `
+layout(location = 0) in vec4 aP;   // centre x, y (world px), half width, half height
+layout(location = 1) in vec4 aC;   // colour (linear), alpha
+layout(location = 2) in vec4 aK;   // kind, rotation, aux, aux
+out vec2 vC, vS;
+out vec4 vCol, vK;
+void main() {
+  vec2 c = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2. - 1.;
+  vC = c; vCol = aC; vK = aK;
+  float cs = cos(aK.y), sn = sin(aK.y);
+  vec2 l = c * aP.zw;
+  vec2 w = aP.xy + vec2(l.x * cs - l.y * sn, l.x * sn + l.y * cs);
+  vS = w - uCam;
+  vec2 sp = vS / VIEW;
+  gl_Position = vec4(sp.x * 2. - 1., 1. - sp.y * 2., 0., 1.);
+}
+`;
+const SH_SPR_FS = SH_COMMON + `
+uniform sampler2D uLight;
+uniform vec2 uRes;
+in vec2 vC, vS;
+in vec4 vCol, vK;
+out vec4 o;
+void main() {
+  float k = vK.x, r2 = dot(vC, vC);
+  vec3 L = texture(uLight, gl_FragCoord.xy / uRes).rgb;
+  if (k < .5) {                 // glow, added
+    o = vec4(vCol.rgb * vCol.a * exp(-r2 * 4.), 1.);
+  } else if (k < 1.5) {         // hot core, added
+    o = vec4(vCol.rgb * vCol.a * smoothstep(1., .3, sqrt(r2)), 1.);
+  } else if (k < 2.5) {         // the ring a wisp leaves when it's picked up, added
+    o = vec4(vCol.rgb * vCol.a * exp(-pow((sqrt(r2) - .8) / .1, 2.)), 1.);
+  } else if (k < 3.5) {         // a falling leaf, lit
+    float e = abs(vC.y) - (1. - vC.x * vC.x) * .95;
+    float a = clamp(.5 - e / max(fwidth(e), 1e-4), 0., 1.) * vCol.a;
+    if (a <= .003) discard;
+    vec3 lit = SKY_AMB * .55 * (1. - .3 * uDusk) + RIM * .55 * sunAt(vS) + L * 2.;
+    o = vec4(vCol.rgb * lit * (.85 + .3 * vC.x), a);
+  } else if (k < 4.5) {         // dust or a fleck of grass, lit
+    float a = smoothstep(1., .15, sqrt(r2)) * vCol.a;
+    if (a <= .003) discard;
+    o = vec4(vCol.rgb * (SKY_AMB * .6 + L * 2.), a);
+  } else if (k < 5.5) {         // contact shadow
+    o = vec4(vCol.rgb, smoothstep(1., 0., sqrt(r2)) * vCol.a);
+  } else if (k < 6.5) {         // a mote: only shows where there's light to catch, added
+    o = vec4(vCol.rgb * vCol.a * exp(-r2 * 3.) * (.015 + dot(L, vec3(.35, .45, .2)) * 1.4), 1.);
+  } else {                      // a big out-of-focus leaf in the foreground
+    float w = 1. - vC.x * vC.x;
+    float e = abs(vC.y + .12 * vC.x * vC.x) - w * .92;
+    float blur = vK.z;
+    float a = smoothstep(blur, -blur, e) * vCol.a;
+    if (a <= .003) discard;
+    float vein = smoothstep(.06 + blur * .3, 0., abs(vC.y + .12 * vC.x * vC.x)) * .25;
+    vec3 c = vCol.rgb * (1. + vein) * (.55 + .9 * sunAt(vS) + .2 * vK.w);
+    c += RIM * .35 * smoothstep(-blur * 2., blur, e) * (.3 + sunAt(vS));
+    o = vec4(c, a);
+  }
+}
+`;
+
+// ---- 8. bloom and the final image -------------------------------------------
+const SH_DOWN = `
+uniform sampler2D uSrc;
+uniform vec2 uTexel;
+uniform float uFirst, uThresh, uKnee;
+in vec2 vUv;
+out vec4 o;
+vec3 tp(vec2 d) { return texture(uSrc, vUv + d * uTexel).rgb; }
+void main() {   // 13 taps (Jimenez 2014), with a soft threshold on the first level
+  vec3 c = (tp(vec2(-1., -1.)) + tp(vec2(1., -1.)) + tp(vec2(-1., 1.)) + tp(vec2(1., 1.))) * .125
+    + (tp(vec2(-2., -2.)) + tp(vec2(2., -2.)) + tp(vec2(-2., 2.)) + tp(vec2(2., 2.))) * .03125
+    + (tp(vec2(0., -2.)) + tp(vec2(-2., 0.)) + tp(vec2(2., 0.)) + tp(vec2(0., 2.))) * .0625
+    + tp(vec2(0.)) * .125;
+  if (uFirst > .5) {
+    float br = max(c.r, max(c.g, c.b));
+    float soft = clamp(br - uThresh + uKnee, 0., 2. * uKnee);
+    soft = soft * soft / (4. * uKnee + 1e-4);
+    c *= max(soft, br - uThresh) / max(br, 1e-4);
+  }
+  o = vec4(c, 1.);
+}
+`;
+const SH_UP = `
+uniform sampler2D uSrc;
+uniform vec2 uTexel;
+in vec2 vUv;
+out vec4 o;
+void main() {   // 3x3 tent, added onto the level above
+  vec2 t = uTexel;
+  vec3 s = texture(uSrc, vUv + vec2(-t.x, -t.y)).rgb + texture(uSrc, vUv + vec2(t.x, -t.y)).rgb
+    + texture(uSrc, vUv + vec2(-t.x, t.y)).rgb + texture(uSrc, vUv + vec2(t.x, t.y)).rgb
+    + (texture(uSrc, vUv + vec2(0., -t.y)).rgb + texture(uSrc, vUv + vec2(0., t.y)).rgb
+    + texture(uSrc, vUv + vec2(-t.x, 0.)).rgb + texture(uSrc, vUv + vec2(t.x, 0.)).rgb) * 2.
+    + texture(uSrc, vUv).rgb * 4.;
+  o = vec4(s / 16., 1.);
+}
+`;
+const SH_FINAL = SH_COMMON + `
+uniform sampler2D uScene, uBloom;
+uniform float uBloomK, uExpo, uGrain;
+uniform vec2 uRes;
+in vec2 vUv;
+out vec4 o;
+vec3 rolloff(vec3 c) {   // the painted palette stays as painted below .62; above, highlights roll off to white
+  vec3 over = max(c - .62, 0.);
+  return min(c, vec3(.62)) + .38 * (1. - exp(-over / .38));
+}
+void main() {
+  vec3 c = texture(uScene, vUv).rgb + texture(uBloom, vUv).rgb * uBloomK;
+  c = rolloff(c * uExpo);
+  float l = dot(c, vec3(.2126, .7152, .0722));
+  c = mix(c, c * vec3(.86, .88, 1.14), (1. - smoothstep(0., .22, l)) * .35);   // shadows toward indigo
+  vec2 q = (vUv - .5) * vec2(1.15, 1.45);
+  c *= mix(vec3(.5, .52, .7), vec3(1.), clamp(1.25 - dot(q, q) * 1.1, 0., 1.)); // vignette
+  c = pow(max(c, 0.), vec3(1. / 2.2));
+  c += (hash12(vUv * uRes + fract(uTime * 7.31) * 113.) - .5) * uGrain;       // grain; also breaks up banding
+  o = vec4(c, 1.);
+}
+`;
+
+// ---------------------------------------------------------------------------
+// GL plumbing
+// ---------------------------------------------------------------------------
+const G = { progs: {} };
+// Light brighter than white needs a float target. Most browsers allow one; some phones only
+// the half-float extension; without either, highlights clip at white and bloom has less to
+// work with, but everything still draws.
+const HDR = (gl && (gl.getExtension("EXT_color_buffer_float") || gl.getExtension("EXT_color_buffer_half_float")))
+  ? { i: gl.RGBA16F, f: gl.RGBA, t: gl.HALF_FLOAT } : { i: gl && gl.RGBA8, f: gl && gl.RGBA, t: gl && gl.UNSIGNED_BYTE };
+
+function glProgram(name, vs, fs) {
+  const sh = (type, src) => {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, GLSL_HEAD + src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(name + " shader: " + gl.getShaderInfoLog(s));
+    return s;
+  };
+  const p = gl.createProgram();
+  gl.attachShader(p, sh(gl.VERTEX_SHADER, vs));
+  gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(name + " link: " + gl.getProgramInfoLog(p));
+  const u = {};
+  const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  for (let i = 0; i < n; i++) {
+    const info = gl.getActiveUniform(p, i);
+    u[info.name.replace(/\[0\]$/, "")] = gl.getUniformLocation(p, info.name);
+  }
+  return { p, u };
+}
+function makeTex(w, h, internal, format, type, filter, data) {
+  const t = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texImage2D(gl.TEXTURE_2D, 0, internal, w, h, 0, format, type, data || null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  return t;
+}
+function makeRT(w, h) {
+  w = Math.max(1, w | 0); h = Math.max(1, h | 0);
+  const tex = makeTex(w, h, HDR.i, HDR.f, HDR.t, gl.LINEAR);
+  const fb = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+  return { tex, fb, w, h };
+}
+function freeRT(rt) { if (rt) { gl.deleteTexture(rt.tex); gl.deleteFramebuffer(rt.fb); } }
+function useRT(rt) { gl.bindFramebuffer(gl.FRAMEBUFFER, rt.fb); gl.viewport(0, 0, rt.w, rt.h); }
+function bindTex(unit, t) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); }
+function fullScreen() { gl.bindVertexArray(G.vaoFull); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+function useProg(name, w) {
+  const pr = G.progs[name];
+  gl.useProgram(pr.p);
+  const u = pr.u;
+  if (u.uCam) gl.uniform2f(u.uCam, w.camX, w.camY);
+  if (u.uTime) gl.uniform1f(u.uTime, w.time);
+  if (u.uDusk) gl.uniform1f(u.uDusk, w.dusk);
+  return u;
+}
+
+function glTargets() {
+  freeRT(G.scene); G.scene = makeRT(VW, VH);
+  freeRT(G.bg); G.bg = makeRT(Math.round(VW * QUAL.bg), Math.round(VH * QUAL.bg));
+  if (!G.light) G.light = makeRT(Math.round(VIEW_W * QUAL.light), Math.round(VIEW_H * QUAL.light));
+  for (const rt of G.bloom || []) freeRT(rt);
+  G.bloom = [];
+  let w = VW >> 1, h = VH >> 1;
+  for (let i = 0; i < QUAL.bloom && w >= 4 && h >= 4; i++) { G.bloom.push(makeRT(w, h)); w >>= 1; h >>= 1; }
+}
+
+// ---------------------------------------------------------------------------
+// The world as data the shaders can read
+// ---------------------------------------------------------------------------
+
+// A signed distance field of the terrain, one texel per design px: + in open air, - in
+// earth, in px. The physics never sees it: it's only for drawing, so it may round off the
+// corners a little (2 px) to stop the slabs looking cut from a grid.
+function edt(f, w, h) {   // squared Euclidean distance transform (Felzenszwalb & Huttenlocher)
+  const INF = 1e20, n = Math.max(w, h);
+  const g = new Float32Array(n), d = new Float32Array(n), z = new Float32Array(n + 1), v = new Int32Array(n);
+  const pass = (get, set, len) => {
+    for (let q = 0; q < len; q++) g[q] = get(q);
+    let k = 0; v[0] = 0; z[0] = -INF; z[1] = INF;
+    for (let q = 1; q < len; q++) {
+      let s;
+      while (true) {
+        const r = v[k];
+        s = ((g[q] + q * q) - (g[r] + r * r)) / (2 * q - 2 * r);
+        if (s <= z[k]) { k--; if (k < 0) { k = 0; break; } } else break;
+      }
+      k++; v[k] = q; z[k] = s; z[k + 1] = INF;
+    }
+    k = 0;
+    for (let q = 0; q < len; q++) { while (z[k + 1] < q) k++; const r = v[k]; d[q] = (q - r) * (q - r) + g[r]; }
+    for (let q = 0; q < len; q++) set(q, d[q]);
+  };
+  for (let x = 0; x < w; x++) pass((y) => f[y * w + x], (y, val) => { f[y * w + x] = val; }, h);
+  for (let y = 0; y < h; y++) pass((x) => f[y * w + x], (x, val) => { f[y * w + x] = val; }, w);
+  return f;
+}
+const SDF = (() => {
+  const w = ROOM_W, h = ROOM_H, N = w * h, INF = 1e20;
+  const solid = new Uint8Array(N);
+  for (let y = 0; y < h; y++) {
+    const row = LEVEL[(y / TILE) | 0];
+    for (let x = 0; x < w; x++) solid[y * w + x] = row[(x / TILE) | 0] === "#" ? 1 : 0;
+  }
+  const signed = (sol) => {
+    const toSolid = new Float32Array(N), toAir = new Float32Array(N);
+    for (let i = 0; i < N; i++) { toSolid[i] = sol[i] ? 0 : INF; toAir[i] = sol[i] ? INF : 0; }
+    edt(toSolid, w, h); edt(toAir, w, h);
+    const out = new Float32Array(N);
+    for (let i = 0; i < N; i++) out[i] = sol[i] ? 0.5 - Math.sqrt(toAir[i]) : Math.sqrt(toSolid[i]) - 0.5;
+    return out;
+  };
+  // round convex corners: shrink the earth by R, then grow it back by R
+  const R = 2;
+  const d0 = signed(solid);
+  const shrunk = new Uint8Array(N);
+  for (let i = 0; i < N; i++) shrunk[i] = d0[i] < -R ? 1 : 0;
+  const d1 = signed(shrunk);
+  for (let i = 0; i < N; i++) d1[i] = Math.max(-64, Math.min(64, d1[i] - R));
+  return d1;
+})();
+
+// The hill ranges, rebuilt from v0.3's seeds so the composition is the same.
+function rangeData(L) {
+  const rnd = mulberry32(L.seed);
+  const ph = [rnd() * 6.28, rnd() * 6.28, rnd() * 6.28];
+  const yAt = (x) => L.baseY
+    + Math.sin((x / LAYER_W) * 2 * Math.PI + ph[0]) * L.amp
+    + Math.sin((x / LAYER_W) * 6 * Math.PI + ph[1]) * L.amp * 0.4
+    + Math.sin((x / LAYER_W) * 14 * Math.PI + ph[2]) * L.amp * 0.15;
+  const trees = new Float32Array(Math.max(1, L.treeN) * 4), circ = new Float32Array(Math.max(1, L.treeN) * 24);
+  for (let i = 0; i < L.treeN; i++) {
+    const tx = rnd() * LAYER_W, ty = yAt(tx) + 6, s = 10 + rnd() * 14;
+    trees.set([tx, ty, s, Math.max(2, s * 0.16)], i * 4);
+    const r2 = mulberry32(L.seed + i * 7), cy = ty - s * 1.6;
+    for (let k = 0; k < 6; k++) {
+      const ox = (r2() - 0.5) * s * 1.2, oy = -r2() * s * 0.7, r = s * (0.45 + r2() * 0.35);
+      circ.set([tx + ox, cy + oy, r, 0], (i * 6 + k) * 4);
+    }
+  }
+  return { ph, yAt, trees, circ };
+}
+const RANGES = { back: rangeData(THEME.back), far: rangeData(THEME.far), mid: rangeData(THEME.mid) };
+THEME.far.cottageY = RANGES.far.yAt(THEME.far.cottageX) + 4;
+// The far cottage hands over to the real one. Fully there until the camera passes 860,
+// gone by 1060, before the real cottage's roof enters the frame (at cam.x 1094).
+function farHomeAlpha(cx) {
+  const t = clamp((cx - 860) / 200, 0, 1);
+  return 1 - t * t * (3 - 2 * t);
+}
+
+// Grass: blades along every top edge of the earth, plus longer ones drooping over the ends
+// of ledges. Generated from fixed seeds, so it's the same every time.
+const GRASS = (() => {
+  const back = [], front = [];
+  const solid = (tx, ty) => ty >= 0 && ty < LEVEL.length && tx >= 0 && tx < LEVEL[0].length && LEVEL[ty][tx] === "#";
+  for (let ty = 0; ty < LEVEL.length; ty++) {
+    for (let tx = 0; tx < LEVEL[0].length; tx++) {
+      if (!solid(tx, ty) || solid(tx, ty - 1)) continue;
+      const r = mulberry32(tx * 7919 + ty * 104729 + 17);
+      const x0 = tx * TILE, y0 = ty * TILE;
+      const deep = y0 > SURFACE_H;                      // the ravine: sparser, shorter
+      const n = deep ? 6 : 19;
+      for (let i = 0; i < n; i++) {
+        const tall = r() < 0.08;
+        const h = (deep ? 2 : 2.6) + Math.pow(r(), 1.6) * (deep ? 4 : 7) + (tall ? 3 + r() * 4 : 0);
+        const blade = [x0 + r() * TILE, y0 + 0.6, h, 0.9 + r() * 0.6,
+          (r() - 0.5) * h * 0.5, 0.45 + r() * 0.7, r(), r() * 40];
+        if (!tall && h < 5 && r() < 0.25) { blade[1] += 0.6; blade[2] = Math.min(h, 2.2); front.push(blade); } else back.push(blade);
+      }
+      for (const side of [-1, 1]) {                     // drooping over a ledge's end
+        if (solid(tx + side, ty)) continue;
+        for (let i = 0; i < 4; i++) {
+          const h = 4 + r() * 5;
+          back.push([x0 + (side < 0 ? 0.5 + r() * 2.5 : TILE - 0.5 - r() * 2.5), y0 + 1, h, 0.9 + r() * 0.5,
+            side * h * (0.55 + r() * 0.4), 0.5 + r() * 0.5, r(), r() * 40]);
+        }
+      }
+    }
+  }
+  const pack = (list) => {
+    const a = new Float32Array(list.length * 8);
+    list.forEach((b, i) => a.set(b, i * 8));
+    return { data: a, n: list.length, bend: new Float32Array(list.length), vel: new Float32Array(list.length) };
+  };
+  return { back: pack(back), front: pack(front) };
+})();
+
+// Fireflies and motes: where each one is, is a function of time, so they cost no state.
+function surfaceY(x) {
+  const tx = clamp((x / TILE) | 0, 0, LEVEL[0].length - 1);
+  for (let ty = 0; ty < 27; ty++) if (LEVEL[ty][tx] === "#") return ty * TILE;
+  return SURFACE_H;
+}
+const FLIES = [], MOTES = [];
+{
+  const r = mulberry32(5150);
+  for (let i = 0; i < 64; i++) {
+    const x = r() * ROOM_W;
+    FLIES.push({ x, y: surfaceY(x) - 7 - r() * 30, ph: r() * 6.28, sp: 0.5 + r() * 0.8, bl: r() * 6.28, bs: 0.5 + r() * 0.9 });
+  }
+  for (let i = 0; i < 220; i++) MOTES.push({ x: r() * ROOM_W, y: 120 + r() * (SURFACE_H - 120), ph: r() * 6.28, s: 0.6 + r() * 0.8 });
+}
+// The foreground: big out-of-focus leaves in the bottom corners, as in the posters.
+// Placed in their own space, which moves 1.6x as fast as the playfield.
+const FG = [];
+{
+  const r = mulberry32(31337);
+  for (const [gx, side] of [[-14, 1], [522, -1], [1300, 1], [2038, 1], [2568, -1]]) {   // the start's corners, one passing, the end's corners
+    const n = 3 + ((r() * 2) | 0);
+    for (let i = 0; i < n; i++) {
+      // rot 0 points the tip right; lean each leaf up and in from its corner
+      const up = 0.35 + r() * 0.75;
+      FG.push({ x: gx + side * r() * 34, y: VIEW_H + 6 - r() * 14, len: 18 + r() * 20, wid: 7 + r() * 5,
+        rot: side > 0 ? -up : Math.PI + up, blur: 0.12 + r() * 0.2, shade: r(), ph: r() * 6.28,
+        col: [["#8c3f22", "#a8572c", "#6f3020", "#b5652f"][(r() * 4) | 0]] });
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// GL setup
+// ---------------------------------------------------------------------------
+function glInit() {
+  G.progs.bg = glProgram("bg", SH_FULL_VS, SH_BG);
+  G.progs.light = glProgram("light", SH_FULL_VS, SH_LIGHT);
+  G.progs.world = glProgram("world", SH_FULL_VS, SH_WORLD);
+  G.progs.grass = glProgram("grass", SH_GRASS_VS, SH_GRASS_FS);
+  G.progs.clawd = glProgram("clawd", SH_QUAD_VS, SH_CLAWD);
+  G.progs.spr = glProgram("sprites", SH_SPR_VS, SH_SPR_FS);
+  G.progs.down = glProgram("bloom down", SH_FULL_VS, SH_DOWN);
+  G.progs.up = glProgram("bloom up", SH_FULL_VS, SH_UP);
+  G.progs.final = glProgram("final", SH_FULL_VS, SH_FINAL);
+
+  G.vaoFull = gl.createVertexArray();
+  gl.bindVertexArray(G.vaoFull);
+  const fb = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, fb);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  G.vaoEmpty = gl.createVertexArray();
+
+  G.sdf = makeTex(ROOM_W, ROOM_H, gl.R16F, gl.RED, gl.FLOAT, gl.LINEAR, SDF);
+
+  // grass: two instance sets, the blades behind Clawd and a few short ones in front of him
+  const grassVao = (set) => {
+    const vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    const sb = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, sb);
+    gl.bufferData(gl.ARRAY_BUFFER, set.data, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 32, 0); gl.vertexAttribDivisor(0, 1);
+    gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 32, 16); gl.vertexAttribDivisor(1, 1);
+    const bb = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, bb);
+    gl.bufferData(gl.ARRAY_BUFFER, set.bend, gl.DYNAMIC_DRAW);
+    gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 4, 0); gl.vertexAttribDivisor(2, 1);
+    set.vao = vao; set.bendBuf = bb;
+  };
+  grassVao(GRASS.back); grassVao(GRASS.front);
+
+  // sprites: one dynamic instance buffer, drawn in groups
+  G.sprVao = gl.createVertexArray();
+  gl.bindVertexArray(G.sprVao);
+  G.sprBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, G.sprBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, SPR.data.byteLength, gl.DYNAMIC_DRAW);
+  for (let a = 0; a < 3; a++) { gl.enableVertexAttribArray(a); gl.vertexAttribDivisor(a, 1); }
+
+  G.clawdAlb = makeTex(CW, CH, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.NEAREST, null);
+  G.clawdNrm = makeTex(CW, CH, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.NEAREST, null);
+  gl.bindVertexArray(null);
+}
+
+// ---------------------------------------------------------------------------
+// Sprites, collected each frame into groups (each group is one draw)
+// ---------------------------------------------------------------------------
+const SPR = { data: new Float32Array(3000 * 12), n: 0, groups: {} };
+const SPR_KIND = { glow: 0, core: 1, ring: 2, leaf: 3, dust: 4, shadow: 5, mote: 6, fg: 7 };
+function sprBegin(name) { SPR.groups[name] = { start: SPR.n, n: 0 }; SPR.cur = SPR.groups[name]; }
+function spr(x, y, hw, hh, rgb, a, kind, rot, aux, aux2) {
+  if (SPR.n >= 3000) return;
+  SPR.data.set([x, y, hw, hh, rgb[0], rgb[1], rgb[2], a, kind, rot || 0, aux || 0, aux2 || 0], SPR.n * 12);
+  SPR.n++; SPR.cur.n++;
+}
+function drawGroup(name) {
+  const g = SPR.groups[name];
+  if (!g || !g.n) return;
+  gl.bindVertexArray(G.sprVao);
+  gl.bindBuffer(gl.ARRAY_BUFFER, G.sprBuf);
+  const off = g.start * 48;
+  gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 48, off);
+  gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 48, off + 16);
+  gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 48, off + 32);
+  gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, g.n);
+}
+// the breeze, the same as the shaders' wind()
+function wind(x, t) {
+  const w = Math.sin(x * 0.031 + t * 1.1) * 0.55 + Math.sin(x * 0.083 - t * 1.9) * 0.25 + Math.sin(x * 0.21 + t * 3.3) * 0.1;
+  const g = ((t * 0.09 - x * 0.0019) % 1 + 1) % 1;
+  const ss = (a, b, v) => { const k = clamp((v - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
+  return w + ss(0, 0.06, g) * ss(0.45, 0.06, g) * 1.6;
+}
+const linCache = {};
+const LC = (hex) => linCache[hex] || (linCache[hex] = toLinear(hex));
+const mulC = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
+
+// ---------------------------------------------------------------------------
+// Clawd, built each frame. The grid is 24 x 18 sprite px; v0.3's 16 x 12 frame sits at
+// (4, 6) in it, with room around for arms flung up, legs splayed and a squash. Each
+// sprite px is one design px, drawn on whole screen pixels like v0.3.
+//
+// He's composed from parts, not picked from a flip-book: a body whose top and bottom
+// move, two arms that slide up and down his sides with how he's moving, four legs that
+// step one after another, and eyes that look where he's going or at the nearest wisp.
+// ---------------------------------------------------------------------------
+const CW = 24, CH = 18, CX0 = 4, CY0 = 6;
+const cgrid = new Uint8Array(CW * CH);          // 0 empty, 1 body, 2 arm, 3 leg, 4 eye
+const cAlb = new Uint8Array(CW * CH * 4), cNrm = new Uint8Array(CW * CH * 4);
+const anim = {
+  gait: 0, arm: 0, accel: 0, prevVx: 0, lean: 0, leanT: 0, breath: 0, tuck: 0,
+  look: null, lookT: 0, eyeX: 0, eyeY: 0, eyeHold: 0, swing: [false, false, false, false], stepCool: 0, jit: 0,
+};
+const CLAWD_COLS = { 1: [217, 119, 87], 2: [217, 119, 87], 3: [196, 103, 74], 4: [29, 19, 14] };
+function cput(x, y, v) {
+  x += CX0; y += CY0;
+  if (x >= 0 && x < CW && y >= 0 && y < CH && (v === 4 || cgrid[y * CW + x] !== 4)) cgrid[y * CW + x] = v;
+}
+
+function composeClawd(dt, expr) {
+  const P = player, A = anim, T = TUNING;
+  cgrid.fill(0);
+  const speed = Math.abs(P.vx);
+  const acc = (P.vx - A.prevVx) / Math.max(dt, 1e-4) * P.facing;
+  A.prevVx = P.vx;
+  A.accel += (acc - A.accel) * Math.min(1, dt * 10);
+  A.stepCool -= dt;
+
+  let top = 1, bot = 8, wide = 0, lean = 0, eyeDy = 0, eyeDx = null, armT = 0;
+  let armBack = 0, armFront = 0;                 // extra row offsets, per arm
+  const legs = [3, 6, 9, 12].map((c) => ({ c, dx: 0, len: 3, foot: 0 }));   // foot: 0 full, -1 trailing px, 2 none
+  let template = null;
+
+  if (P.clinging) {
+    template = BODY.cling[0].rows;               // v0.3's cling pose, eyes still procedural
+    eyeDx = 0; eyeDy = P.vy > 60 ? 1 : -1;
+    if (P.vy > 5) { A.jit += dt; if (A.jit > 0.16) A.jit = 0; }
+  } else if (!P.grounded) {
+    A.tuck = Math.max(0, A.tuck - dt);
+    if (P.jumpT < 0.06 && P.vy < 0) {            // the launch crouch (v0.3's anticipation frame)
+      top = 3; bot = 10; armT = 0;
+      legs.forEach((l, i) => { l.len = 1; l.dx = i === 0 ? -1 : i === 3 ? 1 : 0; });
+    } else if (A.tuck > 0) {                     // the double jump: legs pulled in, arms out
+      top = 1; bot = 8; armT = 0;
+      legs.forEach((l, i) => { l.len = 1; l.dx = i < 2 ? 1 : -1; });
+    } else if (P.vy < -T.apexPoseVy) {           // rising: stretched, arms swept down, legs trailing
+      top = 0; bot = 7; armT = 2; eyeDy = -1;
+      legs.forEach((l) => { l.len = 2; l.foot = -1; });
+    } else if (P.vy <= T.apexPoseVy) {           // the top: legs splayed
+      armT = 0;
+      legs.forEach((l, i) => { l.len = i === 0 || i === 3 ? 2 : 1; l.dx = i === 0 ? -1 : i === 3 ? 1 : 0; });
+    } else {                                     // falling: arms flung up, legs reaching, eyes down
+      armT = -2; eyeDy = 1;
+      if (P.vy > 230) top = 0;                   // falling fast: a pixel of stretch
+    }
+  } else {
+    A.tuck = 0;
+    const sq = fx.squashT > 0 && fx.squash > 0 ? Math.round((fx.squash > 0.14 ? 2 : 1) * Math.min(1, fx.squashT / 0.1)) : 0;
+    if (sq > 0) {                                // landing: squashed and spread, in whole pixels
+      top = 1 + sq; wide = 1; armT = 1;
+      legs.forEach((l, i) => { l.dx = i === 0 ? -1 : i === 3 ? 1 : 0; if (sq > 1) { l.len = 2; } });
+      if (sq > 1) { bot = 9; top = Math.max(top, 3); }
+    } else if (speed > 5) {                      // walking: the legs step in turn, front to back
+      A.gait += dt * (1.8 + speed / T.runMax * 2.9);
+      legs.forEach((l, i) => {
+        const u = (A.gait + (3 - i) * 0.25) % 1;
+        const swing = u < 0.3;
+        if (swing) { l.len = 2; l.dx = 1; }
+        if (A.swing[i] && !swing && A.stepCool <= 0) { sndStep(); A.stepCool = 0.08; }
+        A.swing[i] = swing;
+      });
+      const half = (A.gait * 2) % 1;
+      if (speed < 70 && half > 0.5) { top += 1; bot += 1; legs.forEach((l) => { l.len = Math.max(1, l.len - 1); }); }
+      armBack = (A.gait % 1) < 0.5 ? 0 : -1;
+      armFront = armBack ? 0 : -1;
+      eyeDx = 1;
+      if (A.accel > 350 || speed > T.runMax * 0.9) { A.lean = 1; A.leanT = 0.1; }
+    } else {                                     // standing: breathing, looking about
+      A.breath += dt;
+      if (A.breath % 2.6 > 1.75) { top += 1; bot += 1; legs.forEach((l) => { l.len = 2; }); }
+      A.swing.fill(false);
+    }
+    if (A.accel < -450 && speed > 25) { A.lean = -1; A.leanT = 0.12; }
+  }
+  A.leanT -= dt;
+  if (A.leanT <= 0) A.lean = 0;
+  lean = P.grounded ? A.lean : 0;
+  A.arm += (armT - A.arm) * Math.min(1, dt * 18);
+
+  // where the eyes look: ahead when moving, else the nearest wisp, else the far cottage
+  if (eyeDx === null) {
+    A.lookT -= dt;
+    if (A.lookT <= 0) {
+      const pcx = P.x + P.w / 2, pcy = P.y + P.h / 2;
+      let best = null, bd = 150 * 150;
+      for (const w of wisps) {
+        if (w.state === "lantern" || w.state === "fly") continue;
+        const dd = (w.x - pcx) ** 2 + (w.y - pcy) ** 2;
+        if (dd < bd && (w.state === "idle" || anim.vrnd() < 0.5)) { bd = dd; best = w; }
+      }
+      A.look = best; A.lookT = 0.9 + anim.vrnd() * 1.4;
+    }
+    let dx = 0, dy = 0;
+    if (A.look) { dx = (A.look.x - (P.x + P.w / 2)) * P.facing; dy = A.look.y - (P.y + P.h / 2); }
+    eyeDx = dx > 7 ? 1 : dx < -7 ? -1 : 0;
+    if (P.grounded) eyeDy = dy < -26 ? -1 : dy > 22 ? 1 : 0;
+  }
+
+  if (template) {
+    const jy = A.jit > 0.08 ? 1 : 0;
+    template.forEach((row, y) => [...row].forEach((ch, x) => {
+      if (ch !== "o") return;
+      cput(x, y + jy, (y === 4 || y === 5) && (x < 2 || x > 13) ? 2 : (y >= 9 || x > 13) ? 3 : 1);
+    }));
+    top = 1 + jy;
+  } else {
+    for (let y = top; y <= bot; y++) {
+      const sh = y <= top + 2 ? lean : 0;
+      for (let x = 2 - wide; x <= 13 + wide; x++) cput(x + sh, y, 1);
+    }
+    const ar = Math.round(A.arm);
+    const armRow = top + 3 + ar;
+    const ext = wide;
+    for (let k = 0; k < 2; k++) {
+      cput(0 - ext, armRow + armBack + k, 2); cput(1 - ext, armRow + armBack + k, 2);
+      cput(14 + ext, armRow + armFront + k, 2); cput(15 + ext, armRow + armFront + k, 2);
+    }
+    if (ar <= -2) { cput(0 - ext, armRow - 1, 2); cput(15 + ext, armRow - 1, 2); }   // tips flung up
+    for (const l of legs) {
+      for (let k = 1; k <= l.len; k++) { cput(l.c + l.dx, bot + k, 3); cput(l.c + l.dx + 1, bot + k, 3); }
+      if (l.foot === -1) cput(l.c + l.dx, bot + l.len + 1, 3);
+    }
+  }
+
+  // eyes, v0.3's shapes, two columns apart from the middle, shifted to look
+  const ey = top + 2 + eyeDy, sh = lean;
+  const exL = 5 + eyeDx + sh, exR = 10 + eyeDx + sh;
+  if (expr === "blink") { cput(exL, ey + 1, 4); cput(exR, ey + 1, 4); }
+  else if (expr === "happy") {
+    for (const [ex, m] of [[exL, 1], [exR, -1]]) { cput(ex, ey, 4); cput(ex - m, ey + 1, 4); cput(ex + m, ey + 1, 4); }
+  } else if (expr === "ouch") {
+    for (const [ex, m] of [[exL, 1], [exR, -1]]) { cput(ex - m, ey, 4); cput(ex, ey + 1, 4); cput(ex - m, ey + 2, 4); }
+  } else { cput(exL, ey, 4); cput(exL, ey + 1, 4); cput(exR, ey, 4); cput(exR, ey + 1, 4); }
+
+  // to pixels: colour, and a normal from the shape (pointing out of his outline)
+  const flip = P.facing < 0;
+  const filled = (x, y) => x >= 0 && x < CW && y >= 0 && y < CH && cgrid[y * CW + x] !== 0;
+  for (let y = 0; y < CH; y++) {
+    for (let x = 0; x < CW; x++) {
+      const sx = flip ? CW - 1 - x : x;
+      const v = cgrid[y * CW + sx], o = (y * CW + x) * 4;
+      if (!v) { cAlb[o + 3] = 0; continue; }
+      const col = CLAWD_COLS[v];
+      cAlb[o] = col[0]; cAlb[o + 1] = col[1]; cAlb[o + 2] = col[2]; cAlb[o + 3] = 255;
+      let nx = 0, ny = 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        if ((dx || dy) && !filled(sx + dx, y + dy)) { const wgt = dx && dy ? 0.7 : 1; nx += dx * wgt; ny += dy * wgt; }
+      }
+      if (flip) nx = -nx;
+      const len = Math.hypot(nx, ny, 1.2);
+      cNrm[o] = Math.round((nx / len * 0.5 + 0.5) * 255);
+      cNrm[o + 1] = Math.round((ny / len * 0.5 + 0.5) * 255);
+      cNrm[o + 2] = nx || ny ? 255 : 0;
+      cNrm[o + 3] = Math.round(v / 4 * 255 * 0.999);
+    }
+  }
+}
+anim.vrnd = mulberry32(8080);     // visual-only randomness, kept off Math.random
+
+// ---------------------------------------------------------------------------
+// Visual-only state: grass springs, wisp trails and pickups, sparks
+// ---------------------------------------------------------------------------
+const WFX = wisps.map(() => ({ prev: "idle", trail: [], flash: 0, emit: 0 }));
+const SPARKS = [];
+const vr = mulberry32(2026);
+function updateGrass(dt, landing) {
+  const pcx = player.x + player.w / 2, feet = player.y + player.h;
+  const home = game.state === "ending" && game.endT > 3.6;
+  for (const set of [GRASS.back, GRASS.front]) {
+    const d = set.data, bend = set.bend, vel = set.vel;
+    const steps = Math.min(4, Math.ceil(dt / (1 / 60)));
+    const h = dt / steps;
+    for (let i = 0; i < set.n; i++) {
+      const bx = d[i * 8], by = d[i * 8 + 1], bh = d[i * 8 + 2];
+      const dx = bx - pcx;
+      let target = 0;
+      if (!home && Math.abs(dx) < 11 && feet > by - bh - 4 && feet < by + 3) {
+        const f = 1 - Math.abs(dx) / 11;
+        target = (dx < 0 ? -1 : 1) * f * Math.min(bh * 0.95, 6.5);
+      }
+      if (landing > 0 && Math.abs(dx) < 26 && Math.abs(feet - by) < 4) {
+        vel[i] += (dx < 0 ? -1 : 1) * (1 - Math.abs(dx) / 26) * Math.min(160, landing * 0.32);
+      }
+      if (target === 0 && bend[i] === 0 && vel[i] === 0) continue;
+      for (let s = 0; s < steps; s++) {
+        vel[i] += ((target - bend[i]) * 120 - vel[i] * 9) * h;
+        bend[i] += vel[i] * h;
+      }
+      if (Math.abs(bend[i]) < 0.005 && Math.abs(vel[i]) < 0.01 && target === 0) { bend[i] = 0; vel[i] = 0; }
+    }
+  }
+}
+function updateWispFx(dt) {
+  wisps.forEach((w, i) => {
+    const f = WFX[i];
+    if (f.prev === "idle" && w.state === "orbit") {          // picked up: a ring, a flash, a burst of sparks
+      f.flash = 1;
+      for (let k = 0; k < 16; k++) {
+        const a = (k / 16) * Math.PI * 2 + vr() * 0.3, sp = 40 + vr() * 70;
+        SPARKS.push({ x: w.x, y: w.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 15, life: 0.5 + vr() * 0.4, tot: 0.9, s: 0.9 + vr() * 0.8 });
+      }
+    }
+    f.prev = w.state;
+    f.flash = Math.max(0, f.flash - dt / 0.55);
+    f.trail.unshift([w.x, w.y]);
+    if (f.trail.length > 9) f.trail.length = 9;
+    f.emit -= dt;
+    if (f.emit <= 0 && w.state !== "fly") {                  // embers drifting up off it
+      f.emit = 0.18 + vr() * 0.35;
+      SPARKS.push({ x: w.x + (vr() - 0.5) * 3, y: w.y, vx: (vr() - 0.5) * 8, vy: -6 - vr() * 10, life: 0.8 + vr() * 0.6, tot: 1.4, s: 0.5 + vr() * 0.4 });
+    }
+  });
+  for (let i = SPARKS.length - 1; i >= 0; i--) {
+    const p = SPARKS[i];
+    p.life -= dt;
+    if (p.life <= 0) { SPARKS.splice(i, 1); continue; }
+    p.x += p.vx * dt; p.y += p.vy * dt;
+    p.vx *= Math.exp(-dt * 3); p.vy = p.vy * Math.exp(-dt * 3) - 6 * dt;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// One frame
+// ---------------------------------------------------------------------------
+const lightP = new Float32Array(MAXL * 4), lightC = new Float32Array(MAXL * 4);
+const GOLD = [1.0, 0.66, 0.32];
+function drawGL(w) {
+  const camX = w.camX, camY = w.camY;
+  // ---- lights: Clawd's glow, every wisp near the screen, pickup flashes, home ----
+  let nL = 0;
+  const addL = (x, y, r, c, k, z) => {
+    if (nL >= MAXL || x < camX - r || x > camX + VIEW_W + r || y < camY - r || y > camY + VIEW_H + r) return;
+    lightP.set([x, y, r, z || 0], nL * 4); lightC.set([c[0] * k, c[1] * k, c[2] * k, 0], nL * 4); nL++;
+  };
+  const lamp = Math.min(10, wispCount);
+  addL(w.pcx, w.pcy, 34 + lamp * 3.5, [1.0, 0.72, 0.42], (0.3 + 0.08 * lamp) * (0.75 + 0.25 * w.dusk) * w.clawdA, 5);
+  let eaveN = 0, eaveX = 0, eaveY = 0;
+  wisps.forEach((wp, i) => {
+    const pulse = 0.88 + 0.12 * Math.sin(wp.t * 3), fl = 0.94 + 0.06 * Math.sin(wp.t * 17 + i);
+    if (wp.state === "idle") addL(wp.x, wp.y, 60, GOLD, 1.7 * pulse * fl + WFX[i].flash * 1.4, 4);
+    else if (WFX[i].flash > 0) addL(wp.x, wp.y, 50, GOLD, WFX[i].flash * 1.6, 6);
+    else if (wp.state === "fly") addL(wp.x, wp.y, 34, GOLD, 0.45, 6);
+    else if (wp.state === "lantern") { eaveN++; eaveX += wp.x; eaveY += wp.y; }
+  });
+  if (eaveN) addL(eaveX / eaveN, eaveY / eaveN + 4, 70, GOLD, 0.5 + 0.06 * Math.min(10, eaveN), 10);
+  if (game.ended) {
+    const lit = Math.min(1, game.endT / 1.3);
+    addL(HOME.win.x + 6, HOME.win.y + 6, 70, [1.0, 0.75, 0.42], 1.6 * lit, 8);
+    addL(HOME.doorX, HOME.groundY - 12, 50, [1.0, 0.7, 0.38], 2.2 * w.door, 6);
+  }
+
+  // ---- sprites, in the groups they're drawn in ----
+  SPR.n = 0;
+  const t = w.time;
+  sprBegin("under");                             // contact shadow, leaves, dust: alpha, behind Clawd
+  if (player.grounded && w.clawdA > 0) spr(w.pcx, player.y + player.h - 0.3, 8.5, 1.9, LC("#0c0816"), 0.45 * w.clawdA, SPR_KIND.shadow);
+  for (const m of leaves) {
+    const x = m.x - camX, y = m.y - camY;
+    if (x < -6 || x > VIEW_W + 6 || y < -6 || y > VIEW_H + 6) continue;
+    const flipW = Math.cos(m.rot * 1.7 + m.ph);   // a tumble: the leaf turns edge-on and back
+    spr(m.x, m.y, 2.6 * Math.max(0.25, Math.abs(flipW)), 1.3, LC(m.col), m.a, SPR_KIND.leaf, m.rot);
+  }
+  for (const p of parts) {
+    const x = p.x - camX, y = p.y - camY;
+    if (x < -6 || x > VIEW_W + 6 || y < -6 || y > VIEW_H + 6) continue;
+    spr(p.x, p.y, p.size, p.size, LC(p.col), p.a * (p.life / p.tot), SPR_KIND.dust);
+  }
+  const behind = (wp) => wp.state === "orbit" && Math.sin(wp.t * 1.6 + wp.i * 2.4) < 0;
+  const drawWisp = (wp, i) => {
+    const x = wp.x - camX, y = wp.y - camY;
+    if (x < -20 || x > VIEW_W + 20 || y < -20 || y > VIEW_H + 20) return;
+    const pulse = 0.8 + 0.2 * Math.sin(wp.t * 3), fl = 0.9 + 0.1 * Math.sin(wp.t * 17 + i);
+    const f = WFX[i];
+    // a wild wisp is a bright orb; once it follows Clawd (or hangs at the eave) it's a small ember
+    const free = wp.state === "idle", k = free ? 1 : wp.state === "fly" ? 0.6 : 0.3;
+    const tailK = wp.state === "fly" ? 1 : free ? 0.6 : 0.2;
+    for (let j = f.trail.length - 1; j >= 1; j--) {   // a short comet tail while it moves
+      const [tx, ty] = f.trail[j], q = 1 - j / f.trail.length;
+      const mv = Math.hypot(tx - wp.x, ty - wp.y);
+      if (mv < 1.5) continue;
+      spr(tx, ty, (3.2 * q + 1) * (0.5 + 0.5 * k), (3.2 * q + 1) * (0.5 + 0.5 * k), GOLD, 0.45 * q * pulse * tailK, SPR_KIND.glow);
+    }
+    spr(wp.x, wp.y, 24 * Math.sqrt(k), 24 * Math.sqrt(k), [1.0, 0.52, 0.2], 0.34 * pulse * fl * k, SPR_KIND.glow);
+    spr(wp.x, wp.y, 8 * Math.sqrt(k), 8 * Math.sqrt(k), [1.0, 0.7, 0.36], 1.3 * pulse * fl * k, SPR_KIND.glow);
+    spr(wp.x, wp.y, 2.1 * (0.6 + 0.4 * k), 2.1 * (0.6 + 0.4 * k), [1.0, 0.9, 0.72], 6 * pulse * (0.4 + 0.6 * k), SPR_KIND.core);
+    if (f.flash > 0) {
+      const e = 1 - f.flash;
+      spr(wp.x, wp.y, 4 + e * 22, 4 + e * 22, [1.0, 0.78, 0.45], 0.7 * f.flash, SPR_KIND.ring);
+      spr(wp.x, wp.y, 12, 12, [1.0, 0.7, 0.4], 0.5 * f.flash * f.flash, SPR_KIND.glow);
+    }
+  };
+  sprBegin("wispsBehind");
+  wisps.forEach((wp, i) => { if (behind(wp)) drawWisp(wp, i); });
+  sprBegin("over");                              // added in front of Clawd: wisps, sparks, fireflies, motes
+  wisps.forEach((wp, i) => { if (!behind(wp)) drawWisp(wp, i); });
+  for (const p of SPARKS) {
+    const q = p.life / p.tot;
+    spr(p.x, p.y, 2.2 * p.s, 2.2 * p.s, [1.0, 0.72, 0.4], 0.9 * q, SPR_KIND.glow);
+    spr(p.x, p.y, 0.6 * p.s, 0.6 * p.s, [1.0, 0.92, 0.8], 3 * q, SPR_KIND.core);
+  }
+  const flyK = 0.35 + 0.65 * w.dusk;
+  for (const f of FLIES) {
+    const x = f.x + Math.sin(t * 0.37 * f.sp + f.ph) * 14, y = f.y + Math.sin(t * 0.61 * f.sp + f.ph * 1.3) * 6;
+    if (x < camX - 8 || x > camX + VIEW_W + 8 || y < camY - 8 || y > camY + VIEW_H + 8) continue;
+    const b = Math.pow(Math.max(0, Math.sin(t * f.bs + f.bl)), 6);
+    if (b < 0.02) continue;
+    spr(x, y, 5, 5, [1.0, 0.86, 0.5], 0.5 * b * flyK, SPR_KIND.glow);
+    spr(x, y, 0.8, 0.8, [1.0, 0.95, 0.75], 3 * b * flyK, SPR_KIND.core);
+  }
+  for (const m of MOTES) {
+    let x = (m.x + t * 3 * m.s + Math.sin(t * 0.2 + m.ph) * 8) % ROOM_W;
+    const y = m.y + Math.sin(t * 0.3 * m.s + m.ph) * 6;
+    if (x < camX - 4 || x > camX + VIEW_W + 4 || y < camY - 4 || y > camY + VIEW_H + 4) continue;
+    spr(x, y, 1.3, 1.3, [1.0, 0.85, 0.6], 1, SPR_KIND.mote);
+  }
+  sprBegin("fg");                                // big blurred leaves at the bottom corners
+  for (const l of FG) {
+    const x = l.x - camX * 1.6;
+    if (x < -60 || x > VIEW_W + 60) continue;
+    const sway = Math.sin(t * 0.5 + l.ph) * 0.04 + wind(l.x, t) * 0.015;
+    if (cam.dive < 0.99) spr(camX + x, camY + l.y + cam.dive * 40, l.len, l.wid, LC(l.col[0]), 0.96, SPR_KIND.fg, l.rot + sway, l.blur, l.shade);
+  }
+  gl.bindBuffer(gl.ARRAY_BUFFER, G.sprBuf);
+  gl.bufferSubData(gl.ARRAY_BUFFER, 0, SPR.data.subarray(0, SPR.n * 12));
+
+  // ---- 1. sky and hills ----
+  useRT(G.bg);
+  let u = useProg("bg", w);
+  gl.uniform3fv(u.uPhB, RANGES.back.ph); gl.uniform3fv(u.uPhF, RANGES.far.ph); gl.uniform3fv(u.uPhM, RANGES.mid.ph);
+  gl.uniform4fv(u.uTF, RANGES.far.trees); gl.uniform4fv(u.uCF, RANGES.far.circ);
+  gl.uniform4fv(u.uTM, RANGES.mid.trees); gl.uniform4fv(u.uCM, RANGES.mid.circ);
+  gl.uniform2f(u.uHome, THEME.far.cottageX, THEME.far.cottageY);
+  gl.uniform1f(u.uHomeA, w.farHome);
+  fullScreen();
+
+  // ---- 2. light buffer ----
+  useRT(G.light);
+  u = useProg("light", w);
+  bindTex(0, G.sdf); gl.uniform1i(u.uSdf, 0);
+  gl.uniform2f(u.uRoom, ROOM_W, ROOM_H);
+  gl.uniform4fv(u.uL, lightP); gl.uniform4fv(u.uLc, lightC); gl.uniform1i(u.uN, nL);
+  fullScreen();
+
+  // ---- 3. terrain over the sky ----
+  useRT(G.scene);
+  u = useProg("world", w);
+  bindTex(0, G.bg.tex); gl.uniform1i(u.uBg, 0);
+  bindTex(1, G.light.tex); gl.uniform1i(u.uLight, 1);
+  bindTex(2, G.sdf); gl.uniform1i(u.uSdf, 2);
+  gl.uniform2f(u.uRoom, ROOM_W, ROOM_H);
+  gl.uniform1f(u.uS, SR);
+  gl.uniform1f(u.uScatter, 0.05);
+  gl.uniform4f(u.uHomeP, HOME.x, HOME.groundY, HOME.w, game.ended ? Math.min(1, game.endT / 1.3) : 0);
+  gl.uniform1f(u.uDoor, w.door);
+  fullScreen();
+
+  // ---- 4-7. grass, Clawd, sprites, foreground, all blended onto the scene ----
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  const grassPass = (set) => {
+    u = useProg("grass", w);
+    gl.uniform1f(u.uS, SR);
+    bindTex(1, G.light.tex); gl.uniform1i(u.uLight, 1);
+    gl.uniform2f(u.uRes, VW, VH);
+    gl.bindVertexArray(set.vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, set.bendBuf);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, set.bend);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 10, set.n);
+  };
+  const sprites = (group, additive) => {
+    if (!SPR.groups[group] || !SPR.groups[group].n) return;
+    u = useProg("spr", w);
+    bindTex(1, G.light.tex); gl.uniform1i(u.uLight, 1);
+    gl.uniform2f(u.uRes, VW, VH);
+    if (additive) gl.blendFunc(gl.ONE, gl.ONE); else gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    drawGroup(group);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  };
+  grassPass(GRASS.back);
+  sprites("under", false);
+  sprites("wispsBehind", true);
+  if (w.clawdA > 0) {
+    u = useProg("clawd", w);
+    gl.bindVertexArray(G.vaoEmpty);
+    bindTex(3, G.clawdAlb); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, CW, CH, gl.RGBA, gl.UNSIGNED_BYTE, cAlb); gl.uniform1i(u.uAlb, 3);
+    bindTex(4, G.clawdNrm); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, CW, CH, gl.RGBA, gl.UNSIGNED_BYTE, cNrm); gl.uniform1i(u.uNrm, 4);
+    // whole screen pixels per sprite pixel, like v0.3, with the feet on the hitbox
+    const k = Math.max(1, Math.round(SR));
+    const fxp = Math.round((w.footX - camX) * SR), fyp = Math.round((w.footY - camY) * SR);
+    gl.uniform4f(u.uRect, fxp - (CW / 2) * k, fyp - CH * k, CW * k, CH * k);
+    gl.uniform2f(u.uRes, VW, VH);
+    gl.uniform2f(u.uFoot, w.footX, w.footY);
+    gl.uniform2f(u.uGrid, CW, CH);
+    gl.uniform1f(u.uAlpha, w.clawdA);
+    gl.uniform4fv(u.uL, lightP); gl.uniform4fv(u.uLc, lightC); gl.uniform1i(u.uN, nL);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+  grassPass(GRASS.front);
+  sprites("over", true);
+  sprites("fg", false);
+  gl.disable(gl.BLEND);
+
+  // ---- 8. bloom ----
+  const B = G.bloom;
+  if (B.length) {
+    u = useProg("down", w);
+    gl.uniform1i(u.uSrc, 0);
+    let src = G.scene;
+    for (let i = 0; i < B.length; i++) {
+      useRT(B[i]);
+      bindTex(0, src.tex);
+      gl.uniform2f(u.uTexel, 1 / src.w, 1 / src.h);
+      gl.uniform1f(u.uFirst, i === 0 ? 1 : 0);
+      gl.uniform1f(u.uThresh, 1.0); gl.uniform1f(u.uKnee, 0.5);
+      fullScreen();
+      src = B[i];
+    }
+    u = useProg("up", w);
+    gl.uniform1i(u.uSrc, 0);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    for (let i = B.length - 1; i > 0; i--) {
+      useRT(B[i - 1]);
+      bindTex(0, B[i].tex);
+      gl.uniform2f(u.uTexel, 1 / B[i].w, 1 / B[i].h);
+      fullScreen();
+    }
+    gl.disable(gl.BLEND);
+  }
+
+  // ---- to the screen ----
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.viewport(0, 0, screen.width, screen.height);
+  gl.clearColor(0, 0, 0, 1);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.viewport(outX, screen.height - outY - outH, outW, outH);
+  u = useProg("final", w);
+  bindTex(0, G.scene.tex); gl.uniform1i(u.uScene, 0);
+  bindTex(1, B.length ? B[0].tex : G.scene.tex); gl.uniform1i(u.uBloom, 1);
+  gl.uniform1f(u.uBloomK, B.length ? 0.65 : 0);
+  gl.uniform1f(u.uExpo, 1.0);
+  gl.uniform1f(u.uGrain, 0.028);
+  gl.uniform2f(u.uRes, outW, outH);
+  fullScreen();
+}
+
+// ---------------------------------------------------------------------------
+// Resize, init
+// ---------------------------------------------------------------------------
 function onResize() {
-  // Back the display canvas with PHYSICAL pixels so the browser never has to
-  // bilinear-stretch the final frame (that fractional stretch is what blurred
-  // everything on HiDPI displays, e.g. devicePixelRatio 1.5).
-  // Capped at 2 (audit finding 5). The art is 512x288 scaled up, so past 2x there is no
-  // detail to gain, only more fill per full-screen pass on 4K screens.
+  // Physical pixels, capped at 2 (audit finding 5), as v0.3 does.
   dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const pw = Math.round(innerWidth * dpr);
-  const ph = Math.round(innerHeight * dpr);
-  screen.width = pw;
-  screen.height = ph;
-  screen.style.width = innerWidth + "px";
-  screen.style.height = innerHeight + "px";
-  // Fractional scale (no floor) — smooth HD, not chunky integer pixel-doubling.
+  const pw = Math.round(innerWidth * dpr), ph = Math.round(innerHeight * dpr);
+  for (const c of [screen, hudCv]) {
+    c.width = pw; c.height = ph;
+    c.style.width = innerWidth + "px"; c.style.height = innerHeight + "px";
+  }
   S = Math.min(pw / VIEW_W, ph / VIEW_H);
   offX = (pw - VIEW_W * S) / 2;
   offY = (ph - VIEW_H * S) / 2;
+  outW = Math.round(VIEW_W * S); outH = Math.round(VIEW_H * S);
+  outX = Math.round(offX); outY = Math.round(offY);
+  SR = Math.min(S, QUAL.maxS);
+  VW = Math.round(VIEW_W * SR); VH = Math.round(VIEW_H * SR);
+  if (gl) glTargets();
 }
+if (gl) glInit();
 addEventListener("resize", onResize);
 onResize();
 
-function drawParallax(cv, factor, cx) {
-  let off = -((cx * factor) % LAYER_W);
-  if (off > 0) off -= LAYER_W;
-  sctx.drawImage(cv, off, 0, LAYER_W, VIEW_H);
-  if (off + LAYER_W < VIEW_W) sctx.drawImage(cv, off + LAYER_W, 0, LAYER_W, VIEW_H);
-}
-
+// ---------------------------------------------------------------------------
+// render(): v0.3's bookkeeping in v0.3's order (the clocks, the wisps, the particles),
+// then the WebGL frame, then v0.3's HUD.
+// ---------------------------------------------------------------------------
 let playT = 0; // seconds of play — fades the control hint out after a few seconds
 function render(fps, dt) {
-  const cx = Math.round(cam.x), cy = Math.round(cam.y);
+  const cx = Math.round(cam.x);
   game.t += dt;
   if (game.state !== "title") playT += dt;
   if (game.state !== "title" && game.tfade < 1) game.tfade = Math.min(1, game.tfade + dt / 0.7);
@@ -1580,156 +2683,17 @@ function render(fps, dt) {
   // dusk deepens as the camera travels toward home (0 at spawn, 1 at the cottage)
   const duskD = clamp((cx + VIEW_W / 2 - 260) / 1200, 0, 1);
   updateAmbient(dt, duskD);
-
-  // letterbox bars
-  sctx.setTransform(1, 0, 0, 1, 0, 0);
-  sctx.imageSmoothingEnabled = true;
-  sctx.imageSmoothingQuality = "high";
-  sctx.fillStyle = "#000";
-  sctx.fillRect(0, 0, screen.width, screen.height);
-
-  // Enter design space (fractional scale + letterbox offset), clipped to viewport.
-  sctx.setTransform(S, 0, 0, S, offX, offY);
-  sctx.save();
-  sctx.beginPath();
-  sctx.rect(0, 0, VIEW_W, VIEW_H);
-  sctx.clip();
-
-  // sky + parallax hills + mist — smooth (bilinear) upscale = painterly, not pixelated
-  sctx.drawImage(skyCv, 0, 0, VIEW_W, VIEW_H);
-  if (duskD > 0.35) {                       // first stars as the dusk deepens
-    sctx.globalAlpha = Math.pow((duskD - 0.35) / 0.65, 1.6) * 0.9;
-    sctx.drawImage(starCv, 0, 0, VIEW_W, VIEW_H);
-    sctx.globalAlpha = 1;
-  }
-  drawParallax(layerBack, 0.12, cx);
-  drawParallax(layerFar, 0.25, cx);
-  // home on the far hill: on screen from the first frame, gone before the real one shows
-  const farHome = farHomeAlpha(cx);
-  if (farHome > 0) {
-    const hx = THEME.far.cottageX - cx * 0.25, hy = THEME.far.cottageY;
-    sctx.globalAlpha = farHome;
-    drawCottage(sctx, hx, hy);
-    sctx.globalAlpha = 1;
-    drawCottageLight(sctx, hx, hy, farHome);
-    drawSmoke(sctx, hx + 5, hy - 26, game.t, 0.45, farHome);
-  }
-  drawParallax(mistCv, 0.35, cx);
-  drawParallax(layerMid, 0.5, cx);
-
-  // tiles (visible slice of the baked room; baked at TILE_SS for foreground crispness)
-  sctx.drawImage(tileCv, cx * TILE_SS, cy * TILE_SS, VIEW_W * TILE_SS, VIEW_H * TILE_SS, 0, 0, VIEW_W, VIEW_H);
-
-  // chimney smoke from the real cottage
-  if (HOME.chimX - cx > -40 && HOME.chimX - cx < VIEW_W + 10) drawSmoke(sctx, HOME.chimX - cx, HOME.chimY - cy, game.t, 1, 1);
-
-  // falling leaves — filled shapes, anti-aliased edges (smooth). Drawn before the night
-  // tint because they are part of the world, not a light.
   updateLeaves(dt);
-  for (const m of leaves) {
-    const x = m.x - cx, y = m.y - cy;
-    if (x < -6 || x > VIEW_W + 6 || y < -6 || y > VIEW_H + 6) continue;
-    sctx.save();
-    sctx.translate(x, y);
-    sctx.rotate(m.rot);
-    sctx.globalAlpha = m.a;
-    sctx.fillStyle = m.col;
-    sctx.beginPath();
-    sctx.ellipse(0, 0, 2.4, 1.2, 0, 0, 6.29);
-    sctx.fill();
-    sctx.restore();
-  }
-  sctx.globalAlpha = 1;
 
-  // dusk deepening: the world settles into night as you near home. Everything that gives
-  // off light is drawn after this, so the night dims the world but never the lights.
-  if (duskD > 0.02) {
-    sctx.fillStyle = "rgba(16,13,42," + (0.34 * duskD).toFixed(3) + ")";
-    sctx.fillRect(0, 0, VIEW_W, VIEW_H);
-  }
-
-  // the cottage window lights up when you make it home
-  if (game.ended) {
-    const lit = Math.min(1, game.endT / 1.3);
-    const wx = HOME.win.x - cx, wy = HOME.win.y - cy;
-    if (wx > -80 && wx < VIEW_W + 80) {
-      sctx.fillStyle = "rgba(255,217,138," + (0.95 * lit).toFixed(3) + ")";
-      sctx.fillRect(wx, wy, HOME.win.w, HOME.win.h);
-      sctx.fillStyle = "rgba(24,17,10," + (0.85 * lit).toFixed(3) + ")";
-      sctx.fillRect(wx + HOME.win.w / 2 - 0.5, wy, 1, HOME.win.h);   // muntins
-      sctx.fillRect(wx, wy + HOME.win.h / 2 - 0.5, HOME.win.w, 1);
-      sctx.save();
-      sctx.globalCompositeOperation = "lighter";
-      const hg = sctx.createRadialGradient(wx + 6, wy + 6, 2, wx + 6, wy + 6, 44);
-      hg.addColorStop(0, "rgba(255,200,120," + (0.35 * lit).toFixed(3) + ")");
-      hg.addColorStop(1, "rgba(255,200,120,0)");
-      sctx.fillStyle = hg;
-      sctx.fillRect(wx - 44, wy - 44, 100, 100);
-      sctx.restore();
-    }
-    // the door opens on a warm room as Clawd steps inside, then closes behind him
-    const door = Math.sin(Math.PI * clamp((game.endT - 3.3) / 1.6, 0, 1));
-    if (door > 0.01) {
-      const dx = HOME.doorX - cx, dy = HOME.groundY - 12 - cy;
-      sctx.save();
-      sctx.globalCompositeOperation = "lighter";
-      const dg = sctx.createRadialGradient(dx, dy, 1, dx, dy, 30);
-      dg.addColorStop(0, "rgba(255,190,110," + (0.55 * door).toFixed(3) + ")");
-      dg.addColorStop(1, "rgba(255,190,110,0)");
-      sctx.fillStyle = dg;
-      sctx.fillRect(dx - 30, dy - 30, 60, 60);
-      sctx.restore();
-    }
-  }
-
-  // Clawd — sprite is 16x12 around a 14x10 hitbox. Kept crisp (nearest-neighbor)
-  // as a deliberate pixel mascot standing out against the smooth painterly world.
-  const moving = Math.abs(player.vx) > 5;
-  let poseSet;
-  if (player.clinging)       poseSet = "cling";
-  else if (!player.grounded) poseSet = airPose();
-  else if (moving)           poseSet = "scuttle";
-  else                       poseSet = "idle";
-  const frameIdx = frameAt(poseSet, poseSet === "jump" ? player.jumpT : player.animTime);
-  const launching = poseSet === "jump" && frameIdx === 0;
-  const frame = BAKED[poseSet][frameIdx];
-  if (poseSet === "scuttle") {                 // footstep ticks on frame changes
-    if (frameIdx !== fx.stepFrame) { fx.stepFrame = frameIdx; sndStep(); }
-  } else fx.stepFrame = -1;
   const expr = player.ouchT > 0 ? "ouch"
     : (game.ended && game.endT < 7) ? "happy"
     : fx.sitT > 1.5 ? "happy"
     : player.idleT > THEME.face.happyAfter ? "happy"
     : player.blinkT > 0 ? "blink" : "open";
-  const img = player.facing < 0 ? frame[expr].left : frame[expr].right;
-
-  const footX = Math.round(player.x - cx) + player.w / 2;
-  const footY = Math.round(player.y - cy) + player.h;
-
-  // at the end Clawd steps inside: he fades as the door glows
   const clawdA = game.ended ? 1 - clamp((game.endT - 3.6) / 0.6, 0, 1) : 1;
 
-  // lantern glow: Clawd carries the light as the dusk deepens. Capped and warm, so a full
-  // lantern lights him up instead of washing him out in a pale haze.
-  const lamp = Math.min(10, wispCount);
-  const glowA = duskD * (0.07 + 0.018 * lamp) * clawdA;
-  if (glowA > 0.015) {
-    sctx.save();
-    sctx.globalCompositeOperation = "lighter";
-    const gr = sctx.createRadialGradient(footX, footY - 6, 2, footX, footY - 6, 24 + lamp * 1.6);
-    gr.addColorStop(0, "rgba(255,186,104," + glowA.toFixed(3) + ")");
-    gr.addColorStop(1, "rgba(255,186,104,0)");
-    sctx.fillStyle = gr;
-    sctx.fillRect(footX - 60, footY - 66, 120, 120);
-    sctx.restore();
-  }
-  // a soft contact shadow keeps him planted
-  if (player.grounded && clawdA > 0) {
-    sctx.fillStyle = "rgba(12,8,22," + (0.38 * clawdA).toFixed(3) + ")";
-    sctx.beginPath(); sctx.ellipse(footX, footY, 8, 1.6, 0, 0, 6.29); sctx.fill();
-  }
-
-  // squash & stretch (render-only): impact dip on landing, lengthen at speed in air
+  // v0.3's effects bookkeeping: the same particles, from the same events
+  const landing = fx.landImpact;
   if (fx.landImpact > 0) {
     fx.squash = Math.min(0.3, fx.landImpact / 900);
     fx.squashT = 0.16;
@@ -1754,9 +2718,10 @@ function render(fps, dt) {
         Math.cos(a) * 52, Math.sin(a) * 14 + 6,
         0.3, 1 + Math.random(), THEME.mist.tint, 0.5);
     }
-    fx.squash = -0.16;                                    // negative squash reads as a stretch
+    fx.squash = -0.16;
     fx.squashT = 0.16;
     fx.airjumped = false;
+    anim.tuck = 0.14;
   }
   if (fx.walljumped) {                                    // dust kicked off the wall face
     const wx = player.x + (player.clingSide > 0 ? player.w : 0);
@@ -1780,68 +2745,30 @@ function render(fps, dt) {
       -Math.sign(player.vx) * (20 + Math.random() * 30), -(20 + Math.random() * 30),
       0.4, 1.2, Math.random() < 0.4 ? THEME.grassGlow : THEME.grass, 0.7);
   }
-  let sclX = 1, sclY = 1;
-  if (fx.squashT > 0) {
-    const k = Math.sin((fx.squashT / 0.16) * Math.PI);
-    sclY = 1 - fx.squash * k;
-    sclX = 1 + fx.squash * 0.9 * k;
-    fx.squashT -= dt;
-  } else if (!player.grounded && Math.abs(player.vy) > 140) {
-    const st = Math.min(0.16, (Math.abs(player.vy) - 140) / 1100);
-    sclY = 1 + st;
-    sclX = 1 - st * 0.7;
-  }
-  if (launching) sclX = sclY = 1;   // the launch frame is the crouch itself: stretching it would undo it
-  // Drawn in device pixels at a whole-number scale (audit finding 4). At a fractional
-  // scale the same sprite pixel comes out 2 px wide in one spot and 3 px in the next, so
-  // his eyes changed width as he walked. Feet stay anchored on the hitbox.
-  if (clawdA > 0) {
-    const k = Math.max(1, Math.round(S));
-    sctx.save();
-    sctx.imageSmoothingEnabled = false;
-    sctx.globalAlpha = clawdA;
-    sctx.setTransform(k * sclX, 0, 0, k * sclY, Math.round(offX + footX * S), Math.round(offY + footY * S));
-    sctx.drawImage(img, -SPR_W / 2, -SPR_H);
-    sctx.restore();
-  }
+  composeClawd(dt, expr);                    // reads fx.squash/squashT before they run down
+  if (fx.squashT > 0) fx.squashT -= dt;
 
-  // wisps (drawn over Clawd so orbiters pass in front)
   updateWisps(dt);
-  for (const w of wisps) {
-    const x = w.x - cx, y = w.y - cy;
-    if (x < -12 || x > VIEW_W + 12 || y < -12 || y > VIEW_H + 12) continue;
-    const pulse = 0.6 + 0.4 * Math.sin(w.t * 3);
-    sctx.save();
-    sctx.globalCompositeOperation = "lighter";
-    const g = sctx.createRadialGradient(x, y, 0.5, x, y, 10);
-    g.addColorStop(0, "rgba(255,214,140," + (0.75 * pulse).toFixed(3) + ")");
-    g.addColorStop(0.35, "rgba(255,170,80," + (0.28 * pulse).toFixed(3) + ")");
-    g.addColorStop(1, "rgba(255,150,60,0)");
-    sctx.fillStyle = g;
-    sctx.fillRect(x - 10, y - 10, 20, 20);
-    sctx.fillStyle = "rgba(255,246,226," + pulse.toFixed(3) + ")";
-    sctx.beginPath(); sctx.arc(x, y, 1.4, 0, 6.29); sctx.fill();
-    sctx.restore();
-  }
-
-  // particles (dust, grass flecks)
   updateParts(dt);
-  for (const p of parts) {
-    const x = p.x - cx, y = p.y - cy;
-    if (x < -6 || x > VIEW_W + 6 || y < -6 || y > VIEW_H + 6) continue;
-    sctx.globalAlpha = p.a * (p.life / p.tot);
-    sctx.fillStyle = p.col;
-    sctx.beginPath(); sctx.arc(x, y, p.size, 0, 6.29); sctx.fill();
+  updateWispFx(dt);
+  updateGrass(dt, landing);
+
+  if (gl) {
+    drawGL({
+      camX: cam.x, camY: cam.y, time: game.t, dusk: duskD,
+      farHome: farHomeAlpha(cx), clawdA,
+      door: game.ended ? Math.sin(Math.PI * clamp((game.endT - 3.3) / 1.6, 0, 1)) : 0,
+      pcx: player.x + player.w / 2, pcy: player.y + player.h / 2 - 2,
+      footX: player.x + player.w / 2, footY: player.y + player.h,
+    });
   }
-  sctx.globalAlpha = 1;
+  drawHud(fps);
+}
 
-  // foreground silhouettes (branches above, grass below) — closest parallax layer
-  drawParallax(layerFg, 1.5, cx);
-
-  // vignette / color grade
-  sctx.drawImage(vigCv, 0, 0, VIEW_W, VIEW_H);
-  sctx.restore(); // drop viewport clip
-
+// v0.3's HUD, unchanged, drawn on the transparent canvas over the WebGL one.
+function drawHud(fps) {
+  sctx.setTransform(1, 0, 0, 1, 0, 0);
+  sctx.clearRect(0, 0, hudCv.width, hudCv.height);
   // ---- HUD at native resolution (drawn after transform reset = razor sharp) ----
   sctx.setTransform(1, 0, 0, 1, 0, 0);
   const PX = d => offX + d * S, PY = d => offY + d * S, PS = d => d * S;

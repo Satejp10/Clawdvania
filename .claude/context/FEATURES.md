@@ -6,7 +6,7 @@ built, so each idea is judged on its merits. The details live in the linked plan
 [`LOG.md`](LOG.md) and [`AUDIT.md`](../../AUDIT.md); this file is the index. When a feature
 changes state, or the owner suggests a new one, update this file in the same commit.
 
-Last updated 2026-11-30, with v0.3 live.
+Last updated 2026-12-14, with v0.4 (the WebGL version) live.
 
 ## Built
 
@@ -30,6 +30,7 @@ Last updated 2026-11-30, with v0.3 live.
 | **Even pixels.** Clawd is drawn on whole screen pixels, and sharpness is capped at 2× to save work on phones (audit findings 4 and 5). | v0.2 |
 | **Jump poses.** Clawd crouches for the first 3 ticks of a jump (the anticipation, shown while the jump is already under way, so it adds no delay), rises with his legs trailing and his eyes up, hangs at the top with his legs splayed (v0.2's one air pose), and falls with his arms flung up and his eyes on the ground. The pose follows his speed, so hops, wall kicks, the double jump and ledge drops all get it. Drawing only: the physics is unchanged. | v0.3 |
 | **A credit line on the closing card:** "by Satej Patil · made with Claude Code", the owner's wording. | v0.3 |
+| **The WebGL look.** The world drawn with WebGL2: wisps, Clawd's glow and the cottage window light the scene, clouds drift, grass and trees sway, Clawd is animated with stepping legs, plus bloom and tone mapping. Game logic unchanged from v0.3 (`verify.js --baseline v03.html`: 0 differences). Browsers without WebGL2 get a link to v0.3 at `v03.html`. Details under Ideas, "A WebGL pass". | v0.4 |
 
 ## Planned
 
@@ -40,7 +41,7 @@ notes are left, and once they're built the game is "stable".
 
 | Feature | When |
 |---|---|
-| **The open smaller notes in `AUDIT.md`.** Count wisp pickups in the fixed 60 Hz step instead of the render pass, rename `const screen`, respect the reduced-motion setting, and add a LICENSE and a favicon. | After the owner decides whether to roll out the WebGL prototype (see Ideas), because two of them (`const screen`, reduced motion) touch the drawing code it would replace. The last item on the "stable" list. |
+| **The open smaller notes in `AUDIT.md`.** Count wisp pickups in the fixed 60 Hz step instead of the render pass, rename `const screen`, respect the reduced-motion setting, and add a LICENSE and a favicon. | Unblocked 2026-12-14: the WebGL version is now the main game, so these go into its drawing code. The last item on the "stable" list. |
 | **The claude-works submission.** | Paused until the game is "stable" (the owner's call, 2026-08-01). |
 
 ## Ideas
@@ -68,11 +69,10 @@ side-by-side video with v0.3 in `review/webgl-prototype/`. In it:
   smooth.
 - **Finish:** bloom and tone mapping.
 
-**On the live site for testing from 2026-12-14** at
-https://satejp10.github.io/Clawdvania/webgl.html (once the PR merges), so the owner can try it
-on a phone. `webgl.html` at the repo root is a plain copy of `plans/webgl/prototype.html`; the
-main page is still v0.3 and nothing links to the new address. Change the prototype in one place
-and copy it over, or the two drift.
+**Rolled out as v0.4 on 2026-12-14.** The owner tried it on a phone at `/webgl.html` (PR #27),
+said it works, and said "replace it". It's now `index.html`; v0.3 stays at `v03.html` as a
+backup, and `/webgl.html` redirects to the main page. Still open: whether Clawd stays pixel
+art.
 
 It took one session. Not yet known: its speed on real GPUs and phones (the recording machine
 draws WebGL on the CPU). Open: roll it out, change it or drop it, and whether Clawd stays pixel
