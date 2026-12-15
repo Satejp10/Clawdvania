@@ -442,3 +442,10 @@ Entry format:
 - did: `check.js` prints SKIP for its pixels and poses checks on the WebGL build, because both read Clawd off v0.3's Canvas 2D sprite, which the WebGL build doesn't draw. They still run and pass on `v03.html`.
 - checked: `node tools/verify.js index.html --baseline v03.html` PASS (6 checks), lockstep 674,462 ticks, 0 differences. `check.js index.html` PASS (8 checks, 2 skipped). `check.js v03.html` PASS (10 checks). The redirect and the no-WebGL2 message checked in headless Chromium.
 - open: the smaller AUDIT notes, now unblocked; Clawd pixel or smooth.
+
+## 2026-12-15 — The smaller AUDIT notes on v0.4
+
+- asked: the owner said "go" on the smaller AUDIT notes that waited on the WebGL rollout.
+- did: wisp pickup moved out of `render()` into `collectWisps()`, run every fixed 60 Hz step after `updatePlayer`, so collection no longer depends on the frame rate. `const screen` renamed `cvs`, and the orientation lock uses plain `screen` again. With the reduce-motion setting on, the rotate-your-phone card holds still and no leaves fall. A 🦀 data-URI favicon in `index.html` and `v03.html`. `check.js`'s `H.ticks` now picks up wisps each step, as `frame()` does. AUDIT and FEATURES updated.
+- checked: `verify.js index.html --baseline v03.html` PASS (6 checks, 0 differences over 674,462 ticks). `check.js` PASS on `index.html` (8, 2 skipped) and `v03.html` (10). In headless Chromium: walking right from the spawn with no render calls picks up the first wisp; with reduced motion emulated there are 0 leaves and the card's animation is off; no page errors.
+- open: the LICENSE, waiting on the owner's choice (MIT recommended).

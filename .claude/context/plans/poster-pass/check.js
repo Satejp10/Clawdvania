@@ -80,7 +80,9 @@ async function load(page) {
         cam.y = clamp(player.y + player.h / 2 - VIEW_H / 2, 0, SURFACE_H - VIEW_H);
         cam.fx = player.x + player.w / 2; cam.fy = player.y + player.h / 2;
       },
-      ticks(n) { for (let i = 0; i < n; i++) { updatePlayer(STEP); updateCamera(); } },
+      ticks(n) {                                                 // as frame() does (v0.4 picks up wisps in the step)
+        for (let i = 0; i < n; i++) { updatePlayer(STEP); if (typeof collectWisps === "function") collectWisps(); updateCamera(); }
+      },
       collect(n) {
         for (let i = 0; i < n; i++) {
           const w = wisps[i];

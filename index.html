@@ -6,6 +6,7 @@
 <title>Clawdvania</title>
 <meta name="description" content="Clawd the pixel crab walks home at dusk. Metroidvania movement, none of the combat. One HTML file, zero assets, vanilla Canvas 2D.">
 <meta name="theme-color" content="#1a1526">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🦀</text></svg>">
 <!-- Link previews. These are read by crawlers only — the game never fetches the
      image, so it still runs from file:// with nothing to load. The URL has to be
      absolute because a crawler resolves it against its own host, not this page. -->
@@ -58,6 +59,7 @@
   #rotate .inner { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); }
   #rotate .phone { font-size: 64px; display: inline-block; animation: tilt 1.6s ease-in-out infinite; }
   @keyframes tilt { 0%, 25% { transform: rotate(0deg); } 60%, 100% { transform: rotate(90deg); } }
+  @media (prefers-reduced-motion: reduce) { #rotate .phone { animation: none; transform: rotate(90deg); } }
   body.portrait-touch #rotate { display: block; }
 
   /* --- build version, bottom-right; the same number is in README.md --- */
@@ -730,7 +732,7 @@ if (isTouch) {
     lockTried = true;
     try {
       await document.documentElement.requestFullscreen({ navigationUI: "hide" });
-      await window.screen.orientation.lock("landscape"); // window.screen — `screen` is shadowed by the canvas below
+      await screen.orientation.lock("landscape");
     } catch (e) { /* not supported or denied — the rotate overlay covers it */ }
   }, { once: false });
 }
@@ -1079,8 +1081,10 @@ const HOME = {
 const BENCH = { x0: 1372, x1: 1398, feetY: 272, cx: 1385 }; // stump on the vista perch
 
 // --- falling leaves — visual only, room-space ---
+// With the system's reduce-motion setting on, no leaves fall (read once, at load).
+const REDUCED_MOTION = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const leaves = [];
-{
+if (!REDUCED_MOTION) {
   const rnd = mulberry32(777);
   for (let i = 0; i < THEME.leafCount; i++) leaves.push({
     x: rnd() * ROOM_W, y: rnd() * SURFACE_H,
@@ -1122,6 +1126,23 @@ const wisps = WISP_SPOTS.map(([x, y], i) => ({
 }));
 let wispCount = 0;
 
+// Pickup is gameplay, so it runs in the fixed 60 Hz step (from frame(), after updatePlayer),
+// not in render(): collection no longer depends on the frame rate. It tests each idle wisp
+// where it was last drawn; the bob itself stays visual and runs in updateWisps.
+function collectWisps() {
+  if (game.state === "title") return;
+  const pcx = player.x + player.w / 2, pcy = player.y + player.h / 2 - 2;
+  for (const w of wisps) {
+    if (w.state !== "idle") continue;
+    const dx = w.x - pcx, dy = w.y - pcy;
+    if (dx * dx + dy * dy < 15 * 15) {
+      w.state = "orbit";
+      wispCount++;
+      sndChime(wispCount);
+    }
+  }
+}
+
 function updateWisps(dt) {
   const pcx = player.x + player.w / 2, pcy = player.y + player.h / 2 - 2;
   for (const w of wisps) {
@@ -1129,12 +1150,6 @@ function updateWisps(dt) {
     if (w.state === "idle") {
       w.x = w.hx + Math.sin(w.t * 1.3) * 3;
       w.y = w.hy + Math.sin(w.t * 2.1) * 4;
-      const dx = w.x - pcx, dy = w.y - pcy;
-      if (game.state !== "title" && dx * dx + dy * dy < 15 * 15) {
-        w.state = "orbit";
-        wispCount++;
-        sndChime(wispCount);
-      }
     } else if (w.state === "orbit") {
       const ang = w.t * 1.6 + w.i * 2.4;
       const r = 13 + (w.i % 3) * 4;
@@ -1198,11 +1213,11 @@ function updateParts(dt) {
 //   fg      big out-of-focus leaves in the bottom corners, like the posters.
 //   post    bloom, then highlights rolled off, a grade, vignette and grain.
 // ============================================================================
-const screen = document.getElementById("screen");    // WebGL2: the world
+const cvs = document.getElementById("screen");       // WebGL2: the world
 const hudCv = document.getElementById("hud");         // Canvas 2D on top: the text
 const sctx = hudCv.getContext("2d");                  // v0.3's HUD code draws here
 const CAPTURE = !!window.__capture;                   // set by the recorder, so it can read frames back
-const gl = screen.getContext("webgl2", {
+const gl = cvs.getContext("webgl2", {
   alpha: false, antialias: false, depth: false, stencil: false,
   premultipliedAlpha: false, preserveDrawingBuffer: CAPTURE, powerPreference: "high-performance",
 });
@@ -2631,10 +2646,10 @@ function drawGL(w) {
 
   // ---- to the screen ----
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  gl.viewport(0, 0, screen.width, screen.height);
+  gl.viewport(0, 0, cvs.width, cvs.height);
   gl.clearColor(0, 0, 0, 1);
   gl.clear(gl.COLOR_BUFFER_BIT);
-  gl.viewport(outX, screen.height - outY - outH, outW, outH);
+  gl.viewport(outX, cvs.height - outY - outH, outW, outH);
   u = useProg("final", w);
   bindTex(0, G.scene.tex); gl.uniform1i(u.uScene, 0);
   bindTex(1, B.length ? B[0].tex : G.scene.tex); gl.uniform1i(u.uBloom, 1);
@@ -2652,7 +2667,7 @@ function onResize() {
   // Physical pixels, capped at 2 (audit finding 5), as v0.3 does.
   dpr = Math.min(window.devicePixelRatio || 1, 2);
   const pw = Math.round(innerWidth * dpr), ph = Math.round(innerHeight * dpr);
-  for (const c of [screen, hudCv]) {
+  for (const c of [cvs, hudCv]) {
     c.width = pw; c.height = ph;
     c.style.width = innerWidth + "px"; c.style.height = innerHeight + "px";
   }
@@ -2918,6 +2933,7 @@ function frame(now) {
   acc += dt;
   while (acc >= STEP) {
     updatePlayer(STEP);
+    collectWisps();
     updateCamera();
     acc -= STEP;
   }
