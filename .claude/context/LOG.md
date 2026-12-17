@@ -482,3 +482,10 @@ Entry format:
 - asked: the owner said "good idea lets see" to a plan for one room that switches between the three picked looks.
 - did: `plans/looks.md`. Suggested mapping: painted dusk on the surface, blue hour toward the cottage (blended by the existing `uDusk`), thick oil in the ravine (blended by `cam.dive`). Built as GPU passes and palettes in a prototype beside `index.html`: colours out of the shaders into a `LOOKS` table, a Kuwahara pass, blue hour's palette and light, thick oil's stroke and impasto pass, a look switch for review, then a side-by-side video and a phone test.
 - open: the owner's yes to build it; whether the mapping is right; whether Clawd stays pixel art.
+
+## 2026-12-17 — Three-looks prototype
+
+- asked: the owner merged PRs 31 and 32 and said "Build it".
+- did: `looks.html`, generated from `index.html` by `plans/looks/make-looks.js`. Mood colours, night, sunset glow, stars, light strength and the grade come from a `LOOKS` table; a paint pass (Kuwahara, plus strokes, bristles and impasto for thick oil) runs on the world before Clawd. Painted dusk on the surface, blue hour toward home, thick oil in the ravine; L and `?look=` force one. Details in `plans/looks.md`.
+- checked: `verify.js looks.html --baseline index.html` PASS; shaders parse. Not seen running: no browser could run where it was built.
+- open: the owner's look on a phone and a computer; speed of the paint pass on a phone; whether the mapping and Clawd's pixel art stay.

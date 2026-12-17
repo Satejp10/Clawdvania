@@ -1,6 +1,7 @@
 # Plan: the three picked looks in the game
 
-**Status: plan only, written 2026-12-17. Nothing here is built.** The owner kept three looks from
+**Status: prototype built 2026-12-17 as `looks.html` (see "What was built" at the end); not
+yet seen running in a browser.** Plan written 2026-12-17. The owner kept three looks from
 the look test, 1 painted dusk, 5 blue hour and 6 thick oil, "for different settings levels time
 etc", and said "good idea lets see" to planning one room that switches between them.
 
@@ -79,3 +80,34 @@ Each step is its own commit, and steps 1 to 3 are worth looking at on their own.
 - Is the mapping right (dusk, then blue hour toward home, oil in the ravine)?
 - Should Clawd stay pixel art, or be painted in the painted looks?
 - After this stretch: the same three looks in new areas, or new areas with their own looks?
+
+## What was built (2026-12-17)
+
+The owner said "Build it" after merging this plan.
+
+- **Where:** `looks.html` at the top of the repo, not `plans/looks/prototype.html`, so it can be
+  opened on the live site and on a phone once merged (GitHub Pages doesn't serve the hidden
+  `.claude` folder). It's generated from `index.html` by `plans/looks/make-looks.js`, a list of
+  exact edits that fails if `index.html` no longer matches, so it can be rebuilt after the
+  game changes: `node .claude/context/plans/looks/make-looks.js index.html looks.html`.
+- **Step 1, done differently:** instead of all ~40 shader colours, the look controls the mood
+  colours every shader shares (`SKY_AMB`, `RIM`, `NIGHT`, now uniforms), how far the dusk
+  sinks to night, the sunset glow, the stars, the strength of Clawd's and the wisps' light,
+  and the grade (shadow tint, split toning, gain, saturation, vignette, exposure). Painted
+  dusk's numbers are v0.4's, so with `?paint=0` it should draw v0.4's picture. The other
+  literal colours stay in the shaders and are moved by the grade. Moving them too is the next
+  step if the looks need it.
+- **Steps 2 to 4:** one new pass, `SH_PAINT`, runs on the world after the back grass and before
+  Clawd, so Clawd, the wisps, the front grass and the foreground leaves stay crisp. Kuwahara
+  (four quadrants of 3x3 taps, soft minimum) for all three looks; thick oil adds a stroke
+  smear along the edge direction (7 taps), world-anchored bristle noise and an emboss lit
+  from the upper left. Blue hour blends in with `uDusk` from 0.55 to 0.95; thick oil with
+  `cam.dive`.
+- **Step 5:** L key and `?look=`. The `check.js` shots aren't added, because no browser can run
+  in the environment that built it.
+- **Step 6:** not done for the same reason. The owner judges it on his phone and computer.
+- **Checked:** `verify.js looks.html --baseline index.html` passes (6 checks, the walk is
+  identical); the page script parses; every shader parses as GLSL ES 3.00 with no new
+  warnings (`plans/looks/glsl-check.js`, needs `npm install @shaderfrog/glsl-parser`; a
+  parse, not a full compile). Not checked: that it compiles on a real GPU, how it looks, and
+  its speed.
