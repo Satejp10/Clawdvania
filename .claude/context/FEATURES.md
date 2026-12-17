@@ -6,7 +6,7 @@ built, so each idea is judged on its merits. The details live in the linked plan
 [`LOG.md`](LOG.md) and [`AUDIT.md`](../../AUDIT.md); this file is the index. When a feature
 changes state, or the owner suggests a new one, update this file in the same commit.
 
-Last updated 2026-12-17, with v0.4 (the WebGL version) live and four more looks up for review after the look test.
+Last updated 2026-12-17, with v0.4 (the WebGL version) live and three looks picked from the look test.
 
 ## Built
 
@@ -81,8 +81,13 @@ best of the three and asked for more. Three variations on it and one new directi
   with brush-pen ink lines and an inked Clawd.
 
 `review/look-test/` has G, N, O and W videos and stills, `compare-explore.jpg` and
-`explore-grid.mp4` (painted dusk and the four new looks playing side by side). Next: the owner
-picks a look (or a mix), then that look gets planned for the game itself.
+`explore-grid.mp4` (painted dusk and the four new looks playing side by side).
+
+**Picked 2026-12-17:** the owner kept three, 1 painted dusk, 5 blue hour and 6 thick oil, "for
+different settings levels time etc": each can dress a different part of the game, such as a
+level or a time of day. Golden gouache, ink and wash, lit pixel and paper cut aren't planned.
+Next: plan how the three map to settings, then one playable room, most likely in the WebGL
+build.
 
 ### A WebGL pass on the look and the animation
 
