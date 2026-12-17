@@ -6,7 +6,7 @@ built, so each idea is judged on its merits. The details live in the linked plan
 [`LOG.md`](LOG.md) and [`AUDIT.md`](../../AUDIT.md); this file is the index. When a feature
 changes state, or the owner suggests a new one, update this file in the same commit.
 
-Last updated 2026-12-14, with v0.4 (the WebGL version) live.
+Last updated 2026-12-17, with v0.4 (the WebGL version) live and the look test up for review.
 
 ## Built
 
@@ -47,6 +47,27 @@ notes are left, and once they're built the game is "stable".
 ## Ideas
 
 Not agreed and not planned. Each one needs the owner's yes, then a plan.
+
+### A look test: one ravine shot in three looks
+
+*Proposed 2026-12-04 (Box, `metroidvania-direction-2026-12-04.md`) as the first step of the
+metroidvania direction: pick the look before building more.*
+
+**Built 2026-12-17, in review as a draft PR.** One 8-second shot: Clawd walks the lower ledge,
+jumps to the far wall, clings and slides, wall-kicks, double-jumps with a flip onto the upper
+ledge, takes a wisp and lights up while the camera rises to the cottage on the rim. The same
+shot in three looks, so only the look changes:
+
+- **A, painted dusk:** brush daubs, rim light toward the low sun, warm light from Clawd and the
+  wisps on the rock, light shafts, a blocky lit Clawd.
+- **B, lit pixel:** 384×216 pixel art with per-pixel normal lighting, a 32-colour dusk palette
+  and ordered dithering; Clawd is a pixel sprite.
+- **C, paper cut:** layered paper sheets with fibres, cut-edge highlights and drop shadows, and
+  Clawd as a pinned paper puppet.
+
+The page is `look-test/index.html` (keys 1, 2, 3, pause, scrubber); videos and stills are in
+`review/look-test/`; the shot is in `plans/look-test.md`. Next: the owner picks a look (or a
+mix), then that look gets planned for the game itself.
 
 ### A WebGL pass on the look and the animation
 

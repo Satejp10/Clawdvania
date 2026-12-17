@@ -454,3 +454,12 @@ Entry format:
 
 - decided: the owner picked "All rights reserved" for the repo's license (MIT was offered and recommended).
 - did: added `LICENSE` (copyright 2026 Satej Patil, all rights reserved) and a License line in the README. AUDIT's last smaller note is struck through, and FEATURES marks the smaller notes done.
+
+## 2026-12-17 — The look test (three looks of one ravine shot)
+
+- asked: the owner said "Restart it here" after the first try at the look test stopped mid-build with nothing pushed. The brief (Box, `STATUS-2026-12-04.md` and `metroidvania-direction-2026-12-04.md`): one 8-second ravine shot in painted dusk, lit pixel and paper cut, delivered as a draft PR with a video of each.
+- did: `plans/look-test.md` (the shot, beat by beat). `look-test/index.html`: one page, plain Canvas 2D, all three looks drawn in code from the same shot (Clawd's path, poses, camera, wisps and lights are functions of time), with look buttons, keys 1 to 3, pause, a scrubber and a High/Low quality switch. `look-test/render.js` runs the page's own engine code in Node with `@napi-rs/canvas` (Skia) and pipes frames to ffmpeg, so the videos are the page's frames. Rendered `review/look-test/`: A.mp4, B.mp4, C.mp4 (8 s, 30 fps, 1152×648), a still each second, `compare.jpg` (each look at 2, 5 and 7.5 s) and `compare.gif` (all three stacked).
+- note: three.js and a headless browser weren't used because this environment blocks the Playwright browser download, so `check.js` couldn't run here; it doesn't cover the look test anyway. `index.html` and `tools/verify.js` are untouched.
+- note: two of the Clawd 400 GIFs (CC BY 4.0, by 风花叶) were looked at as motion reference for the squint and the crouch; no frames were copied.
+- checked: `node tools/verify.js` PASS (5 checks). Own review of each look at every second and on contact sheets over two rounds (fixed: floating distant hills, the cliff hiding the sun, foreground leaves landing mid-frame, Clawd washing out to cream in the pixel look, an over-bright lit wall streak). Frame times in Node on one 2.1 GHz Xeon core: A 22 ms at 960×540 and 9 ms at 640×360, B 12 ms, C 37 ms at 960×540 and 14 ms at 640×360. Not measured on a phone.
+- open: the owner's pick of a look; then plan that look for the real game (likely in the WebGL build).
