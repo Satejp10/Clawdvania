@@ -86,8 +86,9 @@ best of the three and asked for more. Three variations on it and one new directi
 **Picked 2026-12-17:** the owner kept three, 1 painted dusk, 5 blue hour and 6 thick oil, "for
 different settings levels time etc": each can dress a different part of the game, such as a
 level or a time of day. Golden gouache, ink and wash, lit pixel and paper cut aren't planned.
-Next: plan how the three map to settings, then one playable room, most likely in the WebGL
-build.
+**Planned 2026-12-17** (`plans/looks.md`, not built): the three looks in the WebGL game as
+settings of one stretch, painted dusk on the surface, blue hour as Clawd nears home, thick oil
+in the ravine, built first as a prototype beside `index.html`.
 
 ### A WebGL pass on the look and the animation
 

@@ -476,3 +476,9 @@ Entry format:
 - decided: the owner picked "1 5 6 we can use them for different settings levels time etc": painted dusk, blue hour and thick oil, each for a different part of the game (levels, time of day and so on).
 - did: FEATURES records the pick.
 - open: which look goes with which setting; then plan one playable room, most likely in the WebGL build.
+
+## 2026-12-17 — Plan for the three looks in the game
+
+- asked: the owner said "good idea lets see" to a plan for one room that switches between the three picked looks.
+- did: `plans/looks.md`. Suggested mapping: painted dusk on the surface, blue hour toward the cottage (blended by the existing `uDusk`), thick oil in the ravine (blended by `cam.dive`). Built as GPU passes and palettes in a prototype beside `index.html`: colours out of the shaders into a `LOOKS` table, a Kuwahara pass, blue hour's palette and light, thick oil's stroke and impasto pass, a look switch for review, then a side-by-side video and a phone test.
+- open: the owner's yes to build it; whether the mapping is right; whether Clawd stays pixel art.
