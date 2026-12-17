@@ -6,7 +6,7 @@ built, so each idea is judged on its merits. The details live in the linked plan
 [`LOG.md`](LOG.md) and [`AUDIT.md`](../../AUDIT.md); this file is the index. When a feature
 changes state, or the owner suggests a new one, update this file in the same commit.
 
-Last updated 2026-12-17, with v0.4 (the WebGL version) live and the look test up for review.
+Last updated 2026-12-17, with v0.4 (the WebGL version) live and four more looks up for review after the look test.
 
 ## Built
 
@@ -65,9 +65,24 @@ shot in three looks, so only the look changes:
 - **C, paper cut:** layered paper sheets with fibres, cut-edge highlights and drop shadows, and
   Clawd as a pinned paper puppet.
 
-The page is `look-test/index.html` (keys 1, 2, 3, pause, scrubber); videos and stills are in
-`review/look-test/`; the shot is in `plans/look-test.md`. Next: the owner picks a look (or a
-mix), then that look gets planned for the game itself.
+The page is `look-test/index.html` (keys 1 to 7, pause, scrubber); videos and stills are in
+`review/look-test/`; the shot is in `plans/look-test.md`. Merged 2026-12-17 (PR #30).
+
+**More looks, built 2026-12-17, in review as a draft PR.** The owner called painted dusk the
+best of the three and asked for more. Three variations on it and one new direction, same shot:
+
+- **G, golden gouache:** earlier, warmer light; flat poster shapes with four values a layer and
+  a banded sky.
+- **N, blue hour:** the sun has set; a cold starry sky, and Clawd, the wisps and the cottage
+  window light the ravine.
+- **O, thick oil:** big loaded strokes with bristle marks and raised paint, orange light against
+  teal shadow.
+- **W, ink and wash:** watercolour washes on cream paper (pooled edges, granulation, blooms)
+  with brush-pen ink lines and an inked Clawd.
+
+`review/look-test/` has G, N, O and W videos and stills, `compare-explore.jpg` and
+`explore-grid.mp4` (painted dusk and the four new looks playing side by side). Next: the owner
+picks a look (or a mix), then that look gets planned for the game itself.
 
 ### A WebGL pass on the look and the animation
 

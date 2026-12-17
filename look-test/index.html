@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Clawdvania look test</title>
-<meta name="description" content="One 8-second shot of Clawd in the ravine, in three looks: painted dusk, lit pixel and paper cut.">
+<meta name="description" content="One 8-second shot of Clawd in the ravine, in seven looks: painted dusk, lit pixel, paper cut, golden gouache, blue hour, thick oil and ink and wash.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🦀</text></svg>">
 <style>
   html, body { margin: 0; background: #0b0912; color: #e9dcc8; font: 14px/1.4 system-ui, -apple-system, sans-serif; }
@@ -30,12 +30,18 @@
     <button data-look="C">3 · Paper cut</button>
   </div>
   <div class="bar">
+    <button data-look="G">4 · Golden gouache</button>
+    <button data-look="N">5 · Blue hour</button>
+    <button data-look="O">6 · Thick oil</button>
+    <button data-look="W">7 · Ink and wash</button>
+  </div>
+  <div class="bar">
     <button id="play">Pause</button>
     <input id="scrub" type="range" min="0" max="8" step="0.001" value="0">
     <span id="time">0.00</span>
     <select id="quality"><option value="high">High</option><option value="low">Low</option></select>
   </div>
-  <p class="note">Clawdvania look test: one 8-second ravine shot in three looks. Keys 1, 2, 3 switch, space pauses, arrows step. Everything is drawn in code; every frame depends only on time and a fixed seed.</p>
+  <p class="note">Clawdvania look test: one 8-second ravine shot in seven looks. Looks 4 to 7 are painted dusk variations and one new direction. Keys 1 to 7 switch, space pauses, arrows step. Everything is drawn in code; every frame depends only on time and a fixed seed.</p>
 </div>
 
 <script>
@@ -534,14 +540,108 @@ function leafShape(g, x, y, len, wid, rot) {
 function fgLeaves(f) { const r = rng(700 + f.i); return Array.from({ length: 9 }, () => ({ a: f.a + lerp(-0.8, 0.8, r()), len: f.s * lerp(0.5, 0.95, r()), w: f.s * lerp(0.11, 0.18, r()), d: f.s * lerp(0, 0.3, r()), tone: r() })); }
 
 // =====================================================================
-// A. PAINTED DUSK
+// A. PAINTED DUSK, and the looks built on it. A theme sets the palette,
+// the light and the brush; G, N and O are themes, W (ink and wash) is
+// its own painting pass with the same frame.
 // =====================================================================
-const A = {};
-const PA = {
-  rockD: [34, 24, 42], rock: [66, 46, 62], rockL: [104, 72, 80], root: [58, 38, 36], rootL: [120, 78, 56],
-  moss: [70, 82, 44], mossL: [128, 124, 60], rim: [246, 168, 98], fog: [92, 60, 98], back: [78, 54, 84], far: [124, 82, 108],
+const TA = {
+  sky: [[0, '#1d2050'], [0.42, '#47367a'], [0.7, '#a2577a'], [0.88, '#f0975f'], [1, '#ffd08a']], skySteps: 0, stars: 0,
+  sunOuter: [255, 150, 80], sunOuterA: 0.55, sunOuterR: 6, sunCore: [255, 230, 170], sunCoreA: 0.9,
+  valley: [[226, 150, 128], [176, 102, 110], [124, 70, 96]], valleySun: [255, 200, 140], valleyShade: [60, 40, 70], vTrees: [[140, 82, 100], [96, 54, 80]],
+  rimBase: [58, 36, 62], rimTop: [[56, 36, 62], [96, 60, 80]], rimFace: [[118, 78, 108], [168, 108, 124]], rimEdge: [236, 150, 120], cottage: [42, 26, 44], rimTree: [46, 28, 50],
+  rimC: [246, 168, 98], rimK: 1, skyC: [120, 100, 160], moss: [70, 82, 44], mossL: [128, 124, 60], root: [58, 38, 36], rootL: [120, 78, 56],
+  far: { dark: [70, 46, 80], base: [112, 74, 104], light: [160, 104, 120], haze: [120, 78, 112] },
+  back: { dark: [40, 30, 66], base: [76, 56, 96], light: [132, 92, 116], haze: [70, 50, 96] },
+  play: { dark: [18, 15, 34], base: [44, 34, 64], light: [92, 66, 92], haze: [40, 28, 66] },
+  roots: [[40, 26, 28], [150, 96, 66]], trunk: [36, 22, 30], crown: [[92, 46, 40], [196, 98, 54]],
+  lit: [[1.7, 34], [1.1, 14], [0.4, 2]], litFrom: 90,
+  fgLeaf: [[14, 9, 16], [40, 20, 22]], fgVein: [60, 30, 26], fgBlur: 0.035,
+  window: '#ffd98a', windowA: 0.55,
+  shafts: 5, shaftC: [255, 170, 100], shaftA: 0.07,
+  below: [[14, 10, 24], [10, 7, 18], 0.96],
+  hang: [[36, 22, 26], [160, 100, 70]], leaf: [[150, 64, 40], [214, 120, 60]], leafNear: [30, 16, 20],
+  grit: [[96, 110, 52], [96, 74, 70]], dust: [170, 130, 130],
+  lightK: 0.85, lightScale: 1, glowC: [255, 160, 90], glowA: 0.22, motes: 0.5,
+  vig: 0.48, vigC: [6, 3, 14], warm: [255, 150, 90], warmA: 0.18, warmOp: 'soft-light', grain: 0.16,
+  brush: 1, density: 1, kuw: true, posterize: 0, impasto: 0, bristle: 0,
+  clawd: 'voxel', coral: [217, 119, 87], shadeBase: [20, 14, 30], clawdSun: [255, 170, 100], clawdSunA: 0.45, clawdTop: [255, 190, 150],
 };
-function daubs(C, ids, count, colorAt, angleAt, size, seed) {
+const theme = (o) => Object.assign({}, TA, o);
+const THEMES = {
+  A: TA,
+  // G: golden gouache. Earlier and warmer; flat poster shapes, four values a layer, a banded sky.
+  G: theme({
+    sky: [[0, '#2c5872'], [0.4, '#6e8c96'], [0.66, '#e4ae78'], [0.86, '#ffcd7c'], [1, '#fff1c4']], skySteps: 9,
+    sunOuter: [255, 206, 120], sunOuterA: 0.5, sunOuterR: 7, sunCore: [255, 250, 222], sunCoreA: 1,
+    valley: [[242, 200, 146], [216, 152, 114], [172, 106, 96]], valleySun: [255, 228, 164], valleyShade: [120, 80, 90], vTrees: [[178, 114, 100], [136, 86, 86]],
+    rimBase: [92, 60, 72], rimTop: [[96, 62, 70], [140, 92, 86]], rimFace: [[186, 128, 110], [222, 160, 124]], rimEdge: [255, 208, 142], cottage: [70, 44, 52], rimTree: [80, 52, 62],
+    rimC: [255, 198, 120], skyC: [150, 170, 180], moss: [96, 110, 58], mossL: [170, 166, 84],
+    far: { dark: [126, 84, 98], base: [174, 118, 112], light: [218, 160, 130], haze: [198, 142, 130] },
+    back: { dark: [70, 48, 76], base: [116, 78, 94], light: [174, 120, 110], haze: [124, 92, 112] },
+    play: { dark: [36, 25, 46], base: [74, 50, 68], light: [132, 88, 86], haze: [68, 48, 74] },
+    roots: [[58, 36, 34], [196, 134, 82]], trunk: [56, 34, 38], crown: [[146, 72, 46], [236, 154, 72]],
+    fgLeaf: [[30, 18, 26], [62, 34, 32]], fgVein: [90, 50, 36], fgBlur: 0.025,
+    shafts: 5, shaftC: [255, 216, 150], shaftA: 0.1, below: [[40, 28, 44], [30, 20, 34], 0.9],
+    hang: [[52, 32, 36], [200, 140, 90]], leaf: [[196, 96, 46], [246, 170, 70]], leafNear: [44, 24, 28], dust: [210, 170, 140],
+    glowC: [255, 190, 110], vig: 0.34, vigC: [40, 20, 30], warm: [255, 196, 120], warmA: 0.2, grain: 0.1,
+    brush: 1.25, posterize: 1, clawdSun: [255, 214, 140], clawdTop: [255, 214, 170],
+  }),
+  // N: blue hour. The sun has gone; the sky is cold, and Clawd, the wisps and the window light the ravine.
+  N: theme({
+    sky: [[0, '#070b22'], [0.45, '#14234f'], [0.72, '#2c4678'], [0.9, '#6a6c98'], [1, '#e08a76']], stars: 1,
+    sunOuter: [255, 120, 110], sunOuterA: 0.22, sunOuterR: 5, sunCore: [255, 180, 150], sunCoreA: 0.3,
+    valley: [[96, 104, 152], [66, 70, 120], [44, 46, 88]], valleySun: [196, 140, 156], valleyShade: [20, 22, 50], vTrees: [[56, 58, 102], [36, 38, 74]],
+    rimBase: [28, 30, 60], rimTop: [[26, 28, 56], [48, 50, 86]], rimFace: [[60, 66, 110], [84, 90, 134]], rimEdge: [150, 122, 156], cottage: [16, 16, 34], rimTree: [20, 22, 46],
+    rimC: [132, 146, 214], rimK: 0.8, skyC: [90, 110, 170], moss: [34, 52, 56], mossL: [64, 92, 88], root: [24, 22, 40], rootL: [70, 72, 104],
+    far: { dark: [34, 38, 74], base: [56, 62, 106], light: [84, 94, 140], haze: [56, 64, 110] },
+    back: { dark: [24, 26, 58], base: [42, 48, 88], light: [76, 86, 130], haze: [36, 42, 84] },
+    play: { dark: [14, 15, 34], base: [32, 36, 68], light: [66, 72, 112], haze: [24, 26, 56] },
+    roots: [[16, 14, 30], [80, 90, 124]], trunk: [16, 14, 26], crown: [[34, 38, 70], [70, 80, 122]],
+    lit: [[2.4, 46], [1.35, 20], [0.5, 4]], litFrom: 70,
+    fgLeaf: [[4, 4, 12], [14, 14, 30]], fgVein: [30, 34, 62],
+    window: '#ffe2a0', windowA: 0.95, shafts: 0, below: [[6, 6, 18], [4, 4, 12], 0.97],
+    hang: [[14, 14, 28], [90, 100, 142]], leaf: [[96, 62, 74], [160, 96, 84]], leafNear: [8, 8, 18], grit: [[40, 60, 60], [60, 60, 84]], dust: [110, 110, 150],
+    lightK: 1.3, lightScale: 1.4, glowA: 0.38, motes: 0.22,
+    vig: 0.55, vigC: [2, 2, 10], warm: [80, 100, 190], warmA: 0.14, grain: 0.14,
+    shadeBase: [10, 10, 26], clawdSun: [150, 166, 236], clawdSunA: 0.3, clawdTop: [214, 170, 170],
+  }),
+  // O: thick oil. Big loaded strokes with bristle marks and raised paint; orange light against teal shadow.
+  O: theme({
+    sky: [[0, '#141a3c'], [0.38, '#3a2d6e'], [0.66, '#b0466a'], [0.86, '#f2803e'], [1, '#ffc860']],
+    valley: [[242, 152, 112], [192, 98, 104], [132, 66, 98]], valleySun: [255, 196, 124], valleyShade: [40, 60, 80],
+    rimFace: [[130, 80, 110], [188, 106, 116]], rimEdge: [252, 142, 98], rimTop: [[36, 50, 66], [70, 76, 90]], rimBase: [40, 46, 64],
+    rimC: [255, 150, 72], rimK: 1.15, skyC: [90, 130, 150], moss: [56, 92, 64], mossL: [140, 152, 74], root: [36, 44, 50],
+    far: { dark: [86, 70, 104], base: [132, 92, 114], light: [192, 122, 118], haze: [142, 96, 122] },
+    back: { dark: [28, 50, 72], base: [56, 80, 100], light: [118, 120, 122], haze: [48, 64, 96] },
+    play: { dark: [12, 28, 38], base: [32, 56, 68], light: [78, 96, 98], haze: [20, 38, 56] },
+    roots: [[22, 34, 40], [204, 112, 62]], trunk: [24, 30, 36], crown: [[112, 40, 36], [230, 104, 48]],
+    fgLeaf: [[6, 14, 20], [26, 30, 34]], fgVein: [70, 40, 30],
+    hang: [[20, 30, 36], [200, 110, 70]], below: [[8, 18, 26], [6, 12, 18], 0.95],
+    vig: 0.45, vigC: [4, 8, 14], warmA: 0.14, grain: 0.08,
+    brush: 1.7, density: 1.55, kuw: false, impasto: 1, bristle: 1,
+  }),
+  // W: ink and wash. Watercolour washes on cream paper with pooled edges and granulation, brush-pen ink lines.
+  W: theme({
+    sky: [[0, '#8c9ec8'], [0.45, '#b6aecb'], [0.72, '#e6b2a6'], [0.9, '#f6cd9c'], [1, '#fbe5be']],
+    sunOuter: [255, 226, 170], sunOuterA: 0.35, sunOuterR: 5, sunCore: [255, 250, 232], sunCoreA: 0.85,
+    paper: [244, 236, 220], ink: [30, 24, 44],
+    valley: [[232, 170, 150], [196, 136, 150], [146, 108, 152]], valleySun: [250, 206, 150], vTrees: [[150, 120, 156], [112, 94, 140]],
+    rimTop: [[118, 100, 142]], rimFace: [[176, 140, 172]], rimEdge: [240, 172, 140], cottage: [50, 40, 70], rimTree: [90, 80, 120],
+    rimC: [240, 160, 110], moss: [104, 136, 88], mossL: [150, 170, 100], root: [96, 72, 80],
+    far: { dark: [150, 124, 166], base: [176, 146, 182], light: [206, 172, 190], haze: [190, 166, 196] },
+    back: { dark: [100, 86, 142], base: [126, 108, 160], light: [160, 136, 170], haze: [140, 126, 176] },
+    play: { dark: [44, 38, 82], base: [76, 62, 112], light: [120, 96, 136], haze: [80, 70, 120] },
+    lit: [[0.9, 34], [0.6, 22], [0.2, 8]], litFrom: 120,
+    fgLeaf: [[44, 40, 86], [70, 60, 110]], fgBlur: 0.012,
+    window: '#ffd98a', windowA: 0.5, shafts: 4, shaftC: [255, 240, 210], shaftA: 0.05,
+    below: [[70, 60, 110], [48, 40, 92], 0.82],
+    hang: [[30, 24, 44], [30, 24, 44]], leaf: [[220, 120, 80], [236, 160, 90]], leafNear: [44, 40, 86], grit: [[104, 136, 88], [96, 72, 80]], dust: [176, 160, 190],
+    lightK: 0.7, glowC: [255, 190, 120], glowA: 0.16, motes: 0.3,
+    vig: 0.2, vigC: [90, 70, 100], warmA: 0, grain: 0.32, clawd: 'ink',
+  }),
+};
+
+function daubs(C, ids, count, colorAt, angleAt, size, seed, bristle = 0) {
   const g = C.g, r = rng(seed), w = C.w, h = C.h; C.px(); g.lineCap = 'round';
   let made = 0, tries = 0;
   while (made < count && tries < count * 6) {
@@ -549,7 +649,16 @@ function daubs(C, ids, count, colorAt, angleAt, size, seed) {
     const [wx, wy] = C.toW(px, py), col = colorAt(wx, wy, px, py, id, r); if (!col) continue;
     const a = angleAt(wx, wy, id, r), L = size * lerp(1.2, 3.2, r()), Wd = size * lerp(0.6, 1.3, r());
     g.strokeStyle = rgb(col, lerp(0.55, 0.95, r())); g.lineWidth = Wd;
-    g.beginPath(); g.moveTo(px - Math.cos(a) * L / 2, py + Math.sin(a) * L / 2); g.quadraticCurveTo(px + lerp(-1, 1, r()) * Wd, py + lerp(-1, 1, r()) * Wd, px + Math.cos(a) * L / 2, py - Math.sin(a) * L / 2); g.stroke(); made++;
+    const ax = px - Math.cos(a) * L / 2, ay = py + Math.sin(a) * L / 2, qx = px + lerp(-1, 1, r()) * Wd, qy = py + lerp(-1, 1, r()) * Wd, bx = px + Math.cos(a) * L / 2, by = py - Math.sin(a) * L / 2;
+    g.beginPath(); g.moveTo(ax, ay); g.quadraticCurveTo(qx, qy, bx, by); g.stroke(); made++;
+    if (bristle) {   // bristle marks: thin streaks of lighter and darker paint along the stroke
+      const nx = Math.sin(a), ny = Math.cos(a);
+      for (let k = 0; k < 4; k++) {
+        const o = (k - 1.5) * Wd * 0.24, j = lerp(-26, 26, r());
+        g.strokeStyle = rgb(col.map((v) => clamp(v + j, 0, 255)), 0.6); g.lineWidth = Wd * 0.16;
+        g.beginPath(); g.moveTo(ax + nx * o, ay + ny * o); g.quadraticCurveTo(qx + nx * o, qy + ny * o, bx + nx * o, by + ny * o); g.stroke();
+      }
+    }
   }
   C.world();
 }
@@ -574,7 +683,7 @@ function paintRockLayer(C, shapes, opt) {
     // rim light toward the sun
     const dx = sp[0] - wx, dy = sp[1] - wy, dl = Math.hypot(dx, dy) || 1;
     const rimk = rimFactor(ids, w, h, px, py, dx / dl, -dy / dl, Math.max(3, opt.rimPx)) * opt.rimI * sstep(opt.rimFar, 1, 1 - Math.min(1, dl / opt.rimFar));
-    c = mix3(c, PA.rim, clamp(rimk, 0, 0.85));
+    c = mix3(c, opt.rimC, clamp(rimk, 0, 0.85));
     // sky light from above
     if (up < 3 * pxu * 0.3) c = mix3(c, opt.skyC, 0.12);
     // depth haze toward the bottom
@@ -583,8 +692,8 @@ function paintRockLayer(C, shapes, opt) {
   };
   const ang = (wx, wy, id, r) => id === 2 ? lerp(-0.25, 0.25, r()) + 0.3 * vn1(wx, 3) : Math.PI / 2 + lerp(-0.45, 0.45, r()) + 0.6 * (fbm2(wx * .5, wy * .5, 4, 2) - .5);
   const area = ids.reduce((a, v) => a + (v ? 1 : 0), 0);
-  daubs(C, ids, area / opt.density, col, ang, opt.brush, opt.seed);
-  daubs(C, ids, area / (opt.density * 3), col, ang, opt.brush * 0.55, opt.seed + 1);
+  daubs(C, ids, area / opt.density, col, ang, opt.brush, opt.seed, opt.bristle);
+  daubs(C, ids, area / (opt.density * 3), col, ang, opt.brush * 0.55, opt.seed + 1, opt.bristle);
   C.px(); C.g.globalCompositeOperation = 'destination-in'; C.g.drawImage(mask.c, 0, 0); C.g.globalCompositeOperation = 'source-over'; C.world();
   return ids;
 }
@@ -593,63 +702,211 @@ function strokeRoots(g, roots, col, colL, scale = 1) {
   for (const rt of roots) { g.strokeStyle = rgb(col); g.lineWidth = rt.w * scale; line(g, rt.pts); g.stroke(); }
   for (const rt of roots) { g.strokeStyle = rgb(colL, 0.55); g.lineWidth = rt.w * scale * 0.35; line(g, rt.pts.map(([x, y]) => [x - rt.w * 0.2, y + rt.w * 0.25])); g.stroke(); }
 }
-function buildA(S) {
-  const ppu = S * 0.55, K = {}; const qk = S >= 45 ? 2 : 1;
+// gouache: four flat values per layer, picked by where each pixel falls in the layer's own light
+function posterize(C, ramp, keep = 0.16, cuts = [0.22, 0.78, 0.95]) {
+  const g = C.g; g.setTransform(1, 0, 0, 1, 0, 0); const w = C.w, h = C.h, img = g.getImageData(0, 0, w, h), d = img.data;
+  // the band comes from blurred light, so it follows the form and not the rock's grain
+  let L = new Float32Array(w * h), tmp = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) L[i] = d[i * 4 + 3] > 8 ? d[i * 4] * .3 + d[i * 4 + 1] * .59 + d[i * 4 + 2] * .11 : -1;
+  const r = Math.max(3, Math.round(C.ppu * 0.38));
+  for (let pass = 0; pass < 2; pass++) {
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let s = 0, n = 0; for (let k = -r; k <= r; k++) { const v = L[y * w + clamp(x + k, 0, w - 1)]; if (v >= 0) { s += v; n++; } } tmp[y * w + x] = L[y * w + x] < 0 ? -1 : s / Math.max(1, n); }
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let s = 0, n = 0; for (let k = -r; k <= r; k++) { const v = tmp[clamp(y + k, 0, h - 1) * w + x]; if (v >= 0) { s += v; n++; } } L[y * w + x] = tmp[y * w + x] < 0 ? -1 : s / Math.max(1, n); }
+  }
+  const hist = new Uint32Array(256); let n = 0;
+  for (let i = 0; i < w * h; i++) if (L[i] >= 0) { hist[L[i] | 0]++; n++; }
+  const th = cuts.map((q) => { let acc = 0; for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc >= q * n) return v; } return 255; });
+  for (let i = 0; i < w * h; i++) {
+    if (L[i] < 0) continue; const l = L[i]; let b = 0; while (b < th.length && l > th[b]) b++;
+    const c = ramp[b], j = i * 4; d[j] = lerp(c[0], d[j], keep); d[j + 1] = lerp(c[1], d[j + 1], keep); d[j + 2] = lerp(c[2], d[j + 2], keep);
+  }
+  g.putImageData(img, 0, 0); C.world();
+}
+// oil: raised paint. The layer's own brightness stands in for paint height, lit from the upper left.
+function impasto(C, k, hi) {
+  const g = C.g; g.setTransform(1, 0, 0, 1, 0, 0); const w = C.w, h = C.h, img = g.getImageData(0, 0, w, h), d = img.data;
+  const L = new Float32Array(w * h); for (let i = 0; i < w * h; i++) L[i] = d[i * 4] * .3 + d[i * 4 + 1] * .59 + d[i * 4 + 2] * .11;
+  const out = new Uint8ClampedArray(d);
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const i = y * w + x; if (!d[i * 4 + 3]) continue;
+    const gx = (L[i + 1] - L[i - 1]) * 2 + L[i + 1 - w] - L[i - 1 - w] + L[i + 1 + w] - L[i - 1 + w];
+    const gy = (L[i + w] - L[i - w]) * 2 + L[i + w - 1] - L[i - w - 1] + L[i + w + 1] - L[i - w + 1];
+    const s = clamp((0.55 * gx + 0.85 * gy) * k / 160, -1, 1);
+    const j = i * 4;
+    if (s > 0) { out[j] = lerp(d[j], hi[0], s * 0.45); out[j + 1] = lerp(d[j + 1], hi[1], s * 0.45); out[j + 2] = lerp(d[j + 2], hi[2], s * 0.45); }
+    else { const m = 1 + s * 0.5; out[j] = d[j] * m; out[j + 1] = d[j + 1] * m; out[j + 2] = d[j + 2] * m; }
+  }
+  d.set(out); g.putImageData(img, 0, 0); C.world();
+}
+function buildA(S, T) {
+  const ppu = S * 0.55, K = { T }; const qk = S >= 45 ? 2 : 1;
+  const post = (C, ramp) => { if (T.kuw) kuwahara(C, T.posterize ? qk + 1 : qk); if (T.posterize) posterize(C, ramp); if (T.impasto) impasto(C, T.impasto, mix3(T.rimC, [255, 240, 210], 0.4)); };
   // valley: soft hills, painted
   K.valley = makeCache(-11, -9, 11, 6, ppu);
-  { const C = K.valley, tones = [[226, 150, 128], [176, 102, 110], [124, 70, 96]];
+  { const C = K.valley, tones = T.valley;
     WORLD.valley.forEach((v, i) => { C.g.fillStyle = rgb(tones[i]); poly(C.g, v.poly); C.g.fill(); });
     const ids = matMap(C, WORLD.valley.map((v, i) => ({ poly: v.poly, mat: i + 1 })));
-    daubs(C, ids, C.w * C.h / 30, (wx, wy, px, py, id, r) => { const base = tones[id - 1]; const sd = Math.hypot(wx - SUN[0], wy - SUN[1]); return mix3(mix3(base, [255, 200, 140], clamp(0.5 - sd / 10, 0, .5) * (id === 1 ? 1.4 : 0.7)), [60, 40, 70], (fbm2(wx * 2, wy * 2, id, 2) - .5) * 0.5 + 0.15); }, () => lerp(-0.2, 0.2, Math.random ? 0 : 0) + 0.05, 2.2 * ppu / 27, 31);
-    C.world(); for (const tr of WORLD.valleyTrees) { C.g.fillStyle = rgb(tr.row === 2 ? [96, 54, 80] : [140, 82, 100]); C.g.beginPath(); C.g.ellipse(tr.x, tr.y + tr.s * 0.6, tr.s * 0.6, tr.s * 0.7, 0, 0, TAU); C.g.fill(); C.g.fillRect(tr.x - 0.02, tr.y - 0.1, 0.04, 0.2); }
-    kuwahara(C, qk); }
+    daubs(C, ids, C.w * C.h / 30 / T.density, (wx, wy, px, py, id, r) => { const base = tones[id - 1]; const sd = Math.hypot(wx - SUN[0], wy - SUN[1]); return mix3(mix3(base, T.valleySun, clamp(0.5 - sd / 10, 0, .5) * (id === 1 ? 1.4 : 0.7)), T.valleyShade, (fbm2(wx * 2, wy * 2, id, 2) - .5) * 0.5 + 0.15); }, () => -0.15, 2.2 * ppu / 27 * T.brush, 31, T.bristle);
+    C.world(); for (const tr of WORLD.valleyTrees) { C.g.fillStyle = rgb(tr.row === 2 ? T.vTrees[1] : T.vTrees[0]); C.g.beginPath(); C.g.ellipse(tr.x, tr.y + tr.s * 0.6, tr.s * 0.6, tr.s * 0.7, 0, 0, TAU); C.g.fill(); C.g.fillRect(tr.x - 0.02, tr.y - 0.1, 0.04, 0.2); }
+    post(C, [tones[2], tones[1], tones[0], T.valleySun]); }
   // the rim and cottage
   K.rim = makeCache(-0.5, -6, 11, 7, ppu);
-  { const C = K.rim; C.g.fillStyle = rgb([58, 36, 62]); poly(C.g, WORLD.rim); C.g.fill();
+  { const C = K.rim; C.g.fillStyle = rgb(T.rimBase); poly(C.g, WORLD.rim); C.g.fill();
     const ids = matMap(C, [{ poly: WORLD.rim, mat: 1 }]);
-    daubs(C, ids, C.w * C.h / 20, (wx, wy) => wy > WORLD.rimTop(wx) - 0.3 ? mix3([56, 36, 62], [96, 60, 80], fbm2(wx * 2, wy * 3, 5, 2)) : mix3(mix3([118, 78, 108], [168, 108, 124], fbm2(wx * 1.2, wy * 2, 6, 2)), [236, 150, 120], clamp(1 - (wx - 0.4) * 2.5, 0, 0.6)), (wx, wy) => wy > WORLD.rimTop(wx) - 0.3 ? 0.1 : Math.PI / 2 + 0.2, 2 * ppu / 27, 32);
-    C.world(); const ck = WORLD.cottage; C.g.fillStyle = rgb([42, 26, 44]); C.g.fillRect(ck.x - ck.w / 2, ck.y, ck.w, ck.h);
+    daubs(C, ids, C.w * C.h / 20 / T.density, (wx, wy) => wy > WORLD.rimTop(wx) - 0.3 ? mix3(T.rimTop[0], T.rimTop[1], fbm2(wx * 2, wy * 3, 5, 2)) : mix3(mix3(T.rimFace[0], T.rimFace[1], fbm2(wx * 1.2, wy * 2, 6, 2)), T.rimEdge, clamp(1 - (wx - 0.4) * 2.5, 0, 0.6)), (wx, wy) => wy > WORLD.rimTop(wx) - 0.3 ? 0.1 : Math.PI / 2 + 0.2, 2 * ppu / 27 * T.brush, 32, T.bristle);
+    C.world(); const ck = WORLD.cottage; C.g.fillStyle = rgb(T.cottage); C.g.fillRect(ck.x - ck.w / 2, ck.y, ck.w, ck.h);
     C.g.beginPath(); C.g.moveTo(ck.x - ck.w / 2 - 0.06, ck.y + ck.h); C.g.lineTo(ck.x, ck.y + ck.h + 0.28); C.g.lineTo(ck.x + ck.w / 2 + 0.06, ck.y + ck.h); C.g.fill();
     C.g.fillRect(ck.x + 0.12, ck.y + ck.h + 0.08, 0.06, 0.2);
-    for (const tr of WORLD.rimTrees) { C.g.fillStyle = rgb([46, 28, 50]); C.g.beginPath(); C.g.ellipse(tr.x, tr.y + tr.s * 0.9, tr.s * 0.55, tr.s * 0.75, 0, 0, TAU); C.g.fill(); C.g.fillRect(tr.x - 0.03, tr.y, 0.06, tr.s * 0.4); }
-    kuwahara(C, qk); }
-  const rockOpt = (o) => Object.assign({ dark: PA.rockD, base: PA.rock, light: PA.rockL, root: PA.root, moss: 0, mossC: PA.moss, mossL: PA.mossL, rimPx: 6, rimI: 0.8, rimFar: 14, skyC: [120, 100, 160], haze: PA.fog, hazeY: 0, hazeK: 0.6, lowY: -8, highY: 9, density: 14, brush: 2.4 * ppu / 27, seed: 1 }, o);
+    for (const tr of WORLD.rimTrees) { C.g.fillStyle = rgb(T.rimTree); C.g.beginPath(); C.g.ellipse(tr.x, tr.y + tr.s * 0.9, tr.s * 0.55, tr.s * 0.75, 0, 0, TAU); C.g.fill(); C.g.fillRect(tr.x - 0.03, tr.y, 0.06, tr.s * 0.4); }
+    post(C, [T.rimTop[0], T.rimFace[0], T.rimFace[1], T.rimEdge]); }
+  const rockOpt = (o) => Object.assign({ root: T.root, moss: 0, mossC: T.moss, mossL: T.mossL, rimC: T.rimC, rimPx: 6, rimI: 0.8, rimFar: 14, skyC: T.skyC, hazeY: 0, hazeK: 0.6, lowY: -8, highY: 9, density: 14 * T.density, brush: 2.4 * ppu / 27 * T.brush, seed: 1, bristle: T.bristle }, o);
+  const ramp = (L) => [L.dark, L.base, L.light, mix3(L.light, T.rimC, 0.6)];
   // far walls
   K.far = makeCache(-13, -8, 13, 6, ppu);
-  paintRockLayer(K.far, WORLD.far, rockOpt({ dark: [70, 46, 80], base: [112, 74, 104], light: [160, 104, 120], haze: [120, 78, 112], hazeK: 0.4, sun: sunIn(P_FAR), rimPx: 5, rimI: 0.9, rimFar: 9, seed: 41, density: 12 }));
-  kuwahara(K.far, qk);
+  paintRockLayer(K.far, WORLD.far, rockOpt({ dark: T.far.dark, base: T.far.base, light: T.far.light, haze: T.far.haze, hazeK: 0.4, sun: sunIn(P_FAR), rimPx: 5, rimI: 0.9 * T.rimK, rimFar: 9, seed: 41, density: 12 * T.density }));
+  post(K.far, ramp(T.far));
   // back walls
   K.back = makeCache(-14, -8, 14, 8.5, ppu);
-  paintRockLayer(K.back, WORLD.back, rockOpt({ dark: [40, 30, 66], base: [76, 56, 96], light: [132, 92, 116], haze: [70, 50, 96], hazeK: 0.7, sun: sunIn(P_BACK), rimPx: 6, rimI: 0.5, rimFar: 11, moss: 0.25, seed: 51 }));
-  K.back.g.globalAlpha = 0.6; strokeRoots(K.back.g, [], PA.root, PA.rootL); K.back.g.globalAlpha = 1;
-  kuwahara(K.back, qk);
+  paintRockLayer(K.back, WORLD.back, rockOpt({ dark: T.back.dark, base: T.back.base, light: T.back.light, haze: T.back.haze, hazeK: 0.7, sun: sunIn(P_BACK), rimPx: 6, rimI: 0.5 * T.rimK, rimFar: 11, moss: 0.25, seed: 51 }));
+  post(K.back, ramp(T.back));
   // play layer
   K.play = makeCache(-15, -9, 13, 12.5, ppu);
-  const ids = paintRockLayer(K.play, WORLD.play, rockOpt({ dark: [18, 15, 34], base: [44, 34, 64], light: [92, 66, 92], haze: [40, 28, 66], sun: sunIn(1), moss: 0.32, seed: 61, rimPx: 11, rimI: 1.15, rimFar: 15, hazeY: -2, hazeK: 0.5 }));
-  K.play.world(); strokeRoots(K.play.g, WORLD.roots, [40, 26, 28], [150, 96, 66]);
+  paintRockLayer(K.play, WORLD.play, rockOpt({ dark: T.play.dark, base: T.play.base, light: T.play.light, haze: T.play.haze, sun: sunIn(1), moss: 0.32, seed: 61, rimPx: 11, rimI: 1.15 * T.rimK, rimFar: 15, hazeY: -2, hazeK: 0.5 }));
+  K.play.world(); strokeRoots(K.play.g, WORLD.roots, T.roots[0], T.roots[1]);
   // trees on the left rim
-  for (const tr of WORLD.trees) { const g = K.play.g; g.fillStyle = rgb([36, 22, 30]); g.fillRect(tr.x - 0.08 * tr.s, tr.y, 0.16 * tr.s, tr.s * 1.2);
-    const cr = rng(tr.x * 100 | 0); for (let k = 0; k < 40; k++) { const a = cr() * TAU, d = Math.sqrt(cr()) * tr.s; g.fillStyle = rgb(mix3([92, 46, 40], [196, 98, 54], cr() * (Math.sin(a) > 0 ? 1 : 0.4))); g.beginPath(); g.ellipse(tr.x + Math.cos(a) * d * 1.1, tr.y + tr.s * 1.6 + Math.sin(a) * d * 0.8, tr.s * 0.32, tr.s * 0.26, a, 0, TAU); g.fill(); } }
-  kuwahara(K.play, qk);
-  // lit copy: what the play layer looks like in Clawd's warm light
-  K.playLit = copyCache(K.play);
-  mapPixels(K.playLit, (d, i) => { const l = (d[i] + d[i + 1] + d[i + 2]) / 3, k = 1 - clamp((l - 90) / 120, 0, 0.75); d[i] = clamp(d[i] + (d[i] * 1.7 + 34) * k, 0, 255); d[i + 1] = clamp(d[i + 1] + (d[i + 1] * 1.1 + 14) * k, 0, 255); d[i + 2] = clamp(d[i + 2] + (d[i + 2] * 0.4 + 2) * k, 0, 255); });
+  for (const tr of WORLD.trees) { const g = K.play.g; g.fillStyle = rgb(T.trunk); g.fillRect(tr.x - 0.08 * tr.s, tr.y, 0.16 * tr.s, tr.s * 1.2);
+    const cr = rng(tr.x * 100 | 0); for (let k = 0; k < 40; k++) { const a = cr() * TAU, d = Math.sqrt(cr()) * tr.s; g.fillStyle = rgb(mix3(T.crown[0], T.crown[1], cr() * (Math.sin(a) > 0 ? 1 : 0.4))); g.beginPath(); g.ellipse(tr.x + Math.cos(a) * d * 1.1, tr.y + tr.s * 1.6 + Math.sin(a) * d * 0.8, tr.s * 0.32, tr.s * 0.26, a, 0, TAU); g.fill(); } }
+  post(K.play, ramp(T.play));
+  litCopy(K, T);
   // foreground clusters, out of focus
   K.fg = WORLD.fg.map((f) => {
     const C = makeCache(-f.s * 1.1, -f.s * 1.1, f.s * 1.1, f.s * 1.1, ppu * 0.5);
-    for (const l of fgLeaves(f)) { C.g.fillStyle = rgb(mix3([14, 9, 16], [40, 20, 22], l.tone)); leafShape(C.g, 0, 0 - l.d * 0.2, l.len, l.w, l.a); C.g.fill(); C.g.strokeStyle = rgb([60, 30, 26], 0.5); C.g.lineWidth = 0.03; line(C.g, [[0, 0], [Math.cos(l.a) * l.len * 0.9, Math.sin(l.a) * l.len * 0.9]]); C.g.stroke(); }
-    blurCanvas(C, C.ppu * 0.035); return { C, f };
+    for (const l of fgLeaves(f)) { C.g.fillStyle = rgb(mix3(T.fgLeaf[0], T.fgLeaf[1], l.tone)); leafShape(C.g, 0, 0 - l.d * 0.2, l.len, l.w, l.a); C.g.fill(); C.g.strokeStyle = rgb(T.fgVein, 0.5); C.g.lineWidth = 0.03; line(C.g, [[0, 0], [Math.cos(l.a) * l.len * 0.9, Math.sin(l.a) * l.len * 0.9]]); C.g.stroke(); }
+    blurCanvas(C, C.ppu * T.fgBlur); return { C, f };
   });
   // the light buffer
   K.light = canvas(1, 1);
   return K;
 }
-function voxelClawd(ctx, P, t, sunScreen, lightK) {
+// lit copy: what the play layer looks like in Clawd's warm light
+function litCopy(K, T) {
+  K.playLit = copyCache(K.play);
+  const [[ar, br], [ag, bg], [ab, bb]] = T.lit, l0 = T.litFrom;
+  mapPixels(K.playLit, (d, i) => { const l = (d[i] + d[i + 1] + d[i + 2]) / 3, k = 1 - clamp((l - l0) / 120, 0, 0.75); d[i] = clamp(d[i] + (d[i] * ar + br) * k, 0, 255); d[i + 1] = clamp(d[i + 1] + (d[i + 1] * ag + bg) * k, 0, 255); d[i + 2] = clamp(d[i + 2] + (d[i + 2] * ab + bb) * k, 0, 255); });
+}
+
+// ---------- W: ink and wash ----------
+// a wash: pigment laid on paper, thinner in the middle, pooled dark at its edges, with granulation
+function washLayer(C, shapes, pigAt, o) {
+  const ids = matMap(C, shapes), w = C.w, h = C.h, cap = o.cap;
+  const D = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) { if (!ids[i]) continue; const x = i % w; D[i] = (x && ids[i - 1] !== ids[i]) || (i >= w && ids[i - w] !== ids[i]) || (x < w - 1 && ids[i + 1] !== ids[i]) || (i < w * (h - 1) && ids[i + w] !== ids[i]) ? 0 : cap; }
+  for (let i = 0; i < w * h; i++) if (D[i]) { const x = i % w; let m = D[i]; if (x) m = Math.min(m, D[i - 1] + 1); if (i >= w) m = Math.min(m, D[i - w] + 1); D[i] = m; }
+  for (let i = w * h - 1; i >= 0; i--) if (D[i]) { const x = i % w; let m = D[i]; if (x < w - 1) m = Math.min(m, D[i + 1] + 1); if (i < w * (h - 1)) m = Math.min(m, D[i + w] + 1); D[i] = m; }
+  const U = upDist(ids, w, h, 255);
+  const g = C.g; C.px(); const img = g.getImageData(0, 0, w, h), d = img.data, pap = o.paper;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x, id = ids[i]; if (!id) continue;
+    const [wx, wy] = C.toW(x + 0.5, y + 0.5);
+    let pig = pigAt(wx, wy, id, U[i]);
+    if (o.sun) { const dx = o.sun[0] - wx, dy = o.sun[1] - wy, dl = Math.hypot(dx, dy) || 1; const rk = rimFactor(ids, w, h, x, y, dx / dl, -dy / dl, o.rimPx) * o.rimI * (1 - Math.min(1, dl / o.rimFar)); pig = mix3(pig, o.rimC, clamp(rk, 0, 0.8)); }
+    const n = fbm2(wx * o.f, wy * o.f, o.seed, 3), gr = vn2(x / 1.7, y / 1.7, o.seed + 5), bloom = fbm2(wx * 0.35, wy * 0.35, o.seed + 11, 2), e = 1 - D[i] / cap;
+    const dens = clamp(o.dens * (1 - 0.32 * (o.nv ?? 1) + 0.6 * (o.nv ?? 1) * n) + e * e * o.edge + (gr - .5) * o.gran - clamp((bloom - 0.62) * 2.5, 0, 0.3), 0.05, 1);
+    const j = i * 4; d[j] = lerp(pap[0], pig[0], dens); d[j + 1] = lerp(pap[1], pig[1], dens); d[j + 2] = lerp(pap[2], pig[2], dens); d[j + 3] = 255;
+  }
+  g.putImageData(img, 0, 0); C.world();
+  return ids;
+}
+// a brush-pen line along a shape's edge: it swells and thins, and breaks where the brush runs dry
+function inkPoly(g, pts, wd, seed, col, closed = true) {
+  g.lineCap = 'round'; g.strokeStyle = col; let acc = 0;
+  const n = pts.length;
+  for (let k = 0; k < n - (closed ? 0 : 1); k++) {
+    const a = pts[k], b = pts[(k + 1) % n], len = Math.hypot(b[0] - a[0], b[1] - a[1]); if (len > 1.2) continue;
+    acc += len; const v = fbm1(acc * 0.7, seed); if (v > 0.3) continue;
+    g.lineWidth = wd * (0.35 + 1.3 * clamp(0.55 + v, 0, 1)); g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke();
+  }
+}
+function buildW(S, T) {
+  const ppu = S * 0.55, K = { T }, pap = T.paper, INK = rgb(T.ink);
+  const opt = (o) => Object.assign({ cap: Math.max(4, Math.round(ppu * 0.2)), dens: 0.8, edge: 0.4, gran: 0.16, f: 0.6, seed: 1, paper: pap, rimC: T.rimC, rimPx: 7, rimI: 0.7, rimFar: 14 }, o);
+  const rock = (L, mossK, pxu) => (wx, wy, id, up) => {
+    const n = fbm2(wx * 0.9, wy * 0.35, 5, 3); let c = mix3(L.dark, L.base, clamp(n * 1.3 - 0.15 + sstep(-8, 9, wy) * 0.35, 0, 1));
+    if (id === 2) c = mix3(c, T.root, 0.45);
+    if (mossK && up < mossK * pxu * (0.5 + n)) c = mix3(T.moss, T.mossL, clamp(1 - up / (mossK * pxu), 0, 1));
+    return mix3(c, L.haze, clamp(-wy / 9, 0, 0.8) * 0.5);
+  };
+  // valley
+  K.valley = makeCache(-11, -9, 11, 6, ppu);
+  washLayer(K.valley, WORLD.valley.map((v, i) => ({ poly: v.poly, mat: i + 1 })), (wx, wy, id) => { const sd = Math.hypot(wx - SUN[0], wy - SUN[1]); return mix3(T.valley[id - 1], T.valleySun, clamp(0.5 - sd / 10, 0, .5) * (id === 1 ? 1.2 : 0.6)); }, opt({ dens: 0.5, edge: 0.35, seed: 71, rimI: 0 }));
+  { const g = K.valley.g; K.valley.world(); for (const tr of WORLD.valleyTrees) { g.fillStyle = rgb(mix3(pap, T.vTrees[1], 0.75)); g.beginPath(); g.ellipse(tr.x, tr.y + tr.s * 0.6, tr.s * 0.6, tr.s * 0.7, 0, 0, TAU); g.fill(); }
+    inkPoly(g, WORLD.valley[2].poly, 0.025, 3, rgb(T.ink, 0.6)); }
+  // rim and cottage
+  K.rim = makeCache(-0.5, -6, 11, 7, ppu);
+  washLayer(K.rim, [{ poly: WORLD.rim, mat: 1 }], (wx, wy) => wy > WORLD.rimTop(wx) - 0.3 ? T.rimTop[0] : mix3(T.rimFace[0], T.rimEdge, clamp(1 - (wx - 0.4) * 2.5, 0, 0.7)), opt({ dens: 0.62, seed: 72, rimI: 0 }));
+  { const g = K.rim.g, ck = WORLD.cottage; K.rim.world(); g.fillStyle = rgb(mix3(pap, T.cottage, 0.85)); g.fillRect(ck.x - ck.w / 2, ck.y, ck.w, ck.h);
+    g.beginPath(); g.moveTo(ck.x - ck.w / 2 - 0.06, ck.y + ck.h); g.lineTo(ck.x, ck.y + ck.h + 0.28); g.lineTo(ck.x + ck.w / 2 + 0.06, ck.y + ck.h); g.fill(); g.fillRect(ck.x + 0.12, ck.y + ck.h + 0.08, 0.06, 0.2);
+    for (const tr of WORLD.rimTrees) { g.fillStyle = rgb(mix3(pap, T.rimTree, 0.8)); g.beginPath(); g.ellipse(tr.x, tr.y + tr.s * 0.9, tr.s * 0.55, tr.s * 0.75, 0, 0, TAU); g.fill(); g.fillRect(tr.x - 0.03, tr.y, 0.06, tr.s * 0.4); }
+    inkPoly(g, WORLD.rim, 0.03, 4, rgb(T.ink, 0.75)); }
+  // far, back and play walls
+  K.far = makeCache(-13, -8, 13, 6, ppu);
+  washLayer(K.far, WORLD.far, rock(T.far, 0, ppu), opt({ dens: 0.55, seed: 73, sun: sunIn(P_FAR), rimI: 0.6, rimFar: 9 }));
+  K.far.world(); for (const s of WORLD.far) inkPoly(K.far.g, s.poly, 0.03, 6, rgb(T.ink, 0.5));
+  K.back = makeCache(-14, -8, 14, 8.5, ppu);
+  washLayer(K.back, WORLD.back, rock(T.back, 0.25, ppu), opt({ dens: 0.68, seed: 74, sun: sunIn(P_BACK), rimI: 0.5, rimFar: 11 }));
+  K.back.world(); for (const s of WORLD.back) inkPoly(K.back.g, s.poly, 0.045, 7, rgb(T.ink, 0.7));
+  K.play = makeCache(-15, -9, 13, 12.5, ppu);
+  washLayer(K.play, WORLD.play, rock(T.play, 0.32, ppu), opt({ dens: 0.86, edge: 0.32, seed: 75, f: 0.32, nv: 0.45, gran: 0.12, sun: sunIn(1), rimPx: 11, rimI: 0.95, rimFar: 15 }));
+  { const g = K.play.g; K.play.world();
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    for (const rt of WORLD.roots) { g.strokeStyle = rgb(mix3(pap, T.root, 0.9), 0.9); g.lineWidth = rt.w * 0.9; line(g, rt.pts); g.stroke(); g.strokeStyle = INK; g.lineWidth = rt.w * 0.28; line(g, rt.pts.map(([x, y]) => [x + rt.w * 0.3, y - rt.w * 0.3])); g.stroke(); }
+    for (const s of WORLD.play) inkPoly(g, s.poly, 0.075, 8 + s.mat, INK);
+    for (const tr of WORLD.trees) { g.fillStyle = INK; g.fillRect(tr.x - 0.05 * tr.s, tr.y, 0.1 * tr.s, tr.s * 1.2);
+      const cr = rng(tr.x * 100 | 0); for (let k = 0; k < 26; k++) { const a = cr() * TAU, dd = Math.sqrt(cr()) * tr.s; g.fillStyle = rgb(mix3(T.leaf[0], T.leaf[1], cr()), 0.55); g.beginPath(); g.ellipse(tr.x + Math.cos(a) * dd * 1.1, tr.y + tr.s * 1.6 + Math.sin(a) * dd * 0.8, tr.s * 0.36, tr.s * 0.3, a, 0, TAU); g.fill(); } } }
+  litCopy(K, T);
+  K.fg = WORLD.fg.map((f) => {
+    const C = makeCache(-f.s * 1.1, -f.s * 1.1, f.s * 1.1, f.s * 1.1, ppu * 0.5);
+    for (const l of fgLeaves(f)) { C.g.fillStyle = rgb(mix3(T.fgLeaf[0], T.fgLeaf[1], l.tone), 0.85); leafShape(C.g, 0, 0 - l.d * 0.2, l.len, l.w, l.a); C.g.fill(); C.g.strokeStyle = INK; C.g.lineWidth = 0.05; C.g.stroke(); }
+    blurCanvas(C, C.ppu * T.fgBlur); return { C, f };
+  });
+  K.light = canvas(1, 1);
+  return K;
+}
+// Clawd in ink and wash: a coral wash, pooled at the edge, with a brush-pen outline
+function inkClawd(ctx, P, t, T) {
+  const INK = rgb(T.ink), coral = T.coral, pap = T.paper, sc = Math.max(0.4, (P.sx + P.sy) / 2);
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (let i = 0; i < 4; i++) {
+    const [hx, hy] = P.hips[i], [fx, fy] = P.feet[i], back = i === 0 || i === 2;
+    ctx.strokeStyle = INK; ctx.lineWidth = 0.19 * Math.min(1.1, P.sx / P.faceW); ctx.beginPath(); ctx.moveTo(hx, hy + 0.04); ctx.lineTo(fx, fy); ctx.stroke();
+    ctx.strokeStyle = rgb(mix3(coral, back ? [150, 70, 70] : pap, back ? 0.35 : 0.12)); ctx.lineWidth = 0.11 * Math.min(1.1, P.sx / P.faceW); ctx.beginPath(); ctx.moveTo(hx, hy + 0.04); ctx.lineTo(fx, fy - 0.02); ctx.stroke();
+  }
+  for (const [ax, ay] of P.arms) { ctx.fillStyle = rgb(mix3(coral, pap, 0.1)); ctx.beginPath(); ctx.ellipse(ax, ay, 0.11, 0.1, 0, 0, TAU); ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 0.035; ctx.stroke(); }
+  ctx.save(); ctx.translate(P.x, P.y); ctx.rotate(P.rot); ctx.scale(P.sx, P.sy);
+  const w = BW, h = BH, x0 = -w / 2, y0 = -h / 2, r = 0.09;
+  const body = () => { ctx.beginPath(); ctx.moveTo(x0 + r, y0); ctx.lineTo(x0 + w - r, y0); ctx.quadraticCurveTo(x0 + w, y0, x0 + w, y0 + r); ctx.lineTo(x0 + w, y0 + h - r); ctx.quadraticCurveTo(x0 + w, y0 + h, x0 + w - r, y0 + h); ctx.lineTo(x0 + r, y0 + h); ctx.quadraticCurveTo(x0, y0 + h, x0, y0 + h - r); ctx.lineTo(x0, y0 + r); ctx.quadraticCurveTo(x0, y0, x0 + r, y0); ctx.closePath(); };
+  const gr = ctx.createLinearGradient(0, y0 + h, 0, y0); gr.addColorStop(0, rgb(mix3(coral, pap, 0.38))); gr.addColorStop(0.5, rgb(coral)); gr.addColorStop(1, rgb(mix3(coral, [140, 60, 60], 0.3)));
+  body(); ctx.fillStyle = gr; ctx.fill();
+  ctx.save(); body(); ctx.clip(); ctx.strokeStyle = rgb(mix3(coral, [120, 40, 50], 0.45), 0.7); ctx.lineWidth = 0.09; body(); ctx.stroke();
+  ctx.fillStyle = rgb(pap, 0.35); ctx.beginPath(); ctx.ellipse(x0 + w * 0.28, y0 + h * 0.72, w * 0.16, h * 0.12, -0.2, 0, TAU); ctx.fill(); ctx.restore();
+  ctx.strokeStyle = INK; ctx.lineWidth = 0.05 / sc; body(); ctx.stroke();
+  ctx.fillStyle = INK;
+  const e = P.eyes, ex = e.ox / Math.max(P.sx, 0.4), ey = e.oy;
+  for (const s of [-1, 1]) {
+    const cx = s * 0.21 + ex;
+    if (e.mode === 'open') { ctx.beginPath(); ctx.ellipse(cx, ey + 0.08, 0.05, 0.1, 0, 0, TAU); ctx.fill(); }
+    else if (e.mode === 'blink') ctx.fillRect(cx - 0.05, ey + 0.02, 0.1, 0.04);
+    else if (e.mode === 'squint') ctx.fillRect(cx - 0.08, ey + 0.06, 0.16, 0.04);
+    else if (e.mode === 'happy') { ctx.lineWidth = 0.045; ctx.strokeStyle = INK; ctx.beginPath(); ctx.moveTo(cx - 0.08, ey + 0.03); ctx.lineTo(cx, ey + 0.12); ctx.lineTo(cx + 0.08, ey + 0.03); ctx.stroke(); }
+  }
+  ctx.restore();
+}
+
+function voxelClawd(ctx, P, t, sunScreen, lightK, T) {
   // Clawd from blocks, lit by the scene: base coral, a lit top face, rim light from the sun's side, warm fill from his glow
-  const coral = [217, 119, 87];
-  const cs = Math.cos(P.rot), sn = Math.sin(P.rot);
+  const coral = T.coral;
   const amb = 0.86 + 0.14 * lightK;
-  const shade = (c, k) => rgb(mix3([20, 14, 30], c, clamp(k, 0, 1.6)).map((v) => Math.min(255, v)));
+  const shade = (c, k) => rgb(mix3(T.shadeBase, c, clamp(k, 0, 1.6)).map((v) => Math.min(255, v)));
   // legs: two blocks each from hip to foot
   ctx.lineCap = 'butt';
   for (let i = 0; i < 4; i++) {
@@ -660,29 +917,26 @@ function voxelClawd(ctx, P, t, sunScreen, lightK) {
     ctx.strokeStyle = 'rgba(20,12,24,0.35)'; ctx.lineWidth = 0.02; const mx = lerp(hx, fx, 0.5), my = lerp(hy, fy, 0.5), dx = fx - hx, dy = fy - hy, dl = Math.hypot(dx, dy) || 1;
     ctx.beginPath(); ctx.moveTo(mx - dy / dl * 0.08, my + dx / dl * 0.08); ctx.lineTo(mx + dy / dl * 0.08, my - dx / dl * 0.08); ctx.stroke();
   }
-  ctx.save(); ctx.translate(P.x, P.y); ctx.rotate(P.rot); ctx.scale(P.sx, P.sy);
-  const w = BW, h = BH, x0 = -w / 2, y0 = -h / 2;
   // arms (nubs) behind the shell's edge
-  ctx.restore();
   for (const [ax, ay] of P.arms) { ctx.fillStyle = shade(coral, amb * 0.95); ctx.fillRect(ax - 0.1, ay - 0.09, 0.2, 0.18); ctx.fillStyle = shade(coral, amb * 1.25); ctx.fillRect(ax - 0.1, ay + 0.05, 0.2, 0.04); }
   ctx.save(); ctx.translate(P.x, P.y); ctx.rotate(P.rot); ctx.scale(P.sx, P.sy);
+  const w = BW, h = BH, x0 = -w / 2, y0 = -h / 2;
   // blocks: 5 x 3 grid with slight variation
   const cols = 5, rows = 3, bw = w / cols, bh = h / rows; const vr = rng(9);
-  // sun direction in body space
-  const sdx = sunScreen[0], sdy = sunScreen[1];
+  const sdx = sunScreen[0];
   for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
     const bx = x0 + i * bw, by = y0 + j * bh;
-    let k = amb * (0.92 + 0.12 * vr()) + 0.08 * (j / (rows - 1));
+    const k = amb * (0.92 + 0.12 * vr()) + 0.08 * (j / (rows - 1));
     const edgeSun = (sdx < 0 ? (i === 0) : (i === cols - 1)) ? 0.32 : 0;
     ctx.fillStyle = shade(coral, k + 0.15 * lightK); ctx.fillRect(bx, by, bw + 0.002, bh + 0.002);
-    if (edgeSun) { ctx.fillStyle = rgb([255, 170, 100], 0.45 * (0.6 + 0.4 * (j / 2))); ctx.fillRect(sdx < 0 ? bx : bx + bw * 0.62, by, bw * 0.38, bh); }
+    if (edgeSun) { ctx.fillStyle = rgb(T.clawdSun, T.clawdSunA * (0.6 + 0.4 * (j / 2))); ctx.fillRect(sdx < 0 ? bx : bx + bw * 0.62, by, bw * 0.38, bh); }
   }
   // block seams
   ctx.strokeStyle = 'rgba(70,30,30,0.28)'; ctx.lineWidth = 0.012 / Math.max(P.sx, 0.3);
   for (let i = 1; i < cols; i++) { ctx.beginPath(); ctx.moveTo(x0 + i * bw, y0); ctx.lineTo(x0 + i * bw, y0 + h); ctx.stroke(); }
   for (let j = 1; j < rows; j++) { ctx.beginPath(); ctx.moveTo(x0, y0 + j * bh); ctx.lineTo(x0 + w, y0 + j * bh); ctx.stroke(); }
   // top face (lit by sky and the sun behind)
-  ctx.fillStyle = shade([255, 190, 150], amb * 1.1 + 0.15); ctx.beginPath(); ctx.moveTo(x0, y0 + h); ctx.lineTo(x0 + 0.08, y0 + h + 0.09); ctx.lineTo(x0 + w + 0.08, y0 + h + 0.09); ctx.lineTo(x0 + w, y0 + h); ctx.fill();
+  ctx.fillStyle = shade(T.clawdTop, amb * 1.1 + 0.15); ctx.beginPath(); ctx.moveTo(x0, y0 + h); ctx.lineTo(x0 + 0.08, y0 + h + 0.09); ctx.lineTo(x0 + w + 0.08, y0 + h + 0.09); ctx.lineTo(x0 + w, y0 + h); ctx.fill();
   // side face (shadow side)
   ctx.fillStyle = shade(coral, amb * 0.55); ctx.beginPath(); ctx.moveTo(x0 + w, y0); ctx.lineTo(x0 + w + 0.08, y0 + 0.09); ctx.lineTo(x0 + w + 0.08, y0 + h + 0.09); ctx.lineTo(x0 + w, y0 + h); ctx.fill();
   // eyes
@@ -697,55 +951,66 @@ function voxelClawd(ctx, P, t, sunScreen, lightK) {
   }
   ctx.restore();
 }
+// the sky colour at u (0 = top of the gradient, 1 = the horizon glow)
+function stopCol(stops, u) {
+  for (let i = 0; i < stops.length - 1; i++) if (u <= stops[i + 1][0]) return mix3(hex(stops[i][1]), hex(stops[i + 1][1]), (u - stops[i][0]) / (stops[i + 1][0] - stops[i][0]));
+  return hex(stops[stops.length - 1][1]);
+}
+const STARS = (() => { const r = rng(17); return Array.from({ length: 110 }, () => ({ x: lerp(-16, 16, r()), y: lerp(1.5, 13, r()), s: lerp(0.5, 1.7, r()), ph: r() * TAU, f: lerp(1.5, 4, r()) })); })();
 function frameA(ctx, st, W, H, S, K) {
-  const { t, P, cam } = st;
+  const T = K.T, { t, P, cam } = st;
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
   // sky
   const horizon = H / 2 - (SUN[1] - cam.y * 0.15) * S;
   const sky = ctx.createLinearGradient(0, horizon - 8 * S, 0, horizon + 2 * S);
-  sky.addColorStop(0, '#1d2050'); sky.addColorStop(0.42, '#47367a'); sky.addColorStop(0.7, '#a2577a'); sky.addColorStop(0.88, '#f0975f'); sky.addColorStop(1, '#ffd08a');
+  if (T.skySteps) { const n = T.skySteps; for (let i = 0; i < n; i++) { const c = rgb(stopCol(T.sky, i / (n - 1))); sky.addColorStop(i / n, c); sky.addColorStop(Math.min(1, (i + 1) / n - 1e-4), c); } }
+  else for (const [p, c] of T.sky) sky.addColorStop(p, c);
   ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+  if (T.stars) for (const s of STARS) {
+    const x = (s.x - cam.x * 0.12) * S + W / 2, y = H / 2 - (s.y - cam.y * 0.12) * S; if (x < 0 || x > W || y < 0 || y > H) continue;
+    const a = sstep(2.2, 5.5, s.y) * (0.55 + 0.45 * Math.sin(t * s.f + s.ph)); ctx.fillStyle = rgb([230, 236, 255], a * 0.9); ctx.fillRect(x, y, s.s * S / 60, s.s * S / 60);
+  }
   const sunS = [(SUN[0] - cam.x * P_VAL) * S + W / 2, H / 2 - (SUN[1] - cam.y * P_VAL) * S];
-  ctx.globalCompositeOperation = 'lighter'; glowAt(ctx, sunS[0], sunS[1], 6 * S, [255, 150, 80], 0.55, 0.15); glowAt(ctx, sunS[0], sunS[1], 1.2 * S, [255, 230, 170], 0.9, 0.4); ctx.globalCompositeOperation = 'source-over';
+  ctx.globalCompositeOperation = 'lighter'; glowAt(ctx, sunS[0], sunS[1], T.sunOuterR * S, T.sunOuter, T.sunOuterA, 0.15); glowAt(ctx, sunS[0], sunS[1], 1.2 * S, T.sunCore, T.sunCoreA, 0.4); ctx.globalCompositeOperation = 'source-over';
   blit(ctx, K.valley, S, W, H, cam, P_VAL);
   blit(ctx, K.rim, S, W, H, cam, P_RIM);
   // the cottage window
   { const wx = (WORLD.window[0] - cam.x * P_RIM) * S + W / 2, wy = H / 2 - (WORLD.window[1] - cam.y * P_RIM) * S, fl = 0.9 + 0.1 * Math.sin(t * 7) * Math.sin(t * 3.1);
-    ctx.fillStyle = '#ffd98a'; ctx.fillRect(wx - 0.05 * S, wy - 0.05 * S, 0.1 * S, 0.1 * S);
-    ctx.globalCompositeOperation = 'lighter'; glowAt(ctx, wx, wy, 0.9 * S, [255, 190, 100], 0.55 * fl); glowAt(ctx, wx, wy, 0.25 * S, [255, 230, 160], 0.8 * fl); ctx.globalCompositeOperation = 'source-over'; }
+    ctx.fillStyle = T.window; ctx.fillRect(wx - 0.05 * S, wy - 0.05 * S, 0.1 * S, 0.1 * S);
+    ctx.globalCompositeOperation = 'lighter'; glowAt(ctx, wx, wy, 0.9 * S, [255, 190, 100], T.windowA * fl); glowAt(ctx, wx, wy, 0.25 * S, [255, 230, 160], 0.8 * fl * Math.min(1.3, T.windowA / 0.55)); ctx.globalCompositeOperation = 'source-over'; }
   // haze between the valley and the walls
   blit(ctx, K.far, S, W, H, cam, P_FAR);
   // shafts of low sun into the ravine
   ctx.globalCompositeOperation = 'lighter';
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < T.shafts; i++) {
     const ang = -Math.PI / 2 - 0.55 + i * 0.25 + 0.04 * Math.sin(t * 0.4 + i), len = 16 * S, wd = (0.08 + 0.04 * Math.sin(i * 2.3)) ;
     const sx = (sunIn(0.6)[0] - cam.x * 0.6) * S + W / 2, sy = H / 2 - (sunIn(0.6)[1] - cam.y * 0.6) * S;
     const gr = ctx.createLinearGradient(sx, sy, sx + Math.cos(ang) * len, sy - Math.sin(ang) * len);
-    const a = 0.07 + 0.03 * Math.sin(t * 0.7 + i * 1.7); gr.addColorStop(0, rgb([255, 170, 100], a)); gr.addColorStop(1, rgb([255, 170, 100], 0));
+    const a = T.shaftA + T.shaftA * (3 / 7) * Math.sin(t * 0.7 + i * 1.7); gr.addColorStop(0, rgb(T.shaftC, a)); gr.addColorStop(1, rgb(T.shaftC, 0));
     ctx.fillStyle = gr; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + Math.cos(ang - wd) * len, sy - Math.sin(ang - wd) * len); ctx.lineTo(sx + Math.cos(ang + wd) * len, sy - Math.sin(ang + wd) * len); ctx.fill();
   }
   ctx.globalCompositeOperation = 'source-over';
   blit(ctx, K.back, S, W, H, cam, P_BACK);
   // depth: the dark below
-  { const y0 = H / 2 - (-0.8 - cam.y * 0.85) * S, y1 = H / 2 - (-5.5 - cam.y * 0.85) * S; const gr = ctx.createLinearGradient(0, y0, 0, y1); gr.addColorStop(0, 'rgba(14,10,24,0)'); gr.addColorStop(1, 'rgba(10,7,18,0.96)'); ctx.fillStyle = gr; ctx.fillRect(0, Math.max(0, y0), W, H); }
+  { const y0 = H / 2 - (-0.8 - cam.y * 0.85) * S, y1 = H / 2 - (-5.5 - cam.y * 0.85) * S; const gr = ctx.createLinearGradient(0, y0, 0, y1); gr.addColorStop(0, rgb(T.below[0], 0)); gr.addColorStop(1, rgb(T.below[1], T.below[2])); ctx.fillStyle = gr; ctx.fillRect(0, Math.max(0, y0), W, H); }
   // wisps behind the play layer
   ctx.globalCompositeOperation = 'lighter';
   for (const w of st.risers) if (w.p < 0.95) drawWispA(ctx, w, S, W, H, cam, w.p);
   ctx.globalCompositeOperation = 'source-over';
   // motes in the shafts
   ctx.globalCompositeOperation = 'lighter';
-  for (const m of st.motes) { const x = (m.x - cam.x * 0.85) * S + W / 2, y = H / 2 - (m.y - cam.y * 0.85) * S; glowAt(ctx, x, y, m.s * S * 2.2, [255, 200, 140], 0.5 * m.a, 0.3); }
+  for (const m of st.motes) { const x = (m.x - cam.x * 0.85) * S + W / 2, y = H / 2 - (m.y - cam.y * 0.85) * S; glowAt(ctx, x, y, m.s * S * 2.2, [255, 200, 140], T.motes * m.a, 0.3); }
   ctx.globalCompositeOperation = 'source-over';
   // mid leaves
-  for (const l of st.leaves) if (l.p < 1) drawLeafA(ctx, l, S, W, H, cam);
+  for (const l of st.leaves) if (l.p < 1) drawLeafA(ctx, l, S, W, H, cam, T);
   // the play layer
   blit(ctx, K.play, S, W, H, cam, 1);
   setWorld(ctx, S, W, H, cam, 1);
   ctx.lineCap = 'round';
-  for (const hr of WORLD.hanging) { const pts = hangPts(hr, t); ctx.strokeStyle = 'rgb(36,22,26)'; ctx.lineWidth = hr.w; line(ctx, pts); ctx.stroke(); ctx.strokeStyle = 'rgba(160,100,70,0.35)'; ctx.lineWidth = hr.w * 0.4; line(ctx, pts.map(([x, y]) => [x - hr.w * 0.3, y])); ctx.stroke(); }
+  for (const hr of WORLD.hanging) { const pts = hangPts(hr, t); ctx.strokeStyle = rgb(T.hang[0]); ctx.lineWidth = hr.w; line(ctx, pts); ctx.stroke(); ctx.strokeStyle = rgb(T.hang[1], 0.35); ctx.lineWidth = hr.w * 0.4; line(ctx, pts.map(([x, y]) => [x - hr.w * 0.3, y])); ctx.stroke(); }
   // Clawd's light on the world
   if (!K.light || K.light.width !== Math.round(W / 2)) K.light = canvas(W / 2, H / 2);
-  lightPass(ctx, K.light, K.playLit, S, W, H, cam, st.lights, 1.0, 0.85);
+  lightPass(ctx, K.light, K.playLit, S, W, H, cam, st.lights, T.lightScale, T.lightK);
   setWorld(ctx, S, W, H, cam, 1);
   // contact shadow
   if (P.grounded || P.m === 'hop') { const gy = P.y - HALF * P.sy - LEG; ctx.fillStyle = 'rgba(8,5,12,0.45)'; ctx.beginPath(); ctx.ellipse(P.x, (P.m === 'hop' ? topL2(SX1) : gy) + 0.02, 0.62 * P.sx / P.faceW, 0.06, 0, 0, TAU); ctx.fill(); }
@@ -754,15 +1019,15 @@ function frameA(ctx, st, W, H, S, K) {
   for (const o of st.orb) if (!o.front) emberA(ctx, o, S);
   ctx.globalCompositeOperation = 'source-over';
   // grit and dust
-  for (const g of st.grit) { ctx.fillStyle = rgb(g.moss ? [96, 110, 52] : [96, 74, 70], g.a); ctx.save(); ctx.translate(g.x, g.y); ctx.rotate(g.rot); ctx.fillRect(-g.s / 2, -g.s / 2, g.s, g.s * 0.7); ctx.restore(); }
-  for (const d of st.dust) { ctx.fillStyle = rgb([170, 130, 130], d.a * 0.6); ctx.beginPath(); ctx.arc(d.x, d.y, d.s, 0, TAU); ctx.fill(); }
+  for (const g of st.grit) { ctx.fillStyle = rgb(g.moss ? T.grit[0] : T.grit[1], g.a); ctx.save(); ctx.translate(g.x, g.y); ctx.rotate(g.rot); ctx.fillRect(-g.s / 2, -g.s / 2, g.s, g.s * 0.7); ctx.restore(); }
+  for (const d of st.dust) { ctx.fillStyle = rgb(T.dust, d.a * 0.6); ctx.beginPath(); ctx.arc(d.x, d.y, d.s, 0, TAU); ctx.fill(); }
   // Clawd
   const sunScreen = [SUN[0] - cam.x * P_VAL - (P.x - cam.x), 1];
-  voxelClawd(ctx, P, t, sunScreen, clamp((P.glow - 1.7) / 2.5, 0, 1));
+  if (T.clawd === 'ink') inkClawd(ctx, P, t, T); else voxelClawd(ctx, P, t, sunScreen, clamp((P.glow - 1.7) / 2.5, 0, 1), T);
   // glow around him, embers in front, the wisp, burst, flash
   setWorld(ctx, S, W, H, cam, 1);
   ctx.globalCompositeOperation = 'lighter';
-  glowAt(ctx, P.x, P.y, P.glow * 0.9, [255, 160, 90], 0.22, 0.2);
+  glowAt(ctx, P.x, P.y, P.glow * 0.9, T.glowC, T.glowA, 0.2);
   for (const o of st.orb) if (o.front) emberA(ctx, o, S);
   if (st.wisp) { const [x, y] = st.wisp; glowAt(ctx, x, y, 0.9, [255, 210, 130], 0.55, 0.2); glowAt(ctx, x, y, 0.2, [255, 250, 220], 1, 0.5); }
   for (const w of st.risers) if (w.p >= 0.95) drawWispA(ctx, w, S, W, H, cam, w.p, true);
@@ -770,7 +1035,7 @@ function frameA(ctx, st, W, H, S, K) {
   if (st.flash) { const f = st.flash; ctx.strokeStyle = rgb([255, 236, 180], 0.3 * f.a); ctx.lineWidth = 0.03; ctx.beginPath(); ctx.arc(f.x, f.y, f.ring, 0, TAU); ctx.stroke(); glowAt(ctx, f.x, f.y, 2.5, [255, 210, 140], 0.9 * f.a); for (const s of f.sparks) glowAt(ctx, s.x, s.y, 0.1, [255, 240, 200], f.a, 0.4); }
   ctx.globalCompositeOperation = 'source-over';
   // near leaves and the foreground
-  for (const l of st.leaves) if (l.p >= 1) drawLeafA(ctx, l, S, W, H, cam);
+  for (const l of st.leaves) if (l.p >= 1) drawLeafA(ctx, l, S, W, H, cam, T);
   for (const { C, f } of K.fg) {
     const sway = 0.05 * Math.sin(t * 0.8 + f.i * 1.3), [fx, fy] = fgAt(f, cam);
     const x = fx * S + W / 2, y = H / 2 - fy * S;
@@ -778,10 +1043,10 @@ function frameA(ctx, st, W, H, S, K) {
   }
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   // grade: vignette, a warm lift, paper grain
-  const vg = ctx.createRadialGradient(W / 2, H * 0.45, H * 0.35, W / 2, H / 2, W * 0.72); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(6,3,14,0.48)');
+  const vg = ctx.createRadialGradient(W / 2, H * 0.45, H * 0.35, W / 2, H / 2, W * 0.72); vg.addColorStop(0, rgb(T.vigC, 0)); vg.addColorStop(1, rgb(T.vigC, T.vig));
   ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
-  ctx.globalCompositeOperation = 'soft-light'; ctx.fillStyle = 'rgba(255,150,90,0.18)'; ctx.fillRect(0, 0, W, H);
-  ctx.globalCompositeOperation = 'overlay'; ctx.globalAlpha = 0.16; ctx.fillStyle = ctx.createPattern(grainTile(), 'repeat'); ctx.fillRect(0, 0, W, H);
+  if (T.warmA) { ctx.globalCompositeOperation = T.warmOp; ctx.fillStyle = rgb(T.warm, T.warmA); ctx.fillRect(0, 0, W, H); }
+  ctx.globalCompositeOperation = 'overlay'; ctx.globalAlpha = T.grain; ctx.fillStyle = ctx.createPattern(grainTile(), 'repeat'); ctx.fillRect(0, 0, W, H);
   ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
 }
 function drawWispA(ctx, w, S, W, H, cam, p, front) {
@@ -792,11 +1057,11 @@ function drawWispA(ctx, w, S, W, H, cam, p, front) {
   glowAt(ctx, X(w.x), Y(w.y), w.s * S * 1.6, [255, 245, 210], 0.95 * w.tw * dim, 0.5);
 }
 function emberA(ctx, o, S) { glowAt(ctx, o.x, o.y, o.r * 5, [255, 180, 100], 0.4, 0.2); glowAt(ctx, o.x, o.y, o.r * 1.6, [255, 245, 210], 1, 0.5); }
-function drawLeafA(ctx, l, S, W, H, cam) {
+function drawLeafA(ctx, l, S, W, H, cam, T) {
   const x = (l.x - cam.x * l.p) * S + W / 2, y = H / 2 - (l.y - cam.y * l.p) * S; if (x < -50 || x > W + 50 || y < -50 || y > H + 50) return;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   const near = l.p > 1.2, sz = l.sz * S * l.p;
-  ctx.fillStyle = rgb(near ? [30, 16, 20] : mix3([150, 64, 40], [214, 120, 60], l.hue), near ? 0.85 : 0.9);
+  ctx.fillStyle = rgb(near ? T.leafNear : mix3(T.leaf[0], T.leaf[1], l.hue), near ? 0.85 : 0.9);
   ctx.save(); ctx.translate(x, y); ctx.rotate(l.rot); ctx.scale(1, Math.max(0.15, Math.abs(l.flip)));
   leafShape(ctx, -sz / 2, 0, sz, sz * 0.32, 0); ctx.fill(); ctx.restore();
 }
@@ -1181,16 +1446,16 @@ function puppetClawd(ctx, P, t) {
 const caches = {};
 function prepare(look, H) {
   const S = H / VH, key = look + (look === 'B' ? '' : Math.round(S));
-  if (!caches[key]) caches[key] = look === 'A' ? buildA(S) : look === 'B' ? buildB() : buildC(S);
+  if (!caches[key]) caches[key] = look === 'B' ? buildB() : look === 'C' ? buildC(S) : look === 'W' ? buildW(S, THEMES.W) : buildA(S, THEMES[look]);
   return caches[key];
 }
 function frame(look, t, W, H, out) {
   const K = prepare(look, H), S = H / VH, st = shotState(t);
   out = out || canvas(W, H); const ctx = out.getContext('2d');
-  if (look === 'A') frameA(ctx, st, W, H, S, K); else if (look === 'B') frameB(ctx, st, W, H, K); else frameC(ctx, st, W, H, S, K);
+  if (look === 'B') frameB(ctx, st, W, H, K); else if (look === 'C') frameC(ctx, st, W, H, S, K); else frameA(ctx, st, W, H, S, K);
   return out;
 }
-return { prepare, frame, shotState, DUR, VH, B_SIZE: [BW_PX, BH_PX] };
+return { prepare, frame, shotState, DUR, VH, B_SIZE: [BW_PX, BH_PX], LOOKS: 'AGNOWBC' };
 }
 /*ENGINE-END*/
 
@@ -1202,7 +1467,7 @@ return { prepare, frame, shotState, DUR, VH, B_SIZE: [BW_PX, BH_PX] };
   const scrub = document.getElementById('scrub'), timeEl = document.getElementById('time'), playBtn = document.getElementById('play'), qSel = document.getElementById('quality');
   const coarse = matchMedia('(pointer: coarse)').matches;
   qSel.value = new URLSearchParams(location.search).get('q') || (coarse ? 'low' : 'high');
-  let look = (location.hash.slice(1) || 'A').toUpperCase(); if (!'ABC'.includes(look) || look.length !== 1) look = 'A';
+  let look = (location.hash.slice(1) || 'A').toUpperCase(); if (!'ABCGNOW'.includes(look) || look.length !== 1) look = 'A';
   let t = 0, playing = true, last = performance.now();
   const size = () => look === 'B' ? E.B_SIZE : qSel.value === 'high' ? [960, 540] : [640, 360];
   function setLook(l) {
@@ -1223,7 +1488,7 @@ return { prepare, frame, shotState, DUR, VH, B_SIZE: [BW_PX, BH_PX] };
   scrub.oninput = () => { t = +scrub.value; draw(); };
   qSel.onchange = () => setLook(look);
   addEventListener('keydown', (e) => {
-    if (e.key === '1' || e.key === '2' || e.key === '3') setLook('ABC'[+e.key - 1]);
+    if (e.key >= '1' && e.key <= '7' && e.key.length === 1) setLook('ABCGNOW'[+e.key - 1]);
     else if (e.key === ' ') { e.preventDefault(); playBtn.click(); }
     else if (e.key === 'ArrowRight') { t = Math.min(E.DUR - 0.001, t + 1 / 30); draw(); }
     else if (e.key === 'ArrowLeft') { t = Math.max(0, t - 1 / 30); draw(); }
