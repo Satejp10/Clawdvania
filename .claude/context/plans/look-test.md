@@ -123,3 +123,21 @@ with no image files. Reduced resolution with a quality switch for phones.
 
 Motion reference for the lit-pixel Clawd: the clawd-400 GIFs ("Clawd 400 by 风花叶 — CC BY
 4.0"), looked at only: a squint for effort, a wide squash, arms up. No frames copied.
+
+## More looks (2026-12-17, after the owner picked painted dusk)
+
+The owner said painted dusk was the best of the three and asked to explore more. Painted dusk
+now runs from a theme object, so its variations share one painter:
+
+- **G golden gouache:** `posterize` flattens each layer to four values, chosen from blurred
+  light so the bands follow the rock's form, not its grain; the sky is drawn in nine bands.
+- **N blue hour:** stars, no shafts, Clawd's and the wisps' light stronger and reaching
+  further, a bright cottage window.
+- **O thick oil:** no Kuwahara smoothing; bigger, denser daubs with four bristle streaks each;
+  `impasto` embosses the paint's brightness as height, lit from the upper left.
+- **W ink and wash:** `washLayer` lays pigment over paper with pooled edges, granulation,
+  blooms and rim light; `inkPoly` draws brush-pen edges that swell and break; Clawd is a coral
+  wash with an ink outline.
+
+`node look-test/render.js explore` renders their videos and stills, `compare-explore.jpg` and
+`explore-grid.mp4`.

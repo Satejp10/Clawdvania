@@ -463,3 +463,16 @@ Entry format:
 - note: two of the Clawd 400 GIFs (CC BY 4.0, by 风花叶) were looked at as motion reference for the squint and the crouch; no frames were copied.
 - checked: `node tools/verify.js` PASS (5 checks). Own review of each look at every second and on contact sheets over two rounds (fixed: floating distant hills, the cliff hiding the sun, foreground leaves landing mid-frame, Clawd washing out to cream in the pixel look, an over-bright lit wall streak). Frame times in Node on one 2.1 GHz Xeon core: A 22 ms at 960×540 and 9 ms at 640×360, B 12 ms, C 37 ms at 960×540 and 14 ms at 640×360. Not measured on a phone.
 - open: the owner's pick of a look; then plan that look for the real game (likely in the WebGL build).
+
+## 2026-12-17 — Four more looks after painted dusk
+
+- asked: after PR #30 merged, the owner said "painted dusk is definitely the best out of these but can you explore some more".
+- did: painted dusk's painter now reads a theme, so three variations share it: G golden gouache (flat four-value bands chosen from blurred light, a banded sky), N blue hour (after sunset; stars, stronger light from Clawd, the wisps and the window), O thick oil (bristle daubs and raised paint, orange against teal). One new direction, W ink and wash (watercolour washes on paper with ink lines and an inked Clawd). The page has keys 1 to 7; A, B and C keep keys 1 to 3. `render.js explore` writes G, N, O and W videos and stills, `compare-explore.jpg` and `explore-grid.mp4`.
+- checked: `node tools/verify.js` PASS. Own review on contact sheets over two rounds (fixed: the gouache bands looked like camouflage until the band was picked from blurred light; blue hour's near cliffs were near black; the wash's near cliffs were blotchy). Painted dusk A checked against its old frames after the refactor: same picture within JPEG noise. Prep at 960×540 in Node: A 1.3 s, G 2.3 s, N 1.8 s, O 2.6 s, W 1.5 s; frames 24 to 26 ms. Not run in a browser here (the Playwright download is blocked).
+- open: the owner's pick among the seven.
+
+## 2026-12-17 — Three looks picked
+
+- decided: the owner picked "1 5 6 we can use them for different settings levels time etc": painted dusk, blue hour and thick oil, each for a different part of the game (levels, time of day and so on).
+- did: FEATURES records the pick.
+- open: which look goes with which setting; then plan one playable room, most likely in the WebGL build.
