@@ -496,3 +496,11 @@ Entry format:
 - did: `look-test/25d.html`, the ravine shot rebuilt as 3D models (signed-distance canyon and root ledges as a mesh, mesa, valley, props, a 3D Clawd) under a side-on perspective camera, drawn with WebGL2. Four looks: A painted dusk, N blue hour, O thick oil (palettes and paint passes carried over as GPU passes) and T toon outline (new). `render-25d.js` plus `render-25d.py` render the page's own engine and shaders with OpenGL (Mesa llvmpipe here) into videos, stills, `compare.jpg` and `grid.mp4` in `review/look-test-25d/`. Plan in `plans/look-test-25d.md`. Swordigo used only as the idea.
 - checked: own review on contact sheets over two rounds (fixed: the sky showing below the canyon as a bright band, floating bush blobs on the left rim, rock noise too strong next to Clawd, valley haze too flat). Page script parses; the WebGL2 player mirrors the offline renderer but was not run in a browser here (none can run). Build about 3.5 s in Node; offline frames about 0.4 s each on software OpenGL. Not measured on a phone.
 - open: whether the owner likes 2.5D enough to plan it; which look; phone speed.
+
+## 2026-12-21 — 2.5D trial stuck on its loading screen
+
+- asked: after merging PR #35, the owner opened the live `look-test/25d.html` on a computer and a phone: "gets stuck here eveen on mobile" (it stayed on "Building the ravine…" at 0.00s).
+- found: the page script's first lines threw. It checked `?look=` with `'ANOT'.includes(value)`, and with no `?look=` the value was an empty string, which `includes` always accepts, so it then called `toUpperCase()` on the missing value. Nothing after that ran. The videos were unaffected because the offline renderer runs only the engine, not the page script.
+- did: accept a look only when it's exactly one letter; show any error on screen instead of the loading message; new `look-test/check-25d.js`, which runs the whole page script in Node with a fake page and a fake WebGL2 (every real uniform reported) for seven start-up addresses.
+- checked: `check-25d.js` fails 3 of 7 addresses on the merged page with the same error, and passes all 7 on the fixed one. Not run in a browser here (none can run), so shader compiling and the picture on a real GPU are still unchecked.
+- open: the owner's look on the live page after this merges.

@@ -102,7 +102,8 @@ paint pass off. `index.html` is unchanged.
 canyon, root ledges, mesa, valley and Clawd as 3D models under a side-on perspective camera, in
 painted dusk, blue hour, thick oil and a new toon outline look. Videos, stills, `compare.jpg`
 and `grid.mp4` are in `review/look-test-25d/`. Swordigo is only the idea; none of its art is
-used. `index.html`, `looks.html` and `look-test/index.html` are unchanged.
+used. Merged 2026-12-21 (PR #35). The live page stuck on its loading screen because of a
+start-up bug; fixed in a follow-up draft PR, checked by `look-test/check-25d.js`. `index.html`, `looks.html` and `look-test/index.html` are unchanged.
 
 ### A WebGL pass on the look and the animation
 
