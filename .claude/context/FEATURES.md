@@ -6,7 +6,7 @@ built, so each idea is judged on its merits. The details live in the linked plan
 [`LOG.md`](LOG.md) and [`AUDIT.md`](../../AUDIT.md); this file is the index. When a feature
 changes state, or the owner suggests a new one, update this file in the same commit.
 
-Last updated 2026-12-17, with v0.4 (the WebGL version) live, the three picked looks merged as a prototype, and mouse controls in review.
+Last updated 2026-12-21, with v0.4 (the WebGL version) live, a prototype of the three picked looks, a 2.5D look trial, and mouse controls in review.
 
 ## Built
 
@@ -92,6 +92,19 @@ plan in `plans/looks.md`): the three looks in the WebGL game as settings of one 
 dusk on the surface, blue hour as Clawd nears home, thick oil in the ravine, blended as he
 moves. L cycles Auto and each look; `?look=dusk|blue|oil` forces one, `?paint=0` turns the
 paint pass off. `index.html` is unchanged.
+
+### A 2.5D look trial
+
+*Asked 2026-12-17: the owner remembered Swordigo (an iOS game) and asked to try that kind of
+2.5D, 3D models seen side-on, as four variants like the look test.*
+
+**Built 2026-12-17, in review as a draft PR, not yet seen running in a browser**
+(`look-test/25d.html`, plan in `plans/look-test-25d.md`): the same 8-second ravine shot with the
+canyon, root ledges, mesa, valley and Clawd as 3D models under a side-on perspective camera, in
+painted dusk, blue hour, thick oil and a new toon outline look. Videos, stills, `compare.jpg`
+and `grid.mp4` are in `review/look-test-25d/`. Swordigo is only the idea; none of its art is
+used. Merged 2026-12-21 (PR #35). The live page stuck on its loading screen because of a
+start-up bug; fixed in a follow-up draft PR, checked by `look-test/check-25d.js`. `index.html`, `looks.html` and `look-test/index.html` are unchanged.
 
 ### A WebGL pass on the look and the animation
 
