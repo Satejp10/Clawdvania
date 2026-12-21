@@ -489,3 +489,10 @@ Entry format:
 - did: `looks.html`, generated from `index.html` by `plans/looks/make-looks.js`. Mood colours, night, sunset glow, stars, light strength and the grade come from a `LOOKS` table; a paint pass (Kuwahara, plus strokes, bristles and impasto for thick oil) runs on the world before Clawd. Painted dusk on the surface, blue hour toward home, thick oil in the ravine; L and `?look=` force one. Details in `plans/looks.md`.
 - checked: `verify.js looks.html --baseline index.html` PASS; shaders parse. Not seen running: no browser could run where it was built.
 - open: the owner's look on a phone and a computer; speed of the paint pass on a phone; whether the mapping and Clawd's pixel art stay.
+
+## 2026-12-17 — 2.5D look trial
+
+- asked: the owner remembered Swordigo and asked to try a 2.5D look: "lets try a video you made like earlier 4 variants, is that possible and painted looks can be ported over too cant they ??"
+- did: `look-test/25d.html`, the ravine shot rebuilt as 3D models (signed-distance canyon and root ledges as a mesh, mesa, valley, props, a 3D Clawd) under a side-on perspective camera, drawn with WebGL2. Four looks: A painted dusk, N blue hour, O thick oil (palettes and paint passes carried over as GPU passes) and T toon outline (new). `render-25d.js` plus `render-25d.py` render the page's own engine and shaders with OpenGL (Mesa llvmpipe here) into videos, stills, `compare.jpg` and `grid.mp4` in `review/look-test-25d/`. Plan in `plans/look-test-25d.md`. Swordigo used only as the idea.
+- checked: own review on contact sheets over two rounds (fixed: the sky showing below the canyon as a bright band, floating bush blobs on the left rim, rock noise too strong next to Clawd, valley haze too flat). Page script parses; the WebGL2 player mirrors the offline renderer but was not run in a browser here (none can run). Build about 3.5 s in Node; offline frames about 0.4 s each on software OpenGL. Not measured on a phone.
+- open: whether the owner likes 2.5D enough to plan it; which look; phone speed.
