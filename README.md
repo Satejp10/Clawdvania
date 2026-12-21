@@ -46,6 +46,12 @@ cling-and-kick chain never strands you without one.
 
 There are **15 wisps** on the way home. Two are somewhere you'd only look if you were curious, and three are down the ravine under the third ditch: one for anybody, one for the double jump and one for the cling. Standing still in the right spot opens a view.
 
+**Mouse:** the whole walk plays with a mouse alone. Hold the **left button** and Clawd walks
+toward the pointer, slowing to a stop under it. The **right button** (or the middle one) is
+jump: tap for a hop, hold for a full jump, press again in the air for the double jump. Hold the
+left button with the pointer past a wall while you're in the air to cling. A click starts the
+walk, and after the ending a click starts it again. Restart (R) and mute (M) are still keys.
+
 **Mobile:** on-screen arrows + jump button appear automatically on touch devices (variable jump height works there too). The game plays in landscape — portrait shows a rotate prompt.
 
 ## Feel

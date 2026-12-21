@@ -490,6 +490,13 @@ Entry format:
 - checked: `verify.js looks.html --baseline index.html` PASS; shaders parse. Not seen running: no browser could run where it was built.
 - open: the owner's look on a phone and a computer; speed of the paint pass on a phone; whether the mapping and Clawd's pixel art stay.
 
+## 2026-12-17 — Mouse controls
+
+- asked: the owner wanted the game "mouse playable too", and mentioned Swordigo (Touch Foo's 2012 iOS platformer) as a game he loved. It was taken as a feel reference only: run, jump and double jump on separate buttons; nothing of its art, names or levels.
+- did: hold the left button to walk toward the pointer (Clawd stops steering once his slide would carry him to it, with 12 px of slack before he walks again, so he settles instead of rocking); the right or middle button is jump, with the hop, full jump and double jump as on the keys; holding toward a wall in the air clings. Reads the whole `buttons` mask on every pointer event, because a second button pressed while the first is held arrives as a pointermove. Only `pointerType === "mouse"`; touch keeps its buttons. The press that starts or restarts the walk doesn't move Clawd. The right-click menu is off. Title and ending prompts say "click or press any key"; the play hint shows mouse controls when a mouse started the walk. `looks.html` regenerated.
+- checked: `verify.js --baseline` (old index.html) PASS, 0 differences in 674,462 ticks; `verify.js looks.html --baseline index.html` PASS; new `tools/mouse-check.js` PASS on both pages (10 checks). Not seen in a browser: no browser runs here.
+- open: the owner's try with a real mouse and a trackpad (two-finger click is the right button); restart and mute are still keys only.
+
 ## 2026-12-17 — 2.5D look trial
 
 - asked: the owner remembered Swordigo and asked to try a 2.5D look: "lets try a video you made like earlier 4 variants, is that possible and painted looks can be ported over too cant they ??"

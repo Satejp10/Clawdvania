@@ -6,7 +6,7 @@ built, so each idea is judged on its merits. The details live in the linked plan
 [`LOG.md`](LOG.md) and [`AUDIT.md`](../../AUDIT.md); this file is the index. When a feature
 changes state, or the owner suggests a new one, update this file in the same commit.
 
-Last updated 2026-12-17, with v0.4 (the WebGL version) live, a prototype of the three picked looks, and a 2.5D look trial in review.
+Last updated 2026-12-21, with v0.4 (the WebGL version) live, a prototype of the three picked looks, a 2.5D look trial, and mouse controls in review.
 
 ## Built
 
@@ -24,9 +24,10 @@ Last updated 2026-12-17, with v0.4 (the WebGL version) live, a prototype of the 
 | **Sound.** Wind, footsteps, a chime for each wisp and a swell at the end, all made in code with no sound files. M mutes. | v0.1 |
 | **Phones.** Touch buttons for left, right and jump, and a prompt to turn the phone sideways. | v0.1 |
 | **Restart and debug.** R restarts the walk with every wisp back in place. The backtick key shows a debug overlay. | v0.1 |
+| **Mouse.** Hold the left button and Clawd walks toward the pointer and stops under it; the right or middle button jumps (tap, hold, double jump), and holding toward a wall in the air clings. The click that starts the walk doesn't move him. The right-click menu is off over the game. Checked by `tools/mouse-check.js`. | v0.4 (2026-12-17, in review) |
 | **Version label** in the bottom-right corner, hidden on touch screens. | v0.1 |
 | **The poster look.** An indigo sky with an amber horizon, three ranges of hills, the cottage on the far hill from the first screen, lights that stay bright as night falls, gold wisps, a soft shadow under Clawd, and the title on open sky. Plan: [`plans/poster-pass.md`](plans/poster-pass.md). | v0.2 |
-| **An ending that closes.** Clawd stops at the door and steps inside, then a closing card appears. After 11 s any key or tap starts the walk again. | v0.2 |
+| **An ending that closes.** Clawd stops at the door and steps inside, then a closing card appears. After 11 s any key, click or tap starts the walk again. | v0.2 |
 | **Even pixels.** Clawd is drawn on whole screen pixels, and sharpness is capped at 2× to save work on phones (audit findings 4 and 5). | v0.2 |
 | **Jump poses.** Clawd crouches for the first 3 ticks of a jump (the anticipation, shown while the jump is already under way, so it adds no delay), rises with his legs trailing and his eyes up, hangs at the top with his legs splayed (v0.2's one air pose), and falls with his arms flung up and his eyes on the ground. The pose follows his speed, so hops, wall kicks, the double jump and ledge drops all get it. Drawing only: the physics is unchanged. | v0.3 |
 | **A credit line on the closing card:** "by Satej Patil · made with Claude Code", the owner's wording. | v0.3 |

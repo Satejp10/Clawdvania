@@ -669,7 +669,7 @@ function updateAmbient(dt, dusk) {
 // ============================================================================
 // Input
 // ============================================================================
-const input = { left: false, right: false, jumpHeld: false, jumpPressed: false };
+const input = { left: false, right: false, jumpHeld: false, jumpPressed: false, mouseDir: 0 };
 let debugOn = false;
 
 const KEYMAP = {
@@ -697,6 +697,59 @@ addEventListener("keyup", (e) => {
   if (act === "right") input.right = false;
   if (act === "jump") input.jumpHeld = false;
 });
+
+// --- mouse: hold the left button and Clawd walks toward the pointer, stopping under it;
+// the right (or middle) button jumps, so a tap is a hop, a hold is a full jump, a second
+// press in the air is the double jump, and walking into a wall in the air clings to it.
+// Only real mice take part; touch and pens keep the on-screen buttons.
+// A second button pressed while the first is held arrives as a pointermove, not a
+// pointerdown, so every event reads the whole `buttons` mask. The listeners run in the
+// capture phase, before startGame, so they can tell that a press started (or restarted)
+// the walk; that press doesn't also move Clawd.
+const MOUSE_NEAR = 3;     // px: close enough to the pointer to stop steering
+const MOUSE_RESUME = 12;  // px: how far the pointer must then get away before Clawd walks again
+const mouse = { x: 0, down: false, armed: true, walk: false, jump: false, arrived: false, prefer: false };
+function onMouse(e) {
+  if (e.pointerType !== "mouse") return;
+  mouse.x = e.clientX;
+  const b = e.buttons;
+  if (b === 0) mouse.armed = true;
+  else if (!mouse.down) {
+    mouse.prefer = true;
+    // a press that starts the walk, or lands on an on-screen button (touch laptops), only does that
+    if (game.state !== "play" || (e.target.closest && e.target.closest(".tbtn"))) mouse.armed = false;
+  }
+  mouse.down = b !== 0;
+  const walk = mouse.armed && (b & 1) !== 0;
+  const jump = mouse.armed && (b & 6) !== 0;          // 2 = right, 4 = middle
+  if (walk && !mouse.walk) mouse.arrived = false;
+  if (jump && !mouse.jump) { input.jumpHeld = true; input.jumpPressed = true; }
+  if (!jump && mouse.jump) input.jumpHeld = false;
+  mouse.walk = walk; mouse.jump = jump;
+}
+function mouseLetGo() {
+  if (mouse.jump) input.jumpHeld = false;
+  mouse.down = mouse.walk = mouse.jump = false; mouse.armed = true; input.mouseDir = 0;
+}
+for (const t of ["pointerdown", "pointermove", "pointerup"]) addEventListener(t, onMouse, true);
+addEventListener("pointercancel", (e) => { if (e.pointerType === "mouse") mouseLetGo(); }, true);
+addEventListener("blur", mouseLetGo);
+addEventListener("contextmenu", (e) => e.preventDefault());   // the right button is jump
+addEventListener("keydown", () => { mouse.prefer = false; });
+
+// Called once per simulation tick, before updatePlayer: turns the held pointer into a
+// direction. Clawd stops steering once the slide he'd make from here would carry him to
+// the pointer, so he settles under it instead of rocking back and forth across it.
+function steerMouse() {
+  if (!mouse.walk) { input.mouseDir = 0; return; }
+  const target = (mouse.x * dpr - offX) / S + cam.x;  // the pointer in world px
+  const dx = target - (player.x + player.w / 2);
+  const T = TUNING;
+  const slide = player.vx * player.vx / (2 * (player.grounded ? T.groundFriction : T.airFriction));
+  if (mouse.arrived) { if (Math.abs(dx) > MOUSE_RESUME) mouse.arrived = false; }
+  else if (Math.abs(dx) <= slide + MOUSE_NEAR && player.vx * dx >= 0) mouse.arrived = true;
+  input.mouseDir = mouse.arrived ? 0 : Math.sign(dx);
+}
 
 // --- touch controls (mobile) — pointer events for reliable multitouch ---
 // Buttons are always bound (cheap, testable); CSS visibility is gated on isTouch.
@@ -845,7 +898,7 @@ function updatePlayer(dt) {
   if (input.jumpPressed) { if (!home) player.buffer = T.jumpBufferMs / 1000; input.jumpPressed = false; }
 
   // --- horizontal (input is ignored briefly after a wall kick-off) ---
-  const dir = home ? 0 : (input.right ? 1 : 0) - (input.left ? 1 : 0);
+  const dir = home ? 0 : clamp((input.right ? 1 : 0) - (input.left ? 1 : 0) + input.mouseDir, -1, 1);
   const accel = (T.runMax / T.groundAccelTime) * (player.grounded ? 1 : T.airControl);
   if (dir !== 0 && player.wallLock <= 0) {
     player.vx = clamp(player.vx + dir * accel * dt, -T.runMax, T.runMax);
@@ -2816,13 +2869,15 @@ function drawHud(fps) {
   };
 
   // hint — native-res sans-serif, fades out after the first few seconds of play
-  // (skipped on touch devices — they have on-screen buttons instead)
-  const hintA = (isTouch || game.state === "title") ? 0 : Math.max(0, Math.min(0.55, (6 - playT) * 0.6));
+  // (skipped on touch devices — they have on-screen buttons instead — unless a mouse is in use)
+  const hintA = ((isTouch && !mouse.prefer) || game.state === "title") ? 0 : Math.max(0, Math.min(0.55, (6 - playT) * 0.6));
   if (hintA > 0.002) {
     sctx.fillStyle = "rgba(235,240,245," + hintA.toFixed(3) + ")";
     sctx.font = "600 " + PS(8.5) + "px system-ui, -apple-system, sans-serif";
     sctx.textAlign = "center";
-    sctx.fillText("arrows / A D  move      space  jump      R  reset      M  mute      `  debug",
+    sctx.fillText(mouse.prefer
+      ? "hold left button  walk to the pointer      right button  jump      R  reset      M  mute"
+      : "arrows / A D  move      space  jump      R  reset      M  mute      `  debug",
       PX(VIEW_W / 2), PY(VIEW_H - 15));
     sctx.textAlign = "left";
   }
@@ -2863,7 +2918,7 @@ function drawHud(fps) {
     sctx.fillStyle = "rgba(235,240,245," + (pulse * titleA).toFixed(3) + ")";
     sctx.font = "600 " + PS(8) + "px system-ui, sans-serif";
     sctx.textAlign = "center";
-    sctx.fillText(isTouch ? "tap to begin" : "press any key to begin", PX(VIEW_W / 2), PY(262));
+    sctx.fillText(isTouch ? "tap to begin" : "click or press any key to begin", PX(VIEW_W / 2), PY(262));
     sctx.textAlign = "left";
   }
 
@@ -2906,7 +2961,7 @@ function drawHud(fps) {
       const pulse = 0.45 + 0.3 * Math.sin(game.t * 2.2);
       sctx.fillStyle = "rgba(235,240,245," + (pulse * k).toFixed(3) + ")";
       sctx.font = "600 " + PS(8) + "px system-ui, sans-serif";
-      sctx.fillText(isTouch ? "tap to walk again" : "press any key to walk again", PX(VIEW_W / 2), PY(262));
+      sctx.fillText(isTouch ? "tap to walk again" : "click or press any key to walk again", PX(VIEW_W / 2), PY(262));
     }
     sctx.textAlign = "left";
   }
@@ -2932,6 +2987,7 @@ function frame(now) {
 
   acc += dt;
   while (acc >= STEP) {
+    steerMouse();
     updatePlayer(STEP);
     collectWisps();
     updateCamera();
