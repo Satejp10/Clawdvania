@@ -55,6 +55,17 @@ renderer when there's no GPU) to make the videos:
     pip install moderngl numpy pillow
     xvfb-run -a python3 look-test/render-25d.py all
 
+## Fix after merging (2026-12-21)
+
+On the live site the page never left "Building the ravine…". The first lines of the page script
+read `?look=` from the address and checked it with `'ANOT'.includes(...)`. With no `?look=`, that
+check was on an empty string, which every string includes, so the script went on to read the
+missing value and threw before anything was built. The videos were fine because they don't run
+that part of the page. Fixed to accept exactly one letter, and the page now shows any error on
+screen instead of the loading message. `node look-test/check-25d.js` runs the whole page script
+in Node against a fake page and a fake WebGL2 for several start-up addresses; it catches errors
+like this one, but it can't check the shaders or the picture.
+
 ## Not yet known
 
 - The page hasn't been seen running in a browser: none could run where it was built. The videos

@@ -1055,10 +1055,14 @@ return { DUR, LOOKS: LOOK3, LOOK_KEYS, SH, DRAWS, VS, build: buildWorld, frame: 
 (function () {
   const E = make25D();
   const cv = document.getElementById('view'), busy = document.getElementById('busy');
+  // if anything fails, say so on screen rather than leaving the loading message up
+  addEventListener('error', (e) => { busy.style.display = 'flex'; busy.textContent = 'The trial stopped with an error: ' + (e.message || e.error) + '. A screenshot of this helps.'; });
   const gl = cv.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: false });
   if (!gl) { busy.textContent = 'This browser has no WebGL2, so the trial cannot run here.'; return; }
   const qs = new URLSearchParams(location.search);
-  let look = E.LOOK_KEYS.includes((qs.get('look') || '').toUpperCase()) ? qs.get('look').toUpperCase() : 'A';
+  // LOOK_KEYS is the string 'ANOT', and every string includes '', so check for exactly one letter
+  const askedLook = (qs.get('look') || '').toUpperCase();
+  let look = askedLook.length === 1 && E.LOOK_KEYS.includes(askedLook) ? askedLook : 'A';
   let quality = qs.get('q') === 'low' ? 'low' : 'high';
   document.getElementById('q').value = quality;
 
