@@ -14,7 +14,7 @@ No install, no build step, nothing to download: the current version is one HTML 
 
 **A five-minute walk home at dusk**, starring **Clawd**, the orange pixel-crab. Cross the autumn hills as the light fades, gather the wisps that drift along the way (they'll orbit you and light your path), rest on the bench at the overlook, and make it to the cottage before dark. Inspired by the quiet moments of *Ori* and *Hollow Knight*. There's no combat: the walk is all atmosphere.
 
-**How it's built today:** one self-contained `index.html`, vanilla JS drawing the world with WebGL2 (real light from the wisps and Clawd's glow, bloom and tone mapping) and the text with Canvas 2D, with no engine, build step or asset files. The world is entirely procedural. Open the file in a browser and play. The earlier Canvas 2D version, v0.3, is kept at [`v03.html`](https://satejp10.github.io/Clawdvania/v03.html) for browsers without WebGL2.
+**How it's built today:** one self-contained `index.html`, vanilla JS drawing the world with WebGL2 (real light from the wisps and Clawd's glow, bloom and tone mapping) and the text with Canvas 2D, with no engine, build step or asset files. The world is entirely procedural. Open the file in a browser and play. The earlier Canvas 2D version, v0.3, is kept at [`v03.html`](https://satejp10.github.io/Clawdvania/v03.html) for browsers without WebGL2. Since v0.5 the walk changes look as you go: painted dusk on the hills, blue hour near the cottage and thick oil down in the ravine (press **L** to switch by hand). v0.4, with its single look, is kept at [`v04.html`](https://satejp10.github.io/Clawdvania/v04.html).
 
 **Look:** a painterly *Autumn Dusk* atmosphere (an indigo sky with an amber glow on the horizon where the sun has just set, three ranges of parallax hills and trees, the lit cottage waiting on the far hill from the very first screen, drifting leaves, soft turf) rendered smooth at the screen's own resolution, up to 2× (HiDPI/`devicePixelRatio`-aware, so it's sharp, not pixelated). Clawd himself stays crisp pixel art as a deliberate contrast, drawn at a whole number of screen pixels per sprite pixel so his pixels stay even as he moves.
 
@@ -29,6 +29,7 @@ No install, no build step, nothing to download: the current version is one HTML 
 | Jump while clinging | Kick off the wall |
 | R | Restart the walk — back to spawn, wisps returned to where you found them, ending re-armed |
 | M | Mute audio |
+| L | Switch the look: Auto (it follows the walk), then painted dusk, blue hour and thick oil |
 | ` (backtick) | Debug overlay (pos, vel, coyote/buffer/air-jump/wall timers, FPS) |
 
 **Clinging** works like Hollow Knight's Mantis Claw: in the air, hold the direction *into* a

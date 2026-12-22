@@ -111,3 +111,10 @@ The owner said "Build it" after merging this plan.
   warnings (`plans/looks/glsl-check.js`, needs `npm install @shaderfrog/glsl-parser`; a
   parse, not a full compile). Not checked: that it compiles on a real GPU, how it looks, and
   its speed.
+
+## Made the main game (2026-12-22)
+
+The owner tried `looks.html` on a computer ("theyre looking well") and said "Make it the main
+game". `index.html` is now the three-looks game (v0.5), `v04.html` keeps v0.4, and `looks.html`
+redirects to the main page. `make-looks.js` now turns `v04.html` into the three-looks game; it's
+kept as the record of every change, not as a build step. Still unchecked: speed on a phone.

@@ -6,7 +6,7 @@ built, so each idea is judged on its merits. The details live in the linked plan
 [`LOG.md`](LOG.md) and [`AUDIT.md`](../../AUDIT.md); this file is the index. When a feature
 changes state, or the owner suggests a new one, update this file in the same commit.
 
-Last updated 2026-12-21, with v0.4 (the WebGL version) live, a prototype of the three picked looks, a 2.5D look trial, and mouse controls in review.
+Last updated 2026-12-22, with v0.5 (the WebGL game in three looks) live, v0.4 kept at `v04.html`, and a 2.5D look trial.
 
 ## Built
 
@@ -24,7 +24,7 @@ Last updated 2026-12-21, with v0.4 (the WebGL version) live, a prototype of the 
 | **Sound.** Wind, footsteps, a chime for each wisp and a swell at the end, all made in code with no sound files. M mutes. | v0.1 |
 | **Phones.** Touch buttons for left, right and jump, and a prompt to turn the phone sideways. | v0.1 |
 | **Restart and debug.** R restarts the walk with every wisp back in place. The backtick key shows a debug overlay. | v0.1 |
-| **Mouse.** Hold the left button and Clawd walks toward the pointer and stops under it; the right or middle button jumps (tap, hold, double jump), and holding toward a wall in the air clings. The click that starts the walk doesn't move him. The right-click menu is off over the game. Checked by `tools/mouse-check.js`. | v0.4 (2026-12-17, in review) |
+| **Mouse.** Hold the left button and Clawd walks toward the pointer and stops under it; the right or middle button jumps (tap, hold, double jump), and holding toward a wall in the air clings. The click that starts the walk doesn't move him. The right-click menu is off over the game. Checked by `tools/mouse-check.js`. | v0.4 (2026-12-17) |
 | **Version label** in the bottom-right corner, hidden on touch screens. | v0.1 |
 | **The poster look.** An indigo sky with an amber horizon, three ranges of hills, the cottage on the far hill from the first screen, lights that stay bright as night falls, gold wisps, a soft shadow under Clawd, and the title on open sky. Plan: [`plans/poster-pass.md`](plans/poster-pass.md). | v0.2 |
 | **An ending that closes.** Clawd stops at the door and steps inside, then a closing card appears. After 11 s any key, click or tap starts the walk again. | v0.2 |
@@ -32,6 +32,7 @@ Last updated 2026-12-21, with v0.4 (the WebGL version) live, a prototype of the 
 | **Jump poses.** Clawd crouches for the first 3 ticks of a jump (the anticipation, shown while the jump is already under way, so it adds no delay), rises with his legs trailing and his eyes up, hangs at the top with his legs splayed (v0.2's one air pose), and falls with his arms flung up and his eyes on the ground. The pose follows his speed, so hops, wall kicks, the double jump and ledge drops all get it. Drawing only: the physics is unchanged. | v0.3 |
 | **A credit line on the closing card:** "by Satej Patil · made with Claude Code", the owner's wording. | v0.3 |
 | **The WebGL look.** The world drawn with WebGL2: wisps, Clawd's glow and the cottage window light the scene, clouds drift, grass and trees sway, Clawd is animated with stepping legs, plus bloom and tone mapping. Game logic unchanged from v0.3 (`verify.js --baseline v03.html`: 0 differences). Browsers without WebGL2 get a link to v0.3 at `v03.html`. Details under Ideas, "A WebGL pass". | v0.4 |
+| **Three looks.** The walk changes look as Clawd goes: painted dusk on the hills, blue hour as he nears the cottage, thick oil down in the ravine, blended as he moves. A paint pass turns the world into brush daubs (strokes and raised paint in thick oil) while Clawd and the wisps stay crisp. L cycles Auto and each look; `?look=dusk\|blue\|oil` forces one, `?paint=0` turns the paint off. Walk unchanged (`verify.js --baseline v04.html`: 0 differences). v0.4, with one look, is kept at `v04.html`; `looks.html` redirects here. Plan: [`plans/looks.md`](plans/looks.md). | v0.5 (2026-12-22) |
 
 ## Planned
 
@@ -87,11 +88,9 @@ best of the three and asked for more. Three variations on it and one new directi
 **Picked 2026-12-17:** the owner kept three, 1 painted dusk, 5 blue hour and 6 thick oil, "for
 different settings levels time etc": each can dress a different part of the game, such as a
 level or a time of day. Golden gouache, ink and wash, lit pixel and paper cut aren't planned.
-**Prototype built 2026-12-17, in review as a draft PR, not yet seen running** (`looks.html`,
-plan in `plans/looks.md`): the three looks in the WebGL game as settings of one walk, painted
-dusk on the surface, blue hour as Clawd nears home, thick oil in the ravine, blended as he
-moves. L cycles Auto and each look; `?look=dusk|blue|oil` forces one, `?paint=0` turns the
-paint pass off. `index.html` is unchanged.
+**Built 2026-12-17 as a prototype (`looks.html`), the main game since 2026-12-22 (v0.5).**
+The owner tried it on a computer ("theyre looking well") and said "Make it the main game".
+See Built, "Three looks".
 
 ### A 2.5D look trial
 
@@ -104,7 +103,10 @@ canyon, root ledges, mesa, valley and Clawd as 3D models under a side-on perspec
 painted dusk, blue hour, thick oil and a new toon outline look. Videos, stills, `compare.jpg`
 and `grid.mp4` are in `review/look-test-25d/`. Swordigo is only the idea; none of its art is
 used. Merged 2026-12-21 (PR #35). The live page stuck on its loading screen because of a
-start-up bug; fixed in a follow-up draft PR, checked by `look-test/check-25d.js`. `index.html`, `looks.html` and `look-test/index.html` are unchanged.
+start-up bug; fixed in PR #36 (merged 2026-12-21), checked by `look-test/check-25d.js`.
+**Picked 2026-12-21:** "paited dusk and blue hour seems to be the waay" for 2.5D (thick oil and
+toon outline are out for 2.5D). Asked whether 2.5D should become the main game: "Keep it a
+trial". The game stays 2D.
 
 ### A WebGL pass on the look and the animation
 
