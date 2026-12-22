@@ -24,7 +24,7 @@ as suggestions and don't get built unasked.
 
 The current build, as facts rather than rules:
 
-- **The live game** (v0.4, live since 2026-12-14) is one self-contained `index.html`: vanilla
+- **The live game** (v0.5, live since 2026-12-22) is one self-contained `index.html`: vanilla
   JS drawing the world with WebGL2 and the HUD with Canvas 2D, with no engine, library, build
   step or asset files, and it runs from `file://`. Playing it
   needs nothing installed, and there's no test suite. The checks are `tools/verify.js`, a
@@ -32,8 +32,10 @@ The current build, as facts rather than rules:
   `.claude/context/plans/poster-pass/check.js`, which drives the game in headless Chromium.
 - **The WebGL2 renderer** started as the prototype from Satejp10/Clawdvania#25
   (`.claude/context/plans/webgl.md`). The owner tried it on a phone and made it the main game
-  on 2026-12-14. **v0.3**, the Canvas 2D build, is kept as a backup at `v03.html`, and the
-  no-WebGL2 message links to it. `webgl.html` only redirects to the main page. `check.js`
+  on 2026-12-14. **v0.5** (2026-12-22) adds three looks that follow the walk, painted dusk,
+  blue hour and thick oil (`.claude/context/plans/looks.md`); **v0.4**, with one look, is kept
+  at `v04.html`. **v0.3**, the Canvas 2D build, is kept as a backup at `v03.html`, and the
+  no-WebGL2 message links to it. `webgl.html` and `looks.html` only redirect to the main page. `check.js`
   skips its two sprite checks (pixels, poses) on the WebGL build; they still run on
   `v03.html`.
 - **The game** is a walk home of about five minutes, in one area with an optional ravine

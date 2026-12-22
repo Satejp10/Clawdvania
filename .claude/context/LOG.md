@@ -511,3 +511,10 @@ Entry format:
 - did: accept a look only when it's exactly one letter; show any error on screen instead of the loading message; new `look-test/check-25d.js`, which runs the whole page script in Node with a fake page and a fake WebGL2 (every real uniform reported) for seven start-up addresses.
 - checked: `check-25d.js` fails 3 of 7 addresses on the merged page with the same error, and passes all 7 on the fixed one. Not run in a browser here (none can run), so shader compiling and the picture on a real GPU are still unchecked.
 - open: the owner's look on the live page after this merges.
+
+## 2026-12-22 — The three looks become the main game (v0.5)
+
+- asked: the owner tried `looks.html` on a computer on 2026-12-17 ("theyre looking well") and on 2026-12-22 said "Make it the main game".
+- did: `index.html` is now the three-looks game, labelled v0.5. v0.4 moved to `v04.html` (title "Clawdvania v0.4 (one look)"); `looks.html` redirects to the main page. README gains the L key and the v0.4 backup; CLAUDE.md's facts and FEATURES updated.
+- checked: `verify.js index.html --baseline v04.html` PASS (6 checks, 0 differences); `mouse-check.js` PASS on both; all shaders parse. The looks themselves have been seen only on the owner's computer.
+- open: speed and picture on a phone.
