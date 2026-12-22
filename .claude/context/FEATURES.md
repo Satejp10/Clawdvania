@@ -6,7 +6,7 @@ built, so each idea is judged on its merits. The details live in the linked plan
 [`LOG.md`](LOG.md) and [`AUDIT.md`](../../AUDIT.md); this file is the index. When a feature
 changes state, or the owner suggests a new one, update this file in the same commit.
 
-Last updated 2026-12-22, with v0.5 (the WebGL game in three looks) live, v0.4 kept at `v04.html`, a 2.5D look trial, and a playable 2.5D room trial.
+Last updated 2026-12-22, with v0.5 (the WebGL game in three looks) live, v0.4 kept at `v04.html`, a 2.5D look trial, and two playable 2.5D room trials (room and grove).
 
 ## Built
 
@@ -123,6 +123,20 @@ light pool that follows Clawd. Painted dusk on the walk out turns into blue hour
 Keys, touch buttons and the mouse scheme from v0.5. Video, stills and `compare-v05.jpg` are in
 `review/room-25d/`. A trial; the live game is unchanged. Swordigo is only the idea; none of its
 art, characters or levels is used.
+
+### A 2.5D grove lit from behind (third 2.5D trial)
+
+*Asked 2026-12-22: the owner felt the room trial took too much of Swordigo's lighting and
+atmosphere and wanted a more visually pleasing look, with an Ori and the Will of the Wisps clip as
+the reference.*
+
+**Built 2026-12-22, in review as a draft PR, not yet seen running in a browser**
+(`look-test/grove-25d.html`, plan in `plans/grove-25d.md`): the same room and camera, rebuilt as
+mossy rounded ground, big trees with puffy canopies, floating mossy rocks and log bridges, lit
+from behind with coloured haze, backlit leaves and grass, depth blur, bloom, light shafts, a light
+trail behind Clawd and fireflies. Painted dusk, then blue hour near home. Video, stills and
+`side-by-side.mp4` (against the room trial) are in `review/grove-25d/`. Ori is only the
+reference; none of its art or footage is used here.
 
 ### A WebGL pass on the look and the animation
 

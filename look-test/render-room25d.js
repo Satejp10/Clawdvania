@@ -1,4 +1,4 @@
-// Feeds the 2.5D room (look-test/room-25d.html) to look-test/render-room25d.py, which draws it
+// Feeds the 2.5D room (look-test/room-25d.html, or another page with the same engine, named by PAGE) to look-test/render-room25d.py, which draws it
 // with real OpenGL. It runs the page's own engine (between /*ENGINE-START*/ and /*ENGINE-END*/)
 // with a scripted player, and prints JSON lines: first the meshes and shaders, then one a frame.
 //
@@ -6,7 +6,7 @@
 //   node look-test/render-room25d.js check                            plays the script, prints where Clawd got to
 'use strict';
 const fs = require('fs'), path = require('path');
-const html = fs.readFileSync(path.join(__dirname, 'room-25d.html'), 'utf8');
+const html = fs.readFileSync(path.join(__dirname, process.env.PAGE || 'room-25d.html'), 'utf8');   // PAGE=grove-25d.html for the grove trial
 const src = html.slice(html.indexOf('/*ENGINE-START*/'), html.indexOf('/*ENGINE-END*/'));
 const E = new Function(src + '\nreturn makeRoom;')()();
 

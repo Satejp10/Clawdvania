@@ -9,6 +9,7 @@ rasterizer (llvmpipe), so it needs an X display: run it under xvfb-run.
   pip install moderngl numpy pillow       (once)
   xvfb-run -a python3 look-test/render-room25d.py video auto          -> auto.mp4 and stills
   xvfb-run -a python3 look-test/render-room25d.py stills dusk 2,5     -> dusk-2.0.jpg ...
+  PAGE=grove-25d.html ...                                               -> the grove trial, into review/grove-25d/
 
 Output goes to .claude/context/review/room-25d/ unless OUT is set.
 """
@@ -19,7 +20,8 @@ from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-OUT = os.environ.get('OUT') or os.path.join(ROOT, '.claude/context/review/room-25d')
+PAGE = os.environ.get('PAGE', 'room-25d.html')
+OUT = os.environ.get('OUT') or os.path.join(ROOT, '.claude/context/review', PAGE.replace('.html', ''))
 W, H, FPS = int(os.environ.get('W', 1280)), int(os.environ.get('H', 720)), int(os.environ.get('FPS', 30))
 STILLS = [1.0, 3.0, 4.3, 5.6, 7.2, 9.0, 10.4]
 INT_TYPES = {0x1404, 0x8B53, 0x8B54, 0x8B55, 0x8B5E, 0x8B60}
@@ -42,7 +44,9 @@ class Renderer:
         self.sfbo = ctx.framebuffer(depth_attachment=self.sdepth)
         self.color = ctx.texture((W, H), 4); self.color.filter = (moderngl.LINEAR, moderngl.LINEAR)
         self.color.repeat_x = self.color.repeat_y = False
-        self.scene = ctx.framebuffer([self.color], ctx.depth_renderbuffer((W, H)))
+        self.sdep = ctx.depth_texture((W, H)); self.sdep.compare_func = ''
+        self.sdep.filter = (moderngl.NEAREST, moderngl.NEAREST)
+        self.scene = ctx.framebuffer([self.color], self.sdep)
         self.final_tex = ctx.texture((W, H), 4)
         self.final = ctx.framebuffer([self.final_tex])
 
@@ -111,8 +115,8 @@ class Renderer:
         self.final.use()
         for p in f['post']:
             prog = self.progs[p['prog']]
-            self.color.use(0)
-            pu = dict(p['u']); pu['uTex'] = 0
+            self.color.use(0); self.sdep.use(1)
+            pu = dict(p['u']); pu['uTex'] = 0; pu['uDepth'] = 1
             self.set_uniforms(prog, pu)
             self.empty[p['prog']].render(moderngl.TRIANGLES, vertices=3)
         for r in dyn.values():

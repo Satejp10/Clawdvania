@@ -1,0 +1,1053 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Clawdvania 2.5D grove trial</title>
+<meta name="description" content="One playable Clawdvania room in depth, lit from behind: big trees in rows going back into coloured haze, moss and grass glowing in the light, soft depth blur, painted dusk turning to blue hour near home.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🦀</text></svg>">
+<style>
+  html, body { margin: 0; height: 100%; background: #07060c; color: #e9dcc8; font: 14px/1.4 system-ui, -apple-system, sans-serif; overscroll-behavior: none; }
+  #wrap { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 8px; }
+  #stage { position: relative; width: min(calc(100vw - 16px), calc((100vh - 110px) * 16 / 9)); aspect-ratio: 16 / 9; background: #000; touch-action: none; user-select: none; -webkit-user-select: none; }
+  #stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #busy { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #e9dcc8aa; font-size: 15px; text-align: center; padding: 20px; }
+  #hud { position: absolute; top: 10px; right: 14px; font-size: 20px; color: #fff6e0; text-shadow: 0 1px 4px #000a; pointer-events: none; }
+  #lookName { position: absolute; top: 12px; left: 14px; font-size: 12px; color: #fff6e0aa; text-shadow: 0 1px 3px #000a; pointer-events: none; }
+  .bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: center; width: min(100%, 980px); }
+  button, select { background: #221b30; color: #e9dcc8; border: 1px solid #4a3d5e; border-radius: 8px; padding: 7px 12px; font: inherit; cursor: pointer; }
+  button.on { background: #d97757; color: #1a1220; border-color: #d97757; }
+  #fps { font-variant-numeric: tabular-nums; color: #9d8fae; font-size: 12px; }
+  .note { color: #9d8fae; font-size: 12px; text-align: center; max-width: 820px; margin: 0; }
+  #touch { display: none; position: absolute; inset: 0; pointer-events: none; }
+  #touch.on { display: block; }
+  .tbtn { position: absolute; bottom: 14px; width: 64px; height: 64px; border-radius: 50%; background: #ffffff22; border: 2px solid #ffffff55; color: #fff; font-size: 26px; display: flex; align-items: center; justify-content: center; pointer-events: auto; touch-action: none; }
+  .tbtn.held { background: #ffffff55; }
+  #tLeft { left: 14px; } #tRight { left: 92px; } #tJump { right: 18px; width: 76px; height: 76px; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="stage">
+    <canvas id="view"></canvas>
+    <div id="hud">✦ <span id="count">0</span></div>
+    <div id="lookName"></div>
+    <div id="touch"><div class="tbtn" id="tLeft">◀</div><div class="tbtn" id="tRight">▶</div><div class="tbtn" id="tJump">▲</div></div>
+    <div id="busy">Building the room…</div>
+  </div>
+  <div class="bar">
+    <button data-look="auto" class="on">Follow the walk</button>
+    <button data-look="dusk">Painted dusk</button>
+    <button data-look="blue">Blue hour</button>
+    <select id="q"><option value="high">Full detail</option><option value="low">Light (phones)</option></select>
+    <button id="restart">Restart (R)</button>
+    <span id="fps"></span>
+  </div>
+  <p class="note">Clawdvania 2.5D grove trial: the room in depth, lit from behind with haze and glow. Arrows or A and D move; Space, W or Up jumps, and a second press in the air is the double jump. Hold into a wall in the air to cling, jump to kick off. Mouse: hold the left button to walk to the pointer, the right button jumps. Touch: the on-screen buttons. L switches the look, R restarts. Add ?look=dusk, ?look=blue or ?q=low to the address to start there.</p>
+</div>
+<script>
+/*ENGINE-START*/
+function makeRoom() {
+'use strict';
+// ---------------------------------------------------------------------------
+// small helpers
+// ---------------------------------------------------------------------------
+const lerp = (a, b, t) => a + (b - a) * t, clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const mixv = (a, b, t) => a.map((x, i) => lerp(x, b[i], t));
+function rng(seed) { let a = seed >>> 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function h1(n) { const s = Math.sin(n * 12.9898 + 78.233) * 43758.5453; return s - Math.floor(s); }
+function vn1(x, s) { const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f); return lerp(h1(i + s * 101.7), h1(i + 1 + s * 101.7), u) * 2 - 1; }
+function fbm1(x, s, o = 4) { let a = 0, m = .5, n = 0; for (let i = 0; i < o; i++) { a += m * vn1(x, s + i * 7.1); n += m; x *= 2.07; m *= .5; } return a / n; }
+
+// 4x4 matrices, column-major like GL
+function mul4(a, b) { const o = new Array(16).fill(0); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) o[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k]; return o; }
+function persp(fovy, asp, n, f) { const t = 1 / Math.tan(fovy / 2); return [t / asp, 0, 0, 0, 0, t, 0, 0, 0, 0, (f + n) / (n - f), -1, 0, 0, 2 * f * n / (n - f), 0]; }
+function ortho(l, r, b, t, n, f) { return [2 / (r - l), 0, 0, 0, 0, 2 / (t - b), 0, 0, 0, 0, -2 / (f - n), 0, -(r + l) / (r - l), -(t + b) / (t - b), -(f + n) / (f - n), 1]; }
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const norm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+function lookAt(eye, at, up) {
+  const z = norm(sub(eye, at)), x = norm(cross(up, z)), y = cross(z, x);
+  return [x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, -dot(x, eye), -dot(y, eye), -dot(z, eye), 1];
+}
+function inv4(m) {
+  const a = m, o = new Array(16);
+  o[0] = a[5] * a[10] * a[15] - a[5] * a[11] * a[14] - a[9] * a[6] * a[15] + a[9] * a[7] * a[14] + a[13] * a[6] * a[11] - a[13] * a[7] * a[10];
+  o[4] = -a[4] * a[10] * a[15] + a[4] * a[11] * a[14] + a[8] * a[6] * a[15] - a[8] * a[7] * a[14] - a[12] * a[6] * a[11] + a[12] * a[7] * a[10];
+  o[8] = a[4] * a[9] * a[15] - a[4] * a[11] * a[13] - a[8] * a[5] * a[15] + a[8] * a[7] * a[13] + a[12] * a[5] * a[11] - a[12] * a[7] * a[9];
+  o[12] = -a[4] * a[9] * a[14] + a[4] * a[10] * a[13] + a[8] * a[5] * a[14] - a[8] * a[6] * a[13] - a[12] * a[5] * a[10] + a[12] * a[6] * a[9];
+  o[1] = -a[1] * a[10] * a[15] + a[1] * a[11] * a[14] + a[9] * a[2] * a[15] - a[9] * a[3] * a[14] - a[13] * a[2] * a[11] + a[13] * a[3] * a[10];
+  o[5] = a[0] * a[10] * a[15] - a[0] * a[11] * a[14] - a[8] * a[2] * a[15] + a[8] * a[3] * a[14] + a[12] * a[2] * a[11] - a[12] * a[3] * a[10];
+  o[9] = -a[0] * a[9] * a[15] + a[0] * a[11] * a[13] + a[8] * a[1] * a[15] - a[8] * a[3] * a[13] - a[12] * a[1] * a[11] + a[12] * a[3] * a[9];
+  o[13] = a[0] * a[9] * a[14] - a[0] * a[10] * a[13] - a[8] * a[1] * a[14] + a[8] * a[2] * a[13] + a[12] * a[1] * a[10] - a[12] * a[2] * a[9];
+  o[2] = a[1] * a[6] * a[15] - a[1] * a[7] * a[14] - a[5] * a[2] * a[15] + a[5] * a[3] * a[14] + a[13] * a[2] * a[7] - a[13] * a[3] * a[6];
+  o[6] = -a[0] * a[6] * a[15] + a[0] * a[7] * a[14] + a[4] * a[2] * a[15] - a[4] * a[3] * a[14] - a[12] * a[2] * a[7] + a[12] * a[3] * a[6];
+  o[10] = a[0] * a[5] * a[15] - a[0] * a[7] * a[13] - a[4] * a[1] * a[15] + a[4] * a[3] * a[13] + a[12] * a[1] * a[7] - a[12] * a[3] * a[5];
+  o[14] = -a[0] * a[5] * a[14] + a[0] * a[6] * a[13] + a[4] * a[1] * a[14] - a[4] * a[2] * a[13] - a[12] * a[1] * a[6] + a[12] * a[2] * a[5];
+  o[3] = -a[1] * a[6] * a[11] + a[1] * a[7] * a[10] + a[5] * a[2] * a[11] - a[5] * a[3] * a[10] - a[9] * a[2] * a[7] + a[9] * a[3] * a[6];
+  o[7] = a[0] * a[6] * a[11] - a[0] * a[7] * a[10] - a[4] * a[2] * a[11] + a[4] * a[3] * a[10] + a[8] * a[2] * a[7] - a[8] * a[3] * a[6];
+  o[11] = -a[0] * a[5] * a[11] + a[0] * a[7] * a[9] + a[4] * a[1] * a[11] - a[4] * a[3] * a[9] - a[8] * a[1] * a[7] + a[8] * a[3] * a[5];
+  o[15] = a[0] * a[5] * a[10] - a[0] * a[6] * a[9] - a[4] * a[1] * a[10] + a[4] * a[2] * a[9] + a[8] * a[1] * a[6] - a[8] * a[2] * a[5];
+  let det = a[0] * o[0] + a[1] * o[4] + a[2] * o[8] + a[3] * o[12]; det = 1 / det;
+  for (let i = 0; i < 16; i++) o[i] *= det;
+  return o;
+}
+function xf(M, p) { const w = M[3] * p[0] + M[7] * p[1] + M[11] * p[2] + M[15]; return [(M[0] * p[0] + M[4] * p[1] + M[8] * p[2] + M[12]) / w, (M[1] * p[0] + M[5] * p[1] + M[9] * p[2] + M[13]) / w, (M[2] * p[0] + M[6] * p[1] + M[10] * p[2] + M[14]) / w]; }
+
+// ---------------------------------------------------------------------------
+// the room: 1 unit = 1 tile of the 2D game. Clawd walks the plane z = 0; the
+// walkway runs from z = ZB (back) to z = ZF (front), so its top shows as a band.
+// ---------------------------------------------------------------------------
+const W = 84;                       // playable columns 0..83; outside is solid (bounded by code)
+const ZB = -5.2, ZF = 1.4;          // walkway depth
+const TOP = [];                     // ground top per column
+const KIND = [];                    // 'g' grassy stone, 'r' ruin brick
+for (let x = 0; x < W; x++) {
+  let t = 4, k = 'g';
+  if (x >= 9 && x <= 12) t = 6;
+  if (x >= 18 && x <= 19) t = 5;
+  if (x >= 20 && x <= 22) { t = 8; k = 'r'; }
+  if (x >= 33 && x <= 42) t = 1;     // the dip under the planks
+  if (x >= 45 && x <= 52) t = 5;
+  if (x >= 53 && x <= 58) t = 6;
+  if (x >= 59) t = 7;
+  TOP.push(t); KIND.push(k);
+}
+// floating stone slabs (solid boxes) and one-way wooden planks
+const SLABS = [{ x0: 14, x1: 18, y0: 7, y1: 8 }, { x0: 47, x1: 51, y0: 8, y1: 9 }];
+const PLANKS = [{ x0: 25, x1: 30, y: 7 }, { x0: 35, x1: 37, y: 4 }, { x0: 38, x1: 40, y: 4 }, { x0: 41, x1: 43, y: 4 }];
+const WISPS = [[15.9, 9.1], [21.5, 9.6], [27.5, 8.3], [36, 5.4], [39, 5.4], [48.9, 10.1], [71, 8.6]];
+const START = [2.2, 4];
+
+function solidAt(cx, cy) {
+  if (cx < 0 || cx >= W) return true;
+  if (cy < TOP[cx]) return true;
+  for (const s of SLABS) if (cx >= s.x0 && cx < s.x1 && cy >= s.y0 && cy < s.y1) return true;
+  return false;
+}
+function plankAt(cx, cy) { for (const p of PLANKS) if (cx >= p.x0 && cx < p.x1 && cy === p.y - 1) return p; return null; }
+
+// ---------------------------------------------------------------------------
+// movement: the game's TUNING, in tiles (16 px = 1 tile)
+// ---------------------------------------------------------------------------
+const TU = {
+  runMax: 140 / 16, accelTime: 0.10, airControl: 0.75, groundFriction: 1600 / 16, airFriction: 350 / 16,
+  apex: 3.25, tApex: 0.32, fallMult: 1.7, jumpCut: 0.4, maxFall: 300 / 16,
+  wallSlide: 40 / 16, wallJumpMult: 0.98, wallJumpVx: 155 / 16, wallLock: 0.13, wallCoyote: 0.09,
+  airJumps: 1, airJumpMult: 0.86, coyote: 0.10, buffer: 0.12, w: 14 / 16, h: 10 / 16,
+};
+const GRAV = 2 * TU.apex / (TU.tApex * TU.tApex), JUMPV = 2 * TU.apex / TU.tApex, DT = 1 / 60;
+
+function newGame() {
+  return {
+    t: 0, count: 0,
+    p: { x: START[0], y: START[1], px: START[0], py: START[1], vx: 0, vy: 0, grounded: true, face: 1, coyote: 0, buffer: 0, air: TU.airJumps,
+      wall: 0, wallT: 0, lock: 0, phase: 0, land: 0, safeX: START[0], safeY: START[1], squash: 0 },
+    cam: { x: START[0] + 4, y: START[1] + 1, px: START[0] + 4, py: START[1] + 1 },
+    wisps: WISPS.map(([x, y]) => ({ x, y, got: -1 })),
+    bursts: [], trail: [],
+  };
+}
+function overlaps(x, y, w, h) {
+  for (let cx = Math.floor(x); cx <= Math.floor(x + w - 1e-6); cx++) for (let cy = Math.floor(y); cy <= Math.floor(y + h - 1e-6); cy++) if (solidAt(cx, cy)) return true;
+  return false;
+}
+function step(g, inp) {
+  const P = g.p; g.t += DT;
+  P.px = P.x; P.py = P.y; g.cam.px = g.cam.x; g.cam.py = g.cam.y;
+  let dir = (inp.right ? 1 : 0) - (inp.left ? 1 : 0); if (!dir && inp.mouseDir) dir = inp.mouseDir;
+  if (P.lock > 0) { P.lock -= DT; dir = 0; }
+  if (inp.jumpPressed) P.buffer = TU.buffer;
+  // horizontal
+  const accel = TU.runMax / TU.accelTime * (P.grounded ? 1 : TU.airControl);
+  if (dir) { P.vx = clamp(P.vx + dir * accel * DT, -TU.runMax, TU.runMax); P.face = dir; }
+  else { const f = (P.grounded ? TU.groundFriction : TU.airFriction) * DT; P.vx = Math.abs(P.vx) <= f ? 0 : P.vx - Math.sign(P.vx) * f; }
+  // wall cling: airborne, falling, holding into a wall
+  const touchL = overlaps(P.x - 0.06, P.y + 0.05, 0.06, TU.h - 0.1), touchR = overlaps(P.x + TU.w, P.y + 0.05, 0.06, TU.h - 0.1);
+  const into = (dir < 0 && touchL) ? -1 : (dir > 0 && touchR) ? 1 : 0;
+  if (!P.grounded && into && P.vy <= 0) { P.wall = into; P.wallT = TU.wallCoyote; P.air = TU.airJumps; } else { P.wallT -= DT; if (P.wallT <= 0) P.wall = 0; }
+  // jumps
+  P.coyote = P.grounded ? TU.coyote : P.coyote - DT;
+  if (P.buffer > 0) {
+    if (P.coyote > 0) { P.vy = JUMPV; P.coyote = 0; P.buffer = 0; P.grounded = false; P.squash = 1; }
+    else if (P.wall && P.wallT > 0) { P.vy = JUMPV * TU.wallJumpMult; P.vx = -P.wall * TU.wallJumpVx; P.face = -P.wall; P.lock = TU.wallLock; P.wall = 0; P.wallT = 0; P.buffer = 0; }
+    else if (P.air > 0) { P.vy = JUMPV * TU.airJumpMult; P.air--; P.buffer = 0; P.squash = 1; g.bursts.push({ x: P.x + TU.w / 2, y: P.y, t: g.t, kind: 'puff' }); }
+  }
+  P.buffer -= DT;
+  if (!inp.jumpHeld && P.held && P.vy > 0) P.vy *= TU.jumpCut;   // let go early: a shorter hop
+  P.held = !!inp.jumpHeld;
+  // gravity
+  let gr = GRAV * (P.vy < 0 ? TU.fallMult : 1);
+  P.vy -= gr * DT;
+  if (P.wall && P.vy < -TU.wallSlide) P.vy = -TU.wallSlide;
+  if (P.vy < -TU.maxFall) P.vy = -TU.maxFall;
+  // move x
+  P.x += P.vx * DT;
+  if (overlaps(P.x, P.y, TU.w, TU.h)) {
+    if (P.vx > 0) P.x = Math.floor(P.x + TU.w) - TU.w - 1e-4; else if (P.vx < 0) P.x = Math.floor(P.x) + 1 + 1e-4;
+    P.vx = 0;
+  }
+  // move y (with one-way planks)
+  const oldY = P.y; P.y += P.vy * DT; const wasGrounded = P.grounded; P.grounded = false;
+  if (overlaps(P.x, P.y, TU.w, TU.h)) {
+    if (P.vy < 0) { P.y = Math.floor(P.y) + 1; P.grounded = true; } else P.y = Math.floor(P.y + TU.h) - TU.h - 1e-4;
+    P.vy = 0;
+  } else if (P.vy <= 0) {
+    for (const pl of PLANKS) if (P.x + TU.w > pl.x0 && P.x < pl.x1 && oldY >= pl.y - 1e-4 && P.y < pl.y) { P.y = pl.y; P.vy = 0; P.grounded = true; }
+  }
+  if (P.grounded) { P.air = TU.airJumps; if (!wasGrounded) { P.land = 1; if (oldY - P.y > 0) g.bursts.push({ x: P.x + TU.w / 2, y: P.y, t: g.t, kind: 'dust' }); } P.safeX = P.x; P.safeY = P.y; }
+  P.land = Math.max(0, P.land - DT * 5); P.squash = Math.max(0, P.squash - DT * 5);
+  if (P.y < -4) { P.x = P.safeX; P.y = P.safeY; P.vx = P.vy = 0; }
+  P.phase += Math.abs(P.vx) * DT * 2.2;
+  // wisps
+  for (const w of g.wisps) if (w.got < 0 && Math.abs(w.x - (P.x + TU.w / 2)) < 0.8 && Math.abs(w.y - (P.y + TU.h / 2)) < 0.9) { w.got = g.t; g.count++; g.bursts.push({ x: w.x, y: w.y, t: g.t, kind: 'wisp' }); }
+  g.bursts = g.bursts.filter((b) => g.t - b.t < 1.2);
+  if ((Math.abs(P.vx) > 3 || !P.grounded) && Math.round(g.t * 60) % 2 === 0) g.trail.push([P.x + TU.w / 2, P.y, g.t]);
+  while (g.trail.length && g.t - g.trail[0][2] > 0.45) g.trail.shift();
+  // camera: follows smoothly with a lead in the facing direction, rises with the ground, keeps Clawd low in frame
+  const fx = P.x + TU.w / 2 + P.face * 1.6 + P.vx * 0.12, fy = (P.grounded ? P.y : Math.max(P.safeY, P.y - 1.4)) + 1.6;
+  const C = g.cam;
+  const dx = fx - C.x; if (Math.abs(dx) > 0.6) C.x += (dx - Math.sign(dx) * 0.6) * 0.09;
+  C.y += (fy - C.y) * (P.grounded ? 0.06 : 0.05);
+  C.x = clamp(C.x, 6.5, W - 6.5);
+}
+
+// ---------------------------------------------------------------------------
+// meshes: 11 floats a vertex: position, normal, colour, material, extra
+// materials: 0 stone, 1 grassy stone, 2 wood, 3 foliage, 4 Clawd, 5 grass blade,
+//            6 glowing, 7 far land, 8 roof tiles, 9 plaster
+// ---------------------------------------------------------------------------
+const VS = 11;
+function Mesh() { return { v: [], i: [] }; }
+function vtx(M, p, n, c, m, e) { M.v.push(p[0], p[1], p[2], n[0], n[1], n[2], c[0], c[1], c[2], m, e); return M.v.length / VS - 1; }
+function quad(M, a, b, c, d, n, col, m, e) { const i = vtx(M, a, n, col, m, e), j = vtx(M, b, n, col, m, e), k = vtx(M, c, n, col, m, e), l = vtx(M, d, n, col, m, e); M.i.push(i, j, k, i, k, l); }
+function tri(M, a, b, c, col, m, e, n) { n = n || norm(cross(sub(b, a), sub(c, a))); const i = vtx(M, a, n, col, m, e), j = vtx(M, b, n, col, m, e), k = vtx(M, c, n, col, m, e); M.i.push(i, j, k); }
+// axis-aligned box; faces: string of the faces to make (t b f k l r = top bottom front back left right)
+function box(M, x0, y0, z0, x1, y1, z1, col, m, e, faces = 'tbfklr') {
+  if (faces.includes('t')) quad(M, [x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], [0, 1, 0], col, m, e);
+  if (faces.includes('b')) quad(M, [x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], [0, -1, 0], col, m, e);
+  if (faces.includes('f')) quad(M, [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], [0, 0, 1], col, m, e);
+  if (faces.includes('k')) quad(M, [x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0], [0, 0, -1], col, m, e);
+  if (faces.includes('l')) quad(M, [x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], [-1, 0, 0], col, m, e);
+  if (faces.includes('r')) quad(M, [x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [1, 0, 0], col, m, e);
+}
+// a box turned about its own vertical axis and centred on c
+function obox(M, c, sx, sy, sz, yaw, col, m, e, roll = 0) {
+  const cy = Math.cos(yaw), sy_ = Math.sin(yaw), cr = Math.cos(roll), sr = Math.sin(roll);
+  const R = (p) => { let [x, y, z] = p; [x, y] = [x * cr - y * sr, x * sr + y * cr]; return [c[0] + x * cy + z * sy_, c[1] + y, c[2] - x * sy_ + z * cy]; };
+  const Rn = (n) => { let [x, y, z] = n; [x, y] = [x * cr - y * sr, x * sr + y * cr]; return [x * cy + z * sy_, y, -x * sy_ + z * cy]; };
+  const hx = sx / 2, hy = sy / 2, hz = sz / 2;
+  const F = [[[0, 1, 0], [[-hx, hy, hz], [hx, hy, hz], [hx, hy, -hz], [-hx, hy, -hz]]], [[0, -1, 0], [[-hx, -hy, -hz], [hx, -hy, -hz], [hx, -hy, hz], [-hx, -hy, hz]]],
+    [[0, 0, 1], [[-hx, -hy, hz], [hx, -hy, hz], [hx, hy, hz], [-hx, hy, hz]]], [[0, 0, -1], [[hx, -hy, -hz], [-hx, -hy, -hz], [-hx, hy, -hz], [hx, hy, -hz]]],
+    [[-1, 0, 0], [[-hx, -hy, -hz], [-hx, -hy, hz], [-hx, hy, hz], [-hx, hy, -hz]]], [[1, 0, 0], [[hx, -hy, hz], [hx, -hy, -hz], [hx, hy, -hz], [hx, hy, hz]]]];
+  for (const [n, ps] of F) quad(M, ...ps.map(R), Rn(n), col, m, e);
+}
+// a lumpy ball (low-poly, smooth normals) for bushes, tree crowns, rocks
+function blob(M, c, r, sy, seed, col, m, rows = 6, cols = 9, lump = 0.22) {
+  const R = rng(seed), ph = [R() * 9, R() * 9, R() * 9], base = M.v.length / VS;
+  const pt = (i, j) => { const th = i / rows * Math.PI, ps = j / cols * Math.PI * 2; const d = [Math.sin(th) * Math.cos(ps), Math.cos(th), Math.sin(th) * Math.sin(ps)];
+    const k = 1 + lump * (Math.sin(d[0] * 3 + ph[0]) * Math.sin(d[1] * 3.3 + ph[1]) * Math.sin(d[2] * 2.7 + ph[2])); return [d, k]; };
+  for (let i = 0; i <= rows; i++) for (let j = 0; j <= cols; j++) { const [d, k] = pt(i, j); vtx(M, [c[0] + d[0] * r * k, c[1] + d[1] * r * sy * k, c[2] + d[2] * r * k], d, col.map((x) => x * (0.85 + 0.3 * R())), m, 1); }
+  for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) { const a = base + i * (cols + 1) + j, b = a + cols + 1; M.i.push(a, b, a + 1, a + 1, b, b + 1); }
+}
+function packMesh(M) { return { v: new Float32Array(M.v), i: new Uint32Array(M.i) }; }
+
+// ---------------------------------------------------------------------------
+// colours (the light and the look do the rest)
+// ---------------------------------------------------------------------------
+const C = {
+  rock: [0.46, 0.42, 0.46], earth: [0.36, 0.26, 0.24], wood: [0.46, 0.31, 0.22], woodDark: [0.33, 0.22, 0.17],
+  bark: [0.40, 0.30, 0.28], barkDark: [0.30, 0.23, 0.24], leaf: [0.36, 0.50, 0.22], leafDeep: [0.22, 0.36, 0.20], leafWarm: [0.55, 0.50, 0.20],
+  grass: [0.60, 0.72, 0.26], plaster: [0.80, 0.72, 0.62], roof: [0.46, 0.27, 0.27], clawd: [0.88, 0.48, 0.34], eye: [0.08, 0.05, 0.07],
+  cap: [0.95, 0.42, 0.22], stem: [0.85, 0.78, 0.66], far1: [0.30, 0.40, 0.30], far2: [0.36, 0.40, 0.40], far3: [0.44, 0.42, 0.50],
+};
+// a tube along a path, with a radius at each point: trunks, branches, roots and vines
+function tube(M, pts, rads, sides, col, m, e = 0) {
+  const base = M.v.length / VS;
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], t = norm(sub(b, a));
+    const up = Math.abs(t[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], u = norm(cross(t, up)), v = cross(u, t);
+    for (let j = 0; j <= sides; j++) {
+      const an = j / sides * Math.PI * 2, n = [u[0] * Math.cos(an) + v[0] * Math.sin(an), u[1] * Math.cos(an) + v[1] * Math.sin(an), u[2] * Math.cos(an) + v[2] * Math.sin(an)];
+      vtx(M, [pts[i][0] + n[0] * rads[i], pts[i][1] + n[1] * rads[i], pts[i][2] + n[2] * rads[i]], n, col, m, e);
+    }
+  }
+  for (let i = 0; i < pts.length - 1; i++) for (let j = 0; j < sides; j++) { const a = base + i * (sides + 1) + j, b = a + sides + 1; M.i.push(a, b, a + 1, a + 1, b, b + 1); }
+}
+// a lumpy ellipsoid; flat > 0 squashes the top flat (for platforms you stand on)
+function ell(M, c, rx, ry, rz, seed, col, m, rows = 8, cols = 12, lump = 0.18, flat = 0) {
+  const R = rng(seed), ph = [R() * 9, R() * 9, R() * 9], base = M.v.length / VS;
+  const P = [];
+  for (let i = 0; i <= rows; i++) for (let j = 0; j <= cols; j++) {
+    const th = i / rows * Math.PI, ps = j / cols * Math.PI * 2, d = [Math.sin(th) * Math.cos(ps), Math.cos(th), Math.sin(th) * Math.sin(ps)];
+    const k = 1 + lump * Math.sin(d[0] * 3 + ph[0]) * Math.sin(d[1] * 3.3 + ph[1]) * Math.sin(d[2] * 2.7 + ph[2]);
+    let y = d[1] * ry * k; if (flat && y > 0) y *= 1 - flat;
+    P.push([c[0] + d[0] * rx * k, c[1] + y, c[2] + d[2] * rz * k]);
+  }
+  const N = P.map(() => [0, 0, 0]);
+  for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
+    const a = i * (cols + 1) + j, b = a + cols + 1;
+    for (const [p, q, r] of [[a, b, a + 1], [a + 1, b, b + 1]]) { const n = cross(sub(P[q], P[p]), sub(P[r], P[p])); for (const k of [p, q, r]) for (let x = 0; x < 3; x++) N[k][x] += n[x]; }
+  }
+  for (let k = 0; k < P.length; k++) { const n = norm(N[k]); vtx(M, P[k], n[1] === 0 && n[0] === 0 && n[2] === 0 ? [0, 1, 0] : n, col.map((x) => x * (0.9 + 0.2 * R())), m, 0); }
+  for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) { const a = base + i * (cols + 1) + j, b = a + cols + 1; M.i.push(a, b, a + 1, a + 1, b, b + 1); }
+}
+const colTopG = (x) => (x < 0 ? 12 : x >= W ? 9 : TOP[x]);
+const backTopG = (x) => Math.min(colTopG(x - 1), colTopG(x), colTopG(x + 1)) - 1.3;
+// the ground's height: the tile tops, with rounded upper corners and filleted lower corners,
+// and soft mounds away from Clawd's line (z = 0), where they can't throw his feet off
+function groundH(x, z) {
+  const c = Math.floor(x), dl = x - c, dr = c + 1 - x; let t = colTopG(c);
+  const r = 0.3, f = 0.3;
+  const tl = colTopG(c - 1), tr = colTopG(c + 1);
+  if (tl < t && dl < r) t -= r - Math.sqrt(r * r - (r - dl) * (r - dl));
+  if (tr < t && dr < r) t -= r - Math.sqrt(r * r - (r - dr) * (r - dr));
+  if (tl > t && dl < f) t += f - Math.sqrt(Math.max(0, f * f - (f - dl) * (f - dl))) * 1;
+  if (tr > t && dr < f) t += f - Math.sqrt(Math.max(0, f * f - (f - dr) * (f - dr))) * 1;
+  const amp = 0.04 + 0.32 * sstep(1.0, 3.2, Math.abs(z + 0.3));
+  t += amp * (0.5 + 0.5 * fbm1(x * 0.7 + z * 1.3, 4)) * (0.6 + 0.4 * Math.sin(z * 1.7 + x * 0.4));
+  const fe = ZF - z; if (fe < 0.55) t -= 0.55 - Math.sqrt(Math.max(0, 0.3025 - (0.55 - fe) * (0.55 - fe)));   // the rounded front lip
+  return t;
+}
+function heightGrid(M, xs, zs, hf, col, m) {
+  const base = M.v.length / VS, nx = xs.length, nz = zs.length;
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    const x = xs[i], z = zs[j], h = hf(x, z);
+    const dx = (hf(xs[Math.min(nx - 1, i + 1)], z) - hf(xs[Math.max(0, i - 1)], z)) / Math.max(1e-3, xs[Math.min(nx - 1, i + 1)] - xs[Math.max(0, i - 1)]);
+    const dz = (hf(x, zs[Math.min(nz - 1, j + 1)]) - hf(x, zs[Math.max(0, j - 1)])) / Math.max(1e-3, zs[Math.min(nz - 1, j + 1)] - zs[Math.max(0, j - 1)]);
+    vtx(M, [x, h, z], norm([-dx, 1, -dz]), col, m, 0);
+  }
+  for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) { const a = base + j * nx + i, b = a + nx; M.i.push(a, b, a + 1, a + 1, b, b + 1); }
+}
+const SHAFTS = [[4, -3.5], [13, -4.5], [26.5, -3], [37, -5], [49, -4], [57.5, -3.5], [68, -4.5], [76, -3]];
+const TREES_BACK = [[2.2, -4.4, 1.0], [10.5, -4.6, 0.85], [17.5, -4.3, 1.15], [29, -4.5, 1.05], [45.5, -4.4, 0.95], [53.5, -4.6, 1.2], [63, -4.4, 0.9], [79.5, -4.5, 1.0]];
+function buildWorld(q) {
+  const M = Mesh(), R = rng(7);
+  const lo = q === 'low';
+  // x samples: fine, with a pair at every column edge so steps stand as walls
+  const xs = [];
+  for (let x = -14; x <= W + 14; x += lo ? 0.25 : 0.18) xs.push(x);
+  for (let b = -13; b <= W + 13; b++) xs.push(b - 0.002, b + 0.002, b - 0.15, b + 0.15);
+  xs.sort((a, b) => a - b);
+  const zs = []; for (let z = ZB; z <= ZF - 0.6; z += lo ? 0.5 : 0.35) zs.push(z); for (let k = 0; k <= 6; k++) zs.push(ZF - 0.6 + 0.6 * Math.sin(k / 6 * Math.PI / 2));
+  heightGrid(M, xs, zs, groundH, C.grass, 1);
+  // the walkway's front: a dark earth bank down from the rounded lip, with roots
+  const fxs = xs.filter((_, i) => i % 2 === 0);
+  for (let i = 0; i < fxs.length - 1; i++) {
+    const x0 = fxs[i], x1 = fxs[i + 1], b0 = 0.18 * fbm1(x0 * 0.9, 6), b1 = 0.18 * fbm1(x1 * 0.9, 6);
+    quad(M, [x0, -8, ZF + b0], [x1, -8, ZF + b1], [x1, groundH(x1, ZF), ZF + b1], [x0, groundH(x0, ZF), ZF + b0], [0, 0, 1], C.earth, 0, 100 + groundH((x0 + x1) / 2, ZF));
+  }
+  for (let i = 0; i < (lo ? 30 : 70); i++) {
+    const x = -10 + R() * (W + 20), y0 = groundH(x, ZF) - 0.2, len = 0.6 + R() * 1.8, pts = [], rads = [];
+    for (let k = 0; k <= 6; k++) { const s = k / 6; pts.push([x + Math.sin(s * 3 + i) * 0.25, y0 - s * len, ZF + 0.12 + 0.1 * Math.sin(s * 5 + i)]); rads.push(0.06 * (1 - s * 0.8)); }
+    tube(M, pts, rads, 4, C.barkDark, 10, 0);
+  }
+  // the back terrace, a step down behind the walkway, for the back rows to stand on
+  const bxs = []; for (let x = -14; x <= W + 14; x += 0.5) bxs.push(x);
+  const bzs = []; for (let z = -17; z <= ZB + 0.01; z += 0.8) bzs.push(z);
+  const bh = (x, z) => { const c = Math.floor(x), f = x - c, a = backTopG(c), b = backTopG(c + 1); return lerp(a, b, sstep(0, 1, f)) + 0.6 * fbm1(x * 0.3 + z * 0.5, 9) - sstep(ZB - 0.8, ZB, z) * 0.6; };
+  heightGrid(M, bxs, bzs, bh, C.grass.map((c) => c * 0.8), 1);
+  // floating mossy rocks for the slabs, with roots hanging under them
+  for (const s of SLABS) {
+    const cx = (s.x0 + s.x1) / 2, w = (s.x1 - s.x0) / 2 + 0.25;
+    ell(M, [cx, s.y1 - 0.5, -0.2], w, 1.25, 1.5, 40 + s.x0, C.rock, 0, 9, 14, 0.16, 0.6);
+    for (let k = 0; k < 5; k++) { const x = s.x0 + (k + 0.5 + (R() - 0.5) * 0.6) / 5 * (s.x1 - s.x0), z = -0.6 + R() * 1.0, len = 1.2 + R() * 2.2, pts = [], rads = [];
+      for (let u = 0; u <= 6; u++) { const t = u / 6; pts.push([x + Math.sin(t * 4 + k) * 0.2, s.y1 - 1.3 - t * len, z + Math.sin(t * 3 + k) * 0.15]); rads.push(0.035 * (1 - t * 0.6)); }
+      tube(M, pts, rads, 4, C.leafDeep, 3, 0); }
+  }
+  // planks: mossy wooden bridges with posts behind the play plane
+  for (const p of PLANKS) {
+    for (const [lz, lr] of [[-0.45, 0.3], [0.22, 0.27]]) { const pts = [], rads = [];
+      for (let k = 0; k <= 8; k++) { const t = k / 8; pts.push([p.x0 - 0.25 + t * (p.x1 - p.x0 + 0.5), p.y - lr + 0.02 + Math.sin(t * Math.PI) * -0.04, lz]); rads.push(lr * (0.9 + 0.1 * Math.sin(t * 9 + p.x0))); }
+      tube(M, pts, rads, 8, C.bark, 10, 0); }
+  }
+  // trees: a bent, tapering trunk with a flared root base, a few branches and a cloud of leaf clumps
+  const tree = (x, z, base, s, seed, opt = {}) => {
+    const Rt = rng(seed), h = (opt.h || 9) * s, r = 0.55 * s, pts = [], rads = [];
+    const bend = (Rt() - 0.5) * 1.6 * s;
+    for (let k = 0; k <= 14; k++) { const t = k / 14, y = base - 1 + t * (h + 1);
+      pts.push([x + bend * t * t + Math.sin(t * 5 + seed) * 0.12 * s, y, z + Math.sin(t * 3 + seed) * 0.2]);
+      rads.push(r * (1 - 0.45 * t) * (1 + 1.4 * Math.exp(-(y - base) * 2.2))); }
+    tube(M, pts, rads, lo ? 8 : 12, opt.dark ? C.barkDark : C.bark, 10, 0);
+    // roots
+    for (let k = 0; k < 4; k++) { const an = k / 4 * Math.PI * 2 + Rt(), rp = [], rr = [];
+      for (let u = 0; u <= 4; u++) { const t = u / 4; rp.push([x + Math.cos(an) * (0.3 + t * 1.3) * s, base + 0.5 * s * (1 - t) - 0.15, z + Math.sin(an) * (0.3 + t * 1.0) * s]); rr.push(0.22 * s * (1 - t * 0.8)); }
+      tube(M, rp, rr, 5, C.bark, 10, 0); }
+    const top = pts[pts.length - 1];
+    // branches
+    const nb = opt.branches === undefined ? 3 : opt.branches;
+    for (let k = 0; k < nb; k++) { const t0 = 0.55 + k * 0.12, i0 = Math.round(t0 * 14), p0 = pts[i0], dir = (k % 2 ? 1 : -1), bp = [], br = [];
+      for (let u = 0; u <= 5; u++) { const t = u / 5; bp.push([p0[0] + dir * t * 2.6 * s, p0[1] + t * 1.6 * s - t * t * 0.5, p0[2] + (Rt() - 0.5) * 0.4]); br.push(rads[i0] * 0.45 * (1 - t * 0.7)); }
+      tube(M, bp, br, 6, C.bark, 10, 0);
+      if (opt.canopy !== false) ell(M, bp[5], 1.4 * s, 1.2 * s, 1.3 * s, seed * 7 + k, k % 2 ? C.leaf : C.leafWarm, 3, lo ? 7 : 10, lo ? 10 : 14, 0.2); }
+    if (opt.canopy !== false) {
+      const n = opt.clumps || 11;
+      for (let k = 0; k < n; k++) { const an = Rt() * Math.PI * 2, d = Rt() * 2.4 * s;
+        ell(M, [top[0] + Math.cos(an) * d, top[1] - 0.4 * s + Rt() * 2.2 * s, top[2] + Math.sin(an) * d * 0.6], (1.3 + Rt() * 0.9) * s, (1.15 + Rt() * 0.6) * s, (1.3 + Rt() * 0.8) * s, seed * 13 + k, [C.leaf, C.leafDeep, C.leafWarm][k % 3], 3, lo ? 7 : 11, lo ? 10 : 16, 0.2); }
+      // vines hanging from the crown
+      for (let k = 0; k < (opt.vines || 4); k++) { const vx = top[0] + (Rt() - 0.5) * 3 * s, vz = top[2] + (Rt() - 0.5) * 1.2, len = 1.5 + Rt() * 3, vp = [], vr = [];
+        for (let u = 0; u <= 6; u++) { const t = u / 6; vp.push([vx + Math.sin(t * 2 + k) * 0.2, top[1] - 0.8 * s - t * len, vz]); vr.push(0.035); }
+        tube(M, vp, vr, 3, C.leafDeep, 3, 1); }
+    }
+    return top;
+  };
+  // back row of big trees on the back of the walkway: the row that slides past behind Clawd
+  for (const [x, z, s] of TREES_BACK) tree(x, z, groundH(x, z) - 0.2, s, Math.round(x * 10), { h: 10 });
+  // a second row further back on the terrace, and a third in the haze
+  for (let x = -8; x < W + 10; x += 9.5) { const z = -10.5 - h1(x) * 3; tree(x + h1(x * 3) * 3, z, bh(x, z) - 0.2, 1.1 + h1(x * 5) * 0.4, 300 + Math.round(x), { h: 11, vines: 2 }); }
+  // far land: ridges with rounded tree crowns, going back into the haze
+  const ridgeY = (x, base, amp, seed) => base + amp * (0.55 + 0.45 * fbm1(x * 0.035, seed)) + 0.6 * fbm1(x * 0.3, seed + 5);
+  const ridge = (z, base, amp, seed, col, step = 1.5) => {
+    let prev = null;
+    for (let x = -60; x <= 150; x += step) {
+      const y = ridgeY(x, base, amp, seed);
+      if (prev) quad(M, [prev[0], -14, z], [x, -14, z], [x, y, z], [prev[0], prev[1], z], [0, 0.35, 0.94], col, 7, 0);
+      if (prev) quad(M, [prev[0], prev[1], z], [x, y, z], [x, y - 0.5, z - 3], [prev[0], prev[1] - 0.5, z - 3], [0, 0.9, 0.4], col, 7, 0);
+      prev = [x, y];
+    }
+  };
+  ridge(-24, -1, 4, 21, C.far1); ridge(-42, -3, 9, 22, C.far2, 2.5); ridge(-75, -5, 16, 23, C.far3, 4);
+  for (let x = -40; x < 130; x += (lo ? 3.2 : 2.1) * (0.6 + h1(x * 1.7) * 0.9)) { const y = ridgeY(x, -1, 4, 21); ell(M, [x, y + 0.6 + h1(x * 3.1) * 1.6, -24 - h1(x * 4.3) * 2], 1.2 + h1(x) * 1.4, 1.4 + h1(x * 2) * 1.8, 1.2, 800 + Math.round(x * 3), C.far1, 7, 7, 10, 0.2); }
+  for (let x = -60; x < 150; x += lo ? 5 : 3.4) { const y = ridgeY(x, -3, 9, 22); ell(M, [x, y + 1.5, -42.5], 2.2, 2.4 + h1(x) * 1.4, 1.5, 900 + Math.round(x * 3), C.far2, 7, 6, 9, 0.18); }
+  // mossy rocks and mushrooms along the walkway
+  for (let i = 0; i < (lo ? 18 : 36); i++) {
+    const x = R() * W, z = R() < 0.6 ? lerp(ZB + 0.4, -1.5, R()) : lerp(0.9, ZF - 0.3, R()), s = 0.25 + R() * 0.45;
+    ell(M, [x, groundH(x, z) + s * 0.25, z], s * 1.3, s * 0.7, s, 1000 + i, C.rock, 0, 5, 8, 0.2);
+  }
+  for (let i = 0; i < (lo ? 25 : 60); i++) {
+    const x = R() * W, z = R() < 0.65 ? lerp(ZB + 0.4, -1.2, R()) : lerp(0.8, ZF - 0.25, R()), s = 0.08 + R() * 0.12, y = groundH(x, z);
+    box(M, x - s * 0.18, y - 0.05, z - s * 0.18, x + s * 0.18, y + s * 1.1, z + s * 0.18, C.stem, 9, 0);
+    ell(M, [x, y + s * 1.15, z], s * 0.9, s * 0.45, s * 0.9, 1500 + i, C.cap, 11, 4, 7, 0.1, 0.5);
+  }
+  // grass blades: thick tufts, longer at the back and front edges, leaning over the front lip
+  const blades = lo ? 2600 : 7000;
+  for (let i = 0; i < blades; i++) {
+    const x = -10 + R() * (W + 20), r = R();
+    const z = r < 0.5 ? lerp(ZB + 0.05, -0.9, Math.pow(R(), 0.8)) : r < 0.8 ? lerp(0.55, ZF - 0.2, R()) : lerp(ZF - 0.35, ZF + 0.02, R());
+    const y = groundH(x, z), edge = sstep(ZF - 0.5, ZF, z);
+    const hgt = lerp(0.12, 0.55, R()) * (1 + 0.7 * sstep(-2, -4.5, z) + 0.6 * edge), lean = (R() - 0.5) * 0.3, w = 0.03 + R() * 0.035;
+    const col = C.grass.map((c) => c * (0.7 + 0.45 * R()));
+    const a = [x - w, y - 0.02, z], b = [x + w, y - 0.02, z], c = [x + lean, y + hgt * (1 - edge * 0.4), z + edge * hgt * 0.8 + (R() - 0.5) * 0.1];
+    const ia = vtx(M, a, [0, 0.4, 1], col, 5, 0), ib = vtx(M, b, [0, 0.4, 1], col, 5, 0), ic = vtx(M, c, [0, 0.4, 1], col, 5, 1);
+    M.i.push(ia, ib, ic);
+  }
+  // the cottage near home, on the back of the walkway
+  const hx = 73.5, hz = -3.95, hb = 7;
+  box(M, hx - 1.8, hb - 0.3, hz - 1.25, hx + 1.8, hb + 2.2, hz + 1.25, C.plaster, 9, 0);
+  const rf = (a, b, c, d) => quad(M, a, b, c, d, norm(cross(sub(b, a), sub(d, a))), C.roof, 8, 0);
+  rf([hx - 2.05, hb + 2.1, hz + 1.5], [hx + 2.05, hb + 2.1, hz + 1.5], [hx + 2.05, hb + 3.7, hz], [hx - 2.05, hb + 3.7, hz]);
+  rf([hx + 2.05, hb + 2.1, hz - 1.5], [hx - 2.05, hb + 2.1, hz - 1.5], [hx - 2.05, hb + 3.7, hz], [hx + 2.05, hb + 3.7, hz]);
+  tri(M, [hx - 1.8, hb + 2.2, hz + 1.25], [hx - 1.8, hb + 3.6, hz], [hx - 1.8, hb + 2.2, hz - 1.25], C.plaster, 9, 0);
+  tri(M, [hx + 1.8, hb + 2.2, hz - 1.25], [hx + 1.8, hb + 3.6, hz], [hx + 1.8, hb + 2.2, hz + 1.25], C.plaster, 9, 0);
+  box(M, hx + 0.8, hb + 2.8, hz - 0.5, hx + 1.25, hb + 4.1, hz - 0.05, C.rock, 0, 0);
+  box(M, hx - 0.3, hb, hz + 1.26, hx + 0.3, hb + 1.3, hz + 1.3, C.woodDark, 2, 1);
+  for (const wx of [hx - 1.15, hx + 1.15]) box(M, wx - 0.32, hb + 0.85, hz + 1.26, wx + 0.32, hb + 1.55, hz + 1.31, [1.0, 0.72, 0.38], 6, 2.2, 'f');
+  // hedge at the end of the room
+  for (let z = ZB; z < ZF + 0.5; z += 1.1) ell(M, [85.2, 9.6, z], 1.5, 1.6, 1.2, 1900 + Math.round(z * 10), C.leafDeep, 3, 6, 9, 0.3);
+  // foreground: dark trunks between the camera and Clawd, and leafy bushes along the bottom edge
+  for (const x of [6, 24.5, 44, 64.5, 81]) tree(x, 5, -6, 1.3, 2000 + x, { h: 26, canopy: false, branches: 0, dark: true });
+  for (let i = 0; i < (lo ? 16 : 30); i++) { const x = -8 + i * (W + 16) / (lo ? 16 : 30) + R() * 2, y = groundH(Math.max(0, Math.min(W - 1, x)), ZF) - 1.2 - R() * 1.2;
+    ell(M, [x, y, 3.6 + R() * 1.6], 1.4 + R() * 1.0, 1.0 + R() * 0.6, 1.0, 2100 + i, i % 2 ? C.leafDeep : C.leaf, 3, 6, 9, 0.35); }
+  return { world: packMesh(M) };
+}
+
+// Clawd, rebuilt each frame from his state: a coral block with dark eyes, stubby arms and four legs
+function clawdMesh(g, a) {
+  const M = Mesh(), P = g.p;
+  const x = lerp(P.px, P.x, a) + TU.w / 2, y = lerp(P.py, P.y, a);
+  const walking = P.grounded && Math.abs(P.vx) > 0.5, ph = P.phase;
+  const yaw = P.face * 0.55, s = 1.08;
+  const bob = walking ? Math.abs(Math.sin(ph * Math.PI)) * 0.05 : Math.sin(g.t * 2.2) * 0.012;
+  const sq = P.land * 0.12 - P.squash * 0.1, bw = 0.92 * s * (1 + sq * 0.6), bh = 0.5 * s * (1 - sq), bd = 0.62 * s;
+  const legH = (P.grounded ? 0.16 : 0.1) * s, by = y + legH + bh / 2 + bob;
+  const cy = Math.cos(yaw), sy = Math.sin(yaw), at = (lx, ly, lz) => [x + lx * cy + lz * sy, by + ly, -lx * sy + lz * cy];
+  obox(M, at(0, 0, 0), bw, bh, bd, yaw, C.clawd, 4, 0);
+  // eyes on the front face
+  for (const ex of [-0.2, 0.2]) obox(M, at(ex * s, 0.06 * s, bd / 2 + 0.005), 0.09 * s, 0.14 * s, 0.03, yaw, C.eye, 4, 1);
+  // arms
+  const arm = P.grounded ? Math.sin(ph * Math.PI) * 0.03 : 0.08;
+  for (const sd of [-1, 1]) obox(M, at(sd * (bw / 2 + 0.07), -0.02 + (sd > 0 ? arm : -arm), 0), 0.16 * s, 0.13 * s, 0.22 * s, yaw, C.clawd, 4, 0);
+  // legs
+  for (let i = 0; i < 4; i++) {
+    const lx = [-0.33, -0.12, 0.12, 0.33][i] * s, lift = walking ? Math.max(0, Math.sin(ph * Math.PI + (i % 2) * Math.PI)) * 0.07 : 0;
+    obox(M, at(lx, -bh / 2 - legH / 2 + lift, 0.05), 0.09 * s, legH, 0.12 * s, yaw, C.clawd.map((c) => c * 0.8), 4, 0);
+  }
+  return packMesh(M);
+}
+
+// camera-facing glow sprites: wisps, Clawd's glow and trail, fireflies, lanterns, bursts, light shafts
+function glowMesh(g, a, camR, camU, lk) {
+  const M = Mesh();
+  const spr = (p, r, col, k, core = 0) => {
+    const R = camR.map((v) => v * r), U = camU.map((v) => v * r);
+    const c = (sx, sy) => [p[0] + R[0] * sx + U[0] * sy, p[1] + R[1] * sx + U[1] * sy, p[2] + R[2] * sx + U[2] * sy];
+    const i = vtx(M, c(-1, -1), [-1, -1, 0], col, k, core), j = vtx(M, c(1, -1), [1, -1, 0], col, k, core), l = vtx(M, c(1, 1), [1, 1, 0], col, k, core), m = vtx(M, c(-1, 1), [-1, 1, 0], col, k, core);
+    M.i.push(i, j, l, i, l, m);
+  };
+  const t = g.t, P = g.p;
+  const wispCol = mixv([1.0, 0.8, 0.48], [0.62, 0.9, 1.0], lk), wispCore = mixv([1, 0.95, 0.8], [0.9, 1, 1], lk);
+  for (const w of g.wisps) {
+    if (w.got >= 0) continue;
+    const y = w.y + Math.sin(t * 2 + w.x) * 0.12;
+    spr([w.x, y, 0.1], 1.3, wispCol, 0.75, 0); spr([w.x, y, 0.12], 0.24, wispCore, 1.6, 1);
+    for (let k = 0; k < 4; k++) { const an = t * 1.6 + k * 1.6 + w.x; spr([w.x + Math.cos(an) * 0.5, y + Math.sin(an * 1.3) * 0.35, 0.1 + Math.sin(an) * 0.3], 0.07, wispCore, 1.3, 1); }
+  }
+  // Clawd's glow and a short trail of light behind him
+  const cx = lerp(P.px, P.x, a) + TU.w / 2, cy = lerp(P.py, P.y, a) + 0.38;
+  spr([cx, cy, 0.4], 2.4, [1.0, 0.6, 0.38], 0.32 + 0.25 * lk, 0);
+  spr([cx, cy, 0.42], 0.75, [1.0, 0.8, 0.6], 0.35, 0);
+  for (let k = 0; k < g.trail.length; k++) { const [x, y, age] = g.trail[k], f = Math.max(0, 1 - (t - age) / 0.45); if (f <= 0) continue;
+    spr([x, y + 0.3, 0.3], 0.28 * f + 0.05, [1.0, 0.72, 0.45], 0.55 * f, 0); }
+  // cottage windows
+  for (const wx of [72.35, 74.65]) spr([wx, 8.2, -2.5], 1.1, [1, 0.7, 0.36], 0.35 + 0.5 * lk, 0);
+  // fireflies and motes in depth: gold at dusk, green-cyan at night
+  const fcol = mixv([1, 0.82, 0.5], [0.55, 1.0, 0.75], lk);
+  for (let i = 0; i < 90; i++) {
+    const z = lerp(-9, 3.5, h1(i * 3.3)), x0 = h1(i * 7.7) * (W + 10) - 5, sp = 0.12 + 0.3 * h1(i);
+    const x = x0 + Math.sin(t * sp + i) * 1.4, y = 3 + ((h1(i * 1.9) * 13 + t * sp * 0.5) % 13) + Math.sin(t * 1.3 + i) * 0.3;
+    if (Math.abs(x - g.cam.x) > 18) continue;
+    const blink = 0.5 + 0.5 * Math.sin(t * (1.2 + h1(i) * 2) + i);
+    spr([x, y, z], 0.06 + 0.05 * h1(i * 5), fcol, (0.6 + 0.9 * lk) * blink, 1);
+    if (h1(i * 9) > 0.7) spr([x, y, z], 0.45, fcol, 0.15 * blink * (0.5 + lk), 0);
+  }
+  // glowing mushroom caps at night
+  // light shafts through the canopy gaps: long soft quads leaning away from the light
+  const shaftCol = mixv([1.0, 0.72, 0.42], [0.45, 0.7, 1.0], lk);
+  for (const [sx, sz] of SHAFTS) {
+    if (Math.abs(sx - g.cam.x) > 22) continue;
+    const top = [sx - 2.2, 17, sz], bot = [sx + 2.6, TOP[Math.max(0, Math.min(W - 1, Math.round(sx + 2.6)))] - 0.2, sz + 1.5];
+    const k = (0.16 + 0.06 * Math.sin(t * 0.5 + sx)) * (1 - 0.35 * lk), w = 1.0 + 0.4 * h1(sx);
+    const d = sub(bot, top), side = norm(cross(d, [0, 0, 1])).map((v) => v * w);
+    const i0 = vtx(M, [top[0] - side[0] * 0.6, top[1] - side[1] * 0.6, top[2]], [-1, -1, 0], shaftCol, k, 2), i1 = vtx(M, [top[0] + side[0] * 0.6, top[1] + side[1] * 0.6, top[2]], [1, -1, 0], shaftCol, k, 2);
+    const i2 = vtx(M, [bot[0] + side[0] * 1.4, bot[1] + side[1] * 1.4, bot[2]], [1, 1, 0], shaftCol, k, 2), i3 = vtx(M, [bot[0] - side[0] * 1.4, bot[1] - side[1] * 1.4, bot[2]], [-1, 1, 0], shaftCol, k, 2);
+    M.i.push(i0, i1, i2, i0, i2, i3);
+  }
+  // bursts: wisp pick-ups, double-jump puffs, landing dust
+  for (const b of g.bursts) {
+    const age = t - b.t;
+    if (b.kind === 'wisp') { for (let k = 0; k < 14; k++) { const an = k / 14 * Math.PI * 2, r = age * 3.4; spr([b.x + Math.cos(an) * r, b.y + Math.sin(an) * r, 0.2], 0.13 * (1 - age), wispCore, 1.4 * Math.max(0, 1 - age), 1); } spr([b.x, b.y, 0.2], 2.2 * (1 - age), wispCol, 0.8 * Math.max(0, 1 - age), 0); }
+    else if (b.kind === 'puff') { for (let k = 0; k < 8; k++) { const an = Math.PI * (1.1 + k / 7 * 0.8), r = age * 2.4; spr([b.x + Math.cos(an) * r, b.y + Math.sin(an) * r * 0.5, 0.1], 0.12 * Math.max(0, 1 - age * 2), [1, 0.85, 0.7], 1.0 * Math.max(0, 1 - age * 2), 1); } }
+    else { for (let k = 0; k < 8; k++) { const d = k < 4 ? -1 : 1, r = age * 1.6 * (0.4 + (k % 4) * 0.25); spr([b.x + d * r, b.y + 0.08 + age * 0.4, 0.2 * (k % 4) - 0.3], 0.07, fcol, 0.8 * Math.max(0, 1 - age * 2.5), 1); } }
+  }
+  return packMesh(M);
+}
+
+// ---------------------------------------------------------------------------
+// the two looks Satej picked for 2.5D, lit the Ori way: light from behind, haze, glow
+// ---------------------------------------------------------------------------
+const LOOKS = {
+  dusk: {
+    sunCol: [1.45, 0.98, 0.58], fill: [0.42, 0.30, 0.34], sky: [0.50, 0.44, 0.58], gnd: [0.30, 0.22, 0.16], shade: [0.10, 0.07, 0.10], rim: [1.0, 0.66, 0.38],
+    fog: [0.88, 0.54, 0.40], fogHi: [0.58, 0.44, 0.62], fogNF: [18, 95], glowFog: [1.0, 0.62, 0.36],
+    skyTop: [0.24, 0.18, 0.42], skyHor: [0.98, 0.60, 0.36], skyLow: [0.85, 0.48, 0.40], cloud: [1.0, 0.62, 0.55], sunSky: [-0.3, 0.07, -1], glow: [1.0, 0.58, 0.26], disc: [1.25, 1.05, 0.75], stars: 0.15,
+    grassA: [0.30, 0.40, 0.12], grassB: [0.70, 0.76, 0.26], leafK: [1.0, 0.95, 0.85], pool: 0.88, lightK: 1.0, capGlow: 0.0,
+    gain: [1.03, 1.0, 0.96], lift: [0.035, 0.02, 0.04], vig: [0.62, 0.52, 0.62], sat: 1.12, bloom: 0.9,
+  },
+  blue: {
+    sunCol: [0.55, 0.78, 1.35], fill: [0.12, 0.22, 0.42], sky: [0.20, 0.32, 0.62], gnd: [0.06, 0.12, 0.16], shade: [0.02, 0.05, 0.10], rim: [0.45, 0.75, 1.1],
+    fog: [0.16, 0.32, 0.78], fogHi: [0.08, 0.16, 0.48], fogNF: [16, 90], glowFog: [0.26, 0.48, 0.98],
+    skyTop: [0.03, 0.06, 0.24], skyHor: [0.12, 0.28, 0.74], skyLow: [0.10, 0.22, 0.56], cloud: [0.24, 0.40, 0.82], sunSky: [0.32, 0.16, -1], glow: [0.3, 0.48, 0.95], disc: [0.9, 0.97, 1.1], stars: 1.0,
+    grassA: [0.05, 0.22, 0.16], grassB: [0.16, 0.62, 0.42], leafK: [0.55, 0.85, 0.85], pool: 0.8, lightK: 1.9, capGlow: 1.0,
+    gain: [0.92, 1.0, 1.08], lift: [0.01, 0.02, 0.05], vig: [0.45, 0.52, 0.72], sat: 1.15, bloom: 1.25,
+  },
+};
+const blueAt = (x) => sstep(48, 64, x);
+const SUNDIR = norm([-0.38, 0.62, -0.69]);   // the key light comes from behind, low and to the left: rims and backlit leaves
+
+function frame(g, lookKey, Wpx, Hpx, a) {
+  const P = g.p, cam = { x: lerp(g.cam.px, g.cam.x, a), y: lerp(g.cam.py, g.cam.y, a) };
+  const lk = lookKey === 'dusk' ? 0 : lookKey === 'blue' ? 1 : blueAt(cam.x);
+  const L = {}; for (const k in LOOKS.dusk) L[k] = typeof LOOKS.dusk[k] === 'number' ? lerp(LOOKS.dusk[k], LOOKS.blue[k], lk) : mixv(LOOKS.dusk[k], LOOKS.blue[k], lk);
+  const sway = Math.sin(g.t * 0.35) * 0.15;
+  const eye = [cam.x - 0.4 + sway, cam.y + 4.0, 19.5], at = [cam.x, cam.y + 0.45, -1.2];
+  const NEAR = 0.3, FAR = 260;
+  const V = lookAt(eye, at, [0, 1, 0]), Pm = persp(38 * Math.PI / 180, Wpx / Hpx, NEAR, FAR), VP = mul4(Pm, V);
+  const camR = [V[0], V[4], V[8]], camU = [V[1], V[5], V[9]];
+  const SM = 2048, ext = 28;
+  const lc = [cam.x, cam.y + 2, -2];
+  const LV0 = lookAt([lc[0] + SUNDIR[0] * 60, lc[1] + SUNDIR[1] * 60, lc[2] + SUNDIR[2] * 60], lc, [0, 1, 0]);
+  const tx = 2 * ext / SM, o = xf(LV0, [0, 0, 0]);
+  const snapX = o[0] - Math.round(o[0] / tx) * tx, snapY = o[1] - Math.round(o[1] / tx) * tx;
+  const LP = ortho(-ext + snapX, ext + snapX, -ext * 0.8 + snapY, ext * 0.8 + snapY, 1, 140), LVP = mul4(LP, LV0);
+  const cx = lerp(P.px, P.x, a) + TU.w / 2, cy = lerp(P.py, P.y, a) + 0.4;
+  let pls = [[cx, cy + 0.6, 0.9, 6.0, 1.15 * L.lightK, 0.68 * L.lightK, 0.42 * L.lightK]];
+  const wl = mixv([1.1, 0.82, 0.5], [0.55, 0.95, 1.2], lk);
+  for (const w of g.wisps) if (w.got < 0) pls.push([w.x, w.y, 0.4, 4.2, wl[0] * L.lightK, wl[1] * L.lightK, wl[2] * L.lightK]);
+  pls.push([73.5, 8.2, -1.8, 4.5, 1.2 * (0.4 + 0.6 * lk), 0.8 * (0.4 + 0.6 * lk), 0.4 * (0.4 + 0.6 * lk)]);
+  pls = pls.map((p) => [Math.abs(p[0] - cam.x), p]).sort((u, v) => u[0] - v[0]).slice(0, 8).map((u) => u[1]);
+  const PL = [], PC = [];
+  for (let i = 0; i < 8; i++) { const p = pls[i] || [0, -99, 0, 0, 0, 0, 0]; PL.push(p[0], p[1], p[2], p[3]); PC.push(p[4], p[5], p[6], 0); }
+  const scene = {
+    uVP: VP, uLVP: LVP, uInvVP: inv4(VP), uCam: eye, uTime: g.t, uTexel: 1 / SM,
+    uSunDir: SUNDIR, uSunCol: L.sunCol, uFill: L.fill, uSkyCol: L.sky, uGndCol: L.gnd, uShade: L.shade, uRim: L.rim, uFogCol: L.fog, uFogHi: L.fogHi, uFog: L.fogNF, uGlowFog: L.glowFog,
+    uGrassA: L.grassA, uGrassB: L.grassB, uLeafK: L.leafK, uCapGlow: L.capGlow, uPool: [cx, cy, 0, L.pool], uPL: PL, uPC: PC,
+    uSkyTop: L.skyTop, uSkyHor: L.skyHor, uSkyLow: L.skyLow, uCloud: L.cloud, uSunSky: norm(L.sunSky), uGlow: L.glow, uDisc: L.disc, uStars: L.stars,
+  };
+  const focus = Math.hypot(eye[0] - cx, eye[1] - cy, eye[2] - 0);
+  return {
+    lk, VP, shadow: { uLVP: LVP }, scene,
+    dyn: { clawd: clawdMesh(g, a), glow: glowMesh(g, a, camR, camU, lk) },
+    post: [{ prog: 'post', u: { uRes: [Wpx, Hpx], uGain: L.gain, uLift: L.lift, uVig: L.vig, uSat: L.sat, uBloom: L.bloom, uTime: g.t, uNF: [NEAR, FAR], uFocus: focus, uDof: g.dof === false ? 0 : 1 } }],
+  };
+}
+// the world x under a screen point, on Clawd's plane (for the mouse)
+function pointerX(VP, sx, sy) {
+  const I = inv4(VP), n = xf(I, [sx, sy, -1]), f = xf(I, [sx, sy, 1]), k = n[2] / (n[2] - f[2]);
+  return n[0] + (f[0] - n[0]) * k;
+}
+
+// ---------------------------------------------------------------------------
+// shaders (GLSL ES 3.00, for WebGL2; the same text runs in the video renderer)
+// ---------------------------------------------------------------------------
+const NOISE = `
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) { vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3. - 2. * f);
+  return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y); }
+float fbm(vec2 p) { float a = 0., m = .5; for (int i = 0; i < 4; i++) { a += m * noise(p); p *= 2.03; m *= .5; } return a; }
+`;
+const HEAD = '#version 300 es\nprecision highp float;\n';
+const FULL = HEAD + `out vec2 vUV; void main() { vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); vUV = p; gl_Position = vec4(p * 2. - 1., 0., 1.); }`;
+const SH = {
+  shadow: {
+    vs: HEAD + `layout(location = 0) in vec3 aP;
+uniform mat4 uLVP;
+void main() { gl_Position = uLVP * vec4(aP, 1.); }`,
+    fs: HEAD + `out vec4 oC; void main() { oC = vec4(1.); }`,
+  },
+  sky: {
+    vs: FULL,
+    fs: HEAD + NOISE + `in vec2 vUV; out vec4 oC;
+uniform mat4 uInvVP; uniform vec3 uCam, uSkyTop, uSkyHor, uSkyLow, uCloud, uSunSky, uGlow, uDisc; uniform float uStars, uTime;
+void main() {
+  vec4 a = uInvVP * vec4(vUV * 2. - 1., 1., 1.); vec3 d = normalize(a.xyz / a.w - uCam);
+  float e = d.y;
+  vec3 c = mix(uSkyHor, uSkyTop, smoothstep(-.06, .2, e)); c = mix(c, uSkyLow, smoothstep(-.05, -.2, e));
+  float az = atan(d.x, -d.z);
+  float cl = smoothstep(.48, .8, fbm(vec2(az * 3.5 + uTime * .004, e * 18.))) * smoothstep(-.04, .03, e) * smoothstep(.26, .05, e);
+  c = mix(c, uCloud, cl * .5);
+  float sd = max(dot(d, uSunSky), 0.);
+  c += uGlow * (pow(sd, 60.) * .55 + pow(sd, 8.) * .3 + pow(sd, 2.) * .08);
+  c = mix(c, uDisc, smoothstep(.9975, .9982, sd));
+  vec2 sp = vec2(az, e) * 140.; vec2 id = floor(sp);
+  float st = step(.986, hash(id)) * smoothstep(-.02, .12, e) * (.55 + .45 * sin(uTime * 2. + hash(id + 3.) * 40.));
+  st *= smoothstep(.35, .0, length(fract(sp) - .5));
+  c += st * uStars * (1. - cl);
+  oC = vec4(c, 1.);
+}`,
+  },
+  world: {
+    vs: HEAD + `layout(location = 0) in vec3 aP; layout(location = 1) in vec3 aN; layout(location = 2) in vec3 aC; layout(location = 3) in vec2 aM;
+uniform mat4 uVP, uLVP; uniform float uTime;
+out vec3 vW; out vec3 vN; out vec3 vC; out vec2 vM; out vec4 vL;
+void main() {
+  vec3 p = aP;
+  if (aM.x > 4.5 && aM.x < 5.5) { float s = sin(uTime * 1.5 + p.x * .7 + p.z * .5) * .6 + sin(uTime * 3.1 + p.x * 2.1) * .2; p.x += s * .11 * aM.y; p.z += s * .03 * aM.y; }
+  if (aM.x > 2.5 && aM.x < 3.5) { float s = sin(uTime * .9 + p.x * .35 + p.y * .25); p.x += s * .06 * (aM.y > .5 ? 3. : 1.); }
+  vW = p; vN = aN; vC = aC; vM = aM;
+  vL = uLVP * vec4(p + aN * .06, 1.);
+  gl_Position = uVP * vec4(p, 1.);
+}`,
+    fs: HEAD + NOISE + `in vec3 vW; in vec3 vN; in vec3 vC; in vec2 vM; in vec4 vL; out vec4 oC;
+uniform sampler2D uShadow;
+uniform vec3 uSunDir, uSunCol, uFill, uSkyCol, uGndCol, uShade, uRim, uFogCol, uFogHi, uGlowFog, uCam, uGrassA, uGrassB, uLeafK, uSunSky;
+uniform vec2 uFog; uniform vec4 uPool; uniform float uTexel, uTime, uCapGlow;
+uniform vec4 uPL[8]; uniform vec4 uPC[8];
+float shadowAt() {
+  vec3 p = vL.xyz / vL.w * .5 + .5;
+  if (p.x < 0. || p.x > 1. || p.y < 0. || p.y > 1. || p.z > 1.) return 1.;
+  float s = 0.;
+  vec2 o[8] = vec2[8](vec2(-.94, -.4), vec2(.94, -.77), vec2(-.1, -.93), vec2(.34, .9), vec2(-.6, .55), vec2(.72, .2), vec2(.1, .05), vec2(-.35, -.1));
+  for (int i = 0; i < 8; i++) s += (p.z - .0007 > texture(uShadow, p.xy + o[i] * uTexel * 2.6).r) ? 0. : 1.;
+  return s * .125;
+}
+void main() {
+  vec3 n = normalize(vN); float mat = vM.x; vec3 alb = vC; float ao = 1., wrap = 0., spec = 0., trans = 0.;
+  vec3 V = normalize(uCam - vW);
+  if (mat < .5) {                       // mossy rock: moss on whatever faces up
+    alb *= mix(.75, 1.12, fbm(vW.xy * 2.3 + vW.z));
+    float moss = smoothstep(.2, .65, n.y + (fbm(vW.xz * 3.) - .5) * .5);
+    if (vM.y > 50.) {                   // the walkway's earth bank: darker the further below the lip
+      float below = vM.y - 100. - vW.y;
+      alb *= mix(.7, 1.05, fbm(vec2(vW.x * 1.5, vW.y * 4.)));
+      ao = clamp(1. - below * .32, .12, 1.);
+      alb = mix(alb, uGrassA * .8, smoothstep(.45, .05, below) * .8);
+    } else {
+      alb = mix(alb, mix(uGrassA, uGrassB, fbm(vW.xz * 4.)) * .7, moss);
+      trans = moss * .12;
+    }
+  } else if (mat < 1.5) {               // ground: grass and moss on top, earth on slopes
+    vec3 grass = mix(uGrassA, uGrassB, fbm(vW.xz * 1.4) * .7 + fbm(vW.xz * 6.) * .3);
+    float steep = smoothstep(.72, .45, n.y);
+    vec3 earth = vec3(.26, .20, .20) * mix(.7, 1.1, fbm(vec2(vW.x * 2., vW.y * 5.)));
+    alb = mix(grass, earth, steep * .75 * smoothstep(.35, .6, fbm(vW.xz * 2.5 + vW.y)));
+    alb *= 1. - steep * .3;
+    alb *= 1. - .18 * smoothstep(.55, .8, fbm(vW.xz * .8 + 7.));
+    trans = (1. - steep) * .35; wrap = .3;
+  } else if (mat < 2.5) {               // wood
+    vec2 uv = abs(n.y) > .5 ? vW.xz : (abs(n.z) > .5 ? vW.xy : vW.zy);
+    if (vM.y > .5) uv = uv.yx;
+    float gr = noise(vec2(uv.x * 1.3, uv.y * 26.)) * .6 + noise(vec2(uv.x * 4., uv.y * 60.)) * .4;
+    alb *= mix(.62, 1.15, gr);
+    alb *= 1. - .45 * (1. - smoothstep(.0, .025, abs(fract(uv.x * .9) - .5) - .47));
+    if (n.y > .5) alb = mix(alb, uGrassA * 1.1, smoothstep(.5, .75, fbm(vW.xz * 3.)) * .8);
+  } else if (mat < 3.5) {               // leaves: clumps of leaves with dark gaps, light comes through from behind
+    vec3 an = abs(n); an /= an.x + an.y + an.z;
+    float cl = (fbm(vW.xy * 4.) * an.z + fbm(vW.zy * 4.) * an.x + fbm(vW.xz * 4.) * an.y) * .65
+             + (noise(vW.xy * 13.) * an.z + noise(vW.zy * 13.) * an.x + noise(vW.xz * 13.) * an.y) * .35;
+    float leafy = smoothstep(.28, .62, cl);
+    alb *= mix(.62, 1.12, leafy) * uLeafK;
+    alb *= 1. + .25 * smoothstep(.2, .9, n.y);
+    wrap = .6; trans = .8 * leafy;
+  } else if (mat < 4.5) {               // Clawd
+    wrap = .35; spec = .25;
+  } else if (mat < 5.5) {               // grass blades
+    alb = mix(uGrassA * .55, uGrassB * 1.15, vM.y) * (alb / vec3(.6, .72, .26));
+    n = normalize(vec3(0., 1., .5)); ao = mix(.5, 1., vM.y); wrap = .5; trans = vM.y;
+  } else if (mat > 6.5 && mat < 7.5) {  // far land
+    alb *= mix(.85, 1.1, fbm(vW.xy * .25));
+  } else if (mat > 7.5 && mat < 8.5) {  // roof tiles
+    vec2 q = vec2(vW.x, vW.y * 1.4 + vW.z) / vec2(.45, .25); q.x += step(1., mod(floor(q.y), 2.)) * .5;
+    vec2 f = fract(q); float m = 1. - smoothstep(.02, .08, min(min(f.x, 1. - f.x), min(f.y, 1. - f.y)) * .45);
+    alb *= mix(.75, 1.1, hash(floor(q))); alb = mix(alb, alb * .5, m);
+    alb = mix(alb, uGrassA, smoothstep(.55, .8, fbm(vW.xy * 2.)) * .6);
+  } else if (mat > 8.5 && mat < 9.5) {  // plaster, stems
+    alb *= mix(.86, 1.06, fbm(vW.xy * 2.5));
+  } else if (mat > 9.5 && mat < 10.5) { // bark: long ridges up the trunk, moss on the sunny side
+    float ridge = noise(vec2((vW.x + vW.z) * 5., vW.y * .5)) * .7 + noise(vec2((vW.x - vW.z) * 11., vW.y * 1.4)) * .3;
+    alb *= mix(.55, 1.15, ridge);
+    alb = mix(alb, uGrassA * 1.2, smoothstep(.15, .7, dot(n, vec3(-.4, .5, -.2)) + (fbm(vW.xy * 2.) - .5)) * .55);
+  }
+  float sh = shadowAt();
+  vec3 L = uSunDir;
+  float nl = dot(n, L);
+  float dif = max((nl + wrap) / (1. + wrap), 0.) * sh;
+  float hem = n.y * .5 + .5;
+  vec3 amb = mix(uGndCol, uSkyCol, hem) * ao;
+  vec3 fillD = normalize(vec3(.25, .45, 1.));
+  vec3 col = alb * (amb * .8 + uSunCol * dif * .85 + uFill * max(dot(n, fillD), 0.) * ao);
+  // light coming through leaves and grass from behind
+  float back = pow(max(dot(-V, L), 0.), 3.);
+  col += alb * uSunCol * trans * (.25 + 1.1 * back) * (.35 + .65 * sh);
+  // a little warmth around Clawd, rather than darkness elsewhere
+  float pd = length((vW.xy - uPool.xy) * vec2(1., 1.3)) + abs(vW.z) * .25;
+  col *= mix(uPool.w, 1.05, smoothstep(12., 3., pd));
+  vec3 H = normalize(L + V);
+  col += uSunCol * pow(max(dot(n, H), 0.), 20.) * spec * sh;
+  for (int i = 0; i < 8; i++) {
+    vec3 d = uPL[i].xyz - vW; float r = uPL[i].w; float dd = length(d);
+    float k = max(0., 1. - dd / max(r, .001)); k *= k;
+    float lam = max(dot(n, d / max(dd, .001)), 0.) * .8 + .2;
+    col += alb * uPC[i].rgb * k * lam * (1. + trans * .6);
+  }
+  // rim light from the sky behind
+  float rim = pow(1. - max(dot(n, V), 0.), 2.5) * (.4 + .6 * max(dot(n, vec3(L.x, 0., L.z) * -1. + vec3(0., .3, 0.)), 0.) + .3);
+  col += uRim * rim * (mat > 3.5 && mat < 4.5 ? .5 : .22) * (.4 + .6 * sh) * ao;
+  if (mat > 5.5 && mat < 6.5) col = alb * vM.y;
+  if (mat > 10.5) col += alb * uCapGlow * .9;      // mushroom caps glow at night
+  // foreground: dark and soft (the depth blur does the rest), not black
+  float fg = smoothstep(2.6, 3.6, vW.z);
+  col = mix(col, uShade * (.55 + rim * .9) + alb * uShade * 1.5, fg * .9);
+  // coloured haze with distance, brightest toward the light
+  float dist = length(uCam - vW);
+  float f = smoothstep(uFog.x, uFog.y, dist);
+  vec3 fogc = mix(uFogCol, uFogHi, clamp((vW.y - 2.) / 24., 0., 1.));
+  fogc = mix(fogc, uGlowFog, pow(max(dot(-V, uSunSky), 0.), 6.) * .5);
+  col = mix(col, fogc, f * (1. - fg) * .92);
+  // low mist in the dip and over the back terrace
+  float mist = smoothstep(2.5, -.5, vW.y) * smoothstep(-1., -6., vW.z) * .5;
+  col = mix(col, fogc, mist * (1. - fg));
+  oC = vec4(col, 1.);
+}`,
+  },
+  glow: {
+    vs: HEAD + `layout(location = 0) in vec3 aP; layout(location = 1) in vec3 aN; layout(location = 2) in vec3 aC; layout(location = 3) in vec2 aM;
+uniform mat4 uVP; out vec2 vQ; out vec3 vC; out vec2 vM;
+void main() { vQ = aN.xy; vC = aC; vM = aM; gl_Position = uVP * vec4(aP, 1.); }`,
+    fs: HEAD + `in vec2 vQ; in vec3 vC; in vec2 vM; out vec4 oC;
+void main() {
+  float a;
+  if (vM.y > 1.5) { a = pow(1. - vQ.x * vQ.x, 2.) * smoothstep(-1., -.6, vQ.y) * (1. - smoothstep(.2, 1., vQ.y)) ; }
+  else { float r = length(vQ); if (r > 1.) discard; a = vM.y > .5 ? smoothstep(1., .15, r) : exp(-r * r * 3.2) * (1. - r); }
+  oC = vec4(vC * a * vM.x, 0.);
+}`,
+  },
+  post: {
+    vs: FULL,
+    fs: HEAD + NOISE + `in vec2 vUV; out vec4 oC;
+uniform sampler2D uTex, uDepth; uniform vec2 uRes, uNF; uniform vec3 uGain, uLift, uVig; uniform float uSat, uBloom, uTime, uFocus, uDof;
+vec3 T(vec2 p) { return texture(uTex, p).rgb; }
+float lu(vec3 c) { return dot(c, vec3(.299, .587, .114)); }
+float dist(vec2 p) { float d = texture(uDepth, p).r * 2. - 1.; return 2. * uNF.x * uNF.y / (uNF.y + uNF.x - d * (uNF.y - uNF.x)); }
+float coc(float z) { return max(smoothstep(uFocus - 3.5, uFocus - 8., z), smoothstep(uFocus + 14., uFocus + 60., z) * .75); }
+void main() {
+  vec2 px = 1. / uRes, uv = vUV;
+  // edge smoothing (FXAA-style)
+  vec3 cM = T(uv), cNW = T(uv + vec2(-1, -1) * px), cNE = T(uv + vec2(1, -1) * px), cSW = T(uv + vec2(-1, 1) * px), cSE = T(uv + vec2(1, 1) * px);
+  float lM = lu(cM), lNW = lu(cNW), lNE = lu(cNE), lSW = lu(cSW), lSE = lu(cSE);
+  float lMin = min(lM, min(min(lNW, lNE), min(lSW, lSE))), lMax = max(lM, max(max(lNW, lNE), max(lSW, lSE)));
+  vec2 dir = vec2(-((lNW + lNE) - (lSW + lSE)), ((lNW + lSW) - (lNE + lSE)));
+  float red = max((lNW + lNE + lSW + lSE) * .03125, 1. / 128.);
+  dir = clamp(dir / (min(abs(dir.x), abs(dir.y)) + red), -8., 8.) * px;
+  vec3 A = .5 * (T(uv + dir * (1. / 3. - .5)) + T(uv + dir * (2. / 3. - .5)));
+  vec3 B = A * .5 + .25 * (T(uv - dir * .5) + T(uv + dir * .5));
+  float lB = lu(B);
+  vec3 c = (lB < lMin || lB > lMax) ? A : B;
+  // depth blur: the near foreground and the far distance go soft, Clawd's plane stays sharp
+  float k = coc(dist(uv)) * uDof;
+  if (k > .02) {
+    float rad = k * 9. * uRes.y / 720.; vec3 acc = c; float wsum = 1.;
+    for (int i = 0; i < 16; i++) { float an = float(i) * 2.39996, r = sqrt(float(i) + .5) / 4.; vec2 o = vec2(cos(an), sin(an)) * r * rad * px;
+      float kk = coc(dist(uv + o)); float w = clamp(kk * 1.5, .1, 1.); acc += T(uv + o) * w; wsum += w; }
+    c = mix(c, acc / wsum, smoothstep(.02, .25, k));
+  }
+  // bloom: a tight glow and a wide one
+  vec3 bl = vec3(0.), bw = vec3(0.);
+  for (int i = 0; i < 12; i++) { float an = float(i) * 2.39996; vec2 dd = vec2(cos(an), sin(an));
+    float r1 = (2. + float(i) * 1.4) * 1.6, r2 = (8. + float(i) * 5.) * 1.6;
+    bl += max(T(uv + dd * r1 * px) - .62, 0.); bw += max(T(uv + dd * r2 * px) - .58, 0.); }
+  c += (bl / 12. * 1.3 + bw / 12. * .8) * uBloom;
+  // grade: gain, lifted shadows, saturation, a gentle painted grain, soft vignette
+  c = c * uGain + uLift;
+  float l = lu(c); c = mix(vec3(l), c, uSat);
+  c *= 1. + (fbm(uv * uRes / 80.) - .5) * .05;
+  float v = smoothstep(1.2, .3, length((uv - .5) * vec2(1.2, 1.)));
+  c *= mix(uVig, vec3(1.), v);
+  c += (hash(uv * uRes + fract(uTime * 7.) * 100.) - .5) * .02;
+  c = c / (1. + max(c - 1., 0.) * .6);
+  oC = vec4(c, 1.);
+}`,
+  },
+};
+// the draw list: the shadow pass first, then the scene, then the post pass
+const SHADOW_DRAWS = [{ mesh: 'world' }, { dyn: 'clawd' }];
+const DRAWS = [
+  { prog: 'sky', count: 3, depthTest: false, depthWrite: false },
+  { prog: 'world', mesh: 'world' },
+  { prog: 'world', dyn: 'clawd' },
+  { prog: 'glow', dyn: 'glow', blend: 'add', depthWrite: false },
+];
+return { W, TOP, TU, DT, VS, LOOKS, LOOK_KEYS: ['auto', 'dusk', 'blue'], SH, DRAWS, SHADOW_DRAWS, SHADOW_SIZE: 2048, solidAt, plankAt, PLANKS, WISPS, newGame, step, build: buildWorld, frame, pointerX, blueAt };
+}
+/*ENGINE-END*/
+
+// ---- page: plays the room and draws it with WebGL2, the same way look-test/render-room25d.py does (with PAGE=grove-25d.html) ----
+(function () {
+  const E = makeRoom();
+  const cv = document.getElementById('view'), busy = document.getElementById('busy'), stage = document.getElementById('stage');
+  addEventListener('error', (e) => { busy.style.display = 'flex'; busy.textContent = 'The trial stopped with an error: ' + (e.message || e.error) + '. A screenshot of this helps.'; });
+  const gl = cv.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: false });
+  if (!gl) { busy.textContent = 'This browser has no WebGL2, so the trial cannot run here.'; return; }
+  const qs = new URLSearchParams(location.search);
+  const askedLook = (qs.get('look') || '').toLowerCase();
+  let look = E.LOOK_KEYS.indexOf(askedLook) > 0 ? askedLook : 'auto';
+  let quality = qs.get('q') === 'low' ? 'low' : 'high';
+  document.getElementById('q').value = quality;
+
+  const progs = {};
+  function compile(type, src) {
+    const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    return s;
+  }
+  for (const k in E.SH) {
+    const p = gl.createProgram();
+    gl.attachShader(p, compile(gl.VERTEX_SHADER, E.SH[k].vs)); gl.attachShader(p, compile(gl.FRAGMENT_SHADER, E.SH[k].fs));
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(k + ': ' + gl.getProgramInfoLog(p));
+    const u = {};
+    for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) {
+      const info = gl.getActiveUniform(p, i), name = info.name.replace(/\[0\]$/, '');
+      u[name] = { loc: gl.getUniformLocation(p, info.name), type: info.type, size: info.size };
+    }
+    progs[k] = { p, u };
+  }
+  const SETF = { [gl.FLOAT]: 'uniform1fv', [gl.FLOAT_VEC2]: 'uniform2fv', [gl.FLOAT_VEC3]: 'uniform3fv', [gl.FLOAT_VEC4]: 'uniform4fv' };
+  function setUniforms(pr, vals) {
+    for (const name in pr.u) {
+      if (!(name in vals)) continue;
+      const m = pr.u[name], v = vals[name];
+      if (m.type === gl.FLOAT_MAT4) gl.uniformMatrix4fv(m.loc, false, v);
+      else if (m.type === gl.INT || m.type === gl.SAMPLER_2D || m.type === gl.BOOL) gl.uniform1i(m.loc, v);
+      else gl[SETF[m.type]](m.loc, typeof v === 'number' ? [v] : v);
+    }
+  }
+  // meshes: 11 floats a vertex (position, normal, colour, material + extra), 32-bit indices
+  function upload(m, vao) {
+    vao = vao || { vao: gl.createVertexArray(), vb: gl.createBuffer(), ib: gl.createBuffer(), n: 0 };
+    gl.bindVertexArray(vao.vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, vao.vb); gl.bufferData(gl.ARRAY_BUFFER, m.v, gl.DYNAMIC_DRAW);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, vao.ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, m.i, gl.DYNAMIC_DRAW);
+    for (const [loc, size, off] of [[0, 3, 0], [1, 3, 12], [2, 3, 24], [3, 2, 36]]) { gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 44, off); }
+    gl.bindVertexArray(null);
+    vao.n = m.i.length;
+    return vao;
+  }
+  const empty = gl.createVertexArray();
+  let statics = null; const dyn = {};
+
+  function tex(w, h, internal, format, type, filter) {
+    const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, internal, w, h, 0, format, type, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return t;
+  }
+  // the shadow map: depth only
+  let SM = 0, shadowTex = null, shadowFbo = null;
+  function makeShadow() {
+    const want = quality === 'low' ? 1024 : E.SHADOW_SIZE; if (want === SM) return; SM = want;
+    if (shadowTex) gl.deleteTexture(shadowTex);
+    shadowTex = tex(SM, SM, gl.DEPTH_COMPONENT24, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, gl.NEAREST);
+    shadowFbo = shadowFbo || gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, shadowTex, 0);
+  }
+  // the scene: colour texture + depth renderbuffer, then one post pass to the screen
+  let Wp = 0, Hp = 0, sceneTex = null, sceneDepth = null, sceneFbo = null;
+  function resize() {
+    const r = cv.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, quality === 'low' ? 1 : 1.5);
+    let w = Math.round(r.width * dpr), h = Math.round(r.height * dpr);
+    const cap = quality === 'low' ? 960 : 1700; if (w > cap) { h = Math.round(h * cap / w); w = cap; }
+    if (w === Wp && h === Hp) return;
+    Wp = cv.width = w; Hp = cv.height = h;
+    if (sceneTex) gl.deleteTexture(sceneTex); if (sceneDepth) gl.deleteTexture(sceneDepth);
+    sceneTex = tex(w, h, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR);
+    sceneDepth = tex(w, h, gl.DEPTH_COMPONENT24, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, gl.NEAREST);
+    sceneFbo = sceneFbo || gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, sceneFbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, sceneTex, 0);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, sceneDepth, 0);
+  }
+  let lastVP = null;
+  function draw(game, alpha) {
+    resize(); makeShadow();
+    game.dof = quality !== 'low';
+    const f = E.frame(game, look, Wp, Hp, alpha); lastVP = f.VP;
+    for (const k in f.dyn) dyn[k] = upload(f.dyn[k], dyn[k]);
+    const meshOf = (d) => (d.mesh ? statics[d.mesh] : dyn[d.dyn]);
+    // shadow pass
+    gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFbo); gl.viewport(0, 0, SM, SM);
+    gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
+    gl.useProgram(progs.shadow.p); setUniforms(progs.shadow, f.shadow);
+    for (const d of E.SHADOW_DRAWS) { const m = meshOf(d); if (!m || !m.n) continue; gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES, m.n, gl.UNSIGNED_INT, 0); }
+    // scene
+    gl.bindFramebuffer(gl.FRAMEBUFFER, sceneFbo); gl.viewport(0, 0, Wp, Hp);
+    gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, shadowTex); gl.activeTexture(gl.TEXTURE0);
+    for (const d of E.DRAWS) {
+      const pr = progs[d.prog]; gl.useProgram(pr.p); setUniforms(pr, Object.assign({ uShadow: 2 }, f.scene));
+      if (d.blend === 'add') { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); } else gl.disable(gl.BLEND);
+      if (d.depthTest === false) gl.disable(gl.DEPTH_TEST); else gl.enable(gl.DEPTH_TEST);
+      gl.depthMask(d.depthWrite !== false);
+      if (d.count) { gl.bindVertexArray(empty); gl.drawArrays(gl.TRIANGLES, 0, d.count); continue; }
+      const m = meshOf(d); if (!m || !m.n) continue;
+      gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES, m.n, gl.UNSIGNED_INT, 0);
+    }
+    gl.depthMask(true); gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); gl.bindVertexArray(empty);
+    // post
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, Wp, Hp);
+    for (const p of f.post) {
+      const pr = progs[p.prog]; gl.useProgram(pr.p);
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, sceneDepth);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, sceneTex);
+      setUniforms(pr, Object.assign({}, p.u, { uTex: 0, uDepth: 1 }));
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE0);
+    return f;
+  }
+  function build() {
+    busy.style.display = 'flex'; busy.textContent = 'Building the room…';
+    setTimeout(() => {
+      const M = E.build(quality);
+      if (statics) for (const k in statics) { gl.deleteBuffer(statics[k].vb); gl.deleteBuffer(statics[k].ib); gl.deleteVertexArray(statics[k].vao); }
+      statics = {}; for (const k in M) statics[k] = upload(M[k]);
+      busy.style.display = 'none';
+    }, 30);
+  }
+
+  // ---- input: keys, touch buttons, and the mouse scheme from the live game ----
+  const input = { left: false, right: false, jumpHeld: false, jumpPressed: false, mouseDir: 0 };
+  const KEYMAP = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'jump', KeyW: 'jump', Space: 'jump' };
+  let game = E.newGame();
+  const lookName = { auto: 'Follows the walk: painted dusk, then blue hour near home', dusk: 'Painted dusk', blue: 'Blue hour' };
+  function setLook(k) { look = k; document.querySelectorAll('[data-look]').forEach((b) => b.classList.toggle('on', b.dataset.look === k)); document.getElementById('lookName').textContent = lookName[k]; }
+  setLook(look);
+  addEventListener('keydown', (e) => {
+    const act = KEYMAP[e.code];
+    if (act || e.code === 'KeyR' || e.code === 'KeyL') e.preventDefault();
+    if (e.repeat) return;
+    if (act === 'left') input.left = true;
+    if (act === 'right') input.right = true;
+    if (act === 'jump') { input.jumpHeld = true; input.jumpPressed = true; }
+    if (e.code === 'KeyR') game = E.newGame();
+    if (e.code === 'KeyL') setLook(E.LOOK_KEYS[(E.LOOK_KEYS.indexOf(look) + 1) % E.LOOK_KEYS.length]);
+  });
+  addEventListener('keyup', (e) => {
+    const act = KEYMAP[e.code];
+    if (act === 'left') input.left = false;
+    if (act === 'right') input.right = false;
+    if (act === 'jump') input.jumpHeld = false;
+  });
+  // mouse: hold the left button to walk toward the pointer, stopping under it; the right (or middle) button jumps
+  const MOUSE_NEAR = 3 / 16, MOUSE_RESUME = 12 / 16;
+  const mouse = { sx: 0, sy: 0, down: false, armed: true, walk: false, jump: false, arrived: false };
+  function onMouse(e) {
+    if (e.pointerType !== 'mouse') return;
+    const r = cv.getBoundingClientRect(); mouse.sx = (e.clientX - r.left) / r.width * 2 - 1; mouse.sy = 1 - (e.clientY - r.top) / r.height * 2;
+    const b = e.buttons;
+    if (b === 0) mouse.armed = true;
+    else if (!mouse.down && e.target.closest && (e.target.closest('.bar') || e.target.closest('.tbtn'))) mouse.armed = false;
+    mouse.down = b !== 0;
+    const walk = mouse.armed && (b & 1) !== 0, jump = mouse.armed && (b & 6) !== 0;
+    if (walk && !mouse.walk) mouse.arrived = false;
+    if (jump && !mouse.jump) { input.jumpHeld = true; input.jumpPressed = true; }
+    if (!jump && mouse.jump) input.jumpHeld = false;
+    mouse.walk = walk; mouse.jump = jump;
+  }
+  function mouseLetGo() { if (mouse.jump) input.jumpHeld = false; mouse.down = mouse.walk = mouse.jump = false; mouse.armed = true; input.mouseDir = 0; }
+  for (const t of ['pointerdown', 'pointermove', 'pointerup']) addEventListener(t, onMouse, true);
+  addEventListener('pointercancel', (e) => { if (e.pointerType === 'mouse') mouseLetGo(); }, true);
+  addEventListener('blur', mouseLetGo);
+  stage.addEventListener('contextmenu', (e) => e.preventDefault());
+  function steerMouse() {
+    if (!mouse.walk || !lastVP) { input.mouseDir = 0; return; }
+    const P = game.p, target = E.pointerX(lastVP, mouse.sx, mouse.sy), dx = target - (P.x + E.TU.w / 2);
+    const slide = P.vx * P.vx / (2 * (P.grounded ? E.TU.groundFriction : E.TU.airFriction));
+    if (mouse.arrived) { if (Math.abs(dx) > MOUSE_RESUME) mouse.arrived = false; }
+    else if (Math.abs(dx) <= slide + MOUSE_NEAR && P.vx * dx >= 0) mouse.arrived = true;
+    input.mouseDir = mouse.arrived ? 0 : Math.sign(dx);
+  }
+  const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+  const bindTouchBtn = (id, down, up) => {
+    const el = document.getElementById(id);
+    const press = (e) => { e.preventDefault(); el.classList.add('held'); down(); };
+    const release = (e) => { e.preventDefault(); el.classList.remove('held'); up(); };
+    el.addEventListener('pointerdown', press); el.addEventListener('pointerup', release); el.addEventListener('pointercancel', release); el.addEventListener('pointerleave', release);
+    el.addEventListener('contextmenu', (e) => e.preventDefault());
+  };
+  bindTouchBtn('tLeft', () => { input.left = true; }, () => { input.left = false; });
+  bindTouchBtn('tRight', () => { input.right = true; }, () => { input.right = false; });
+  bindTouchBtn('tJump', () => { input.jumpHeld = true; input.jumpPressed = true; }, () => { input.jumpHeld = false; });
+  if (isTouch) document.getElementById('touch').classList.add('on');
+  document.querySelectorAll('[data-look]').forEach((b) => b.addEventListener('click', () => setLook(b.dataset.look)));
+  document.getElementById('restart').onclick = () => { game = E.newGame(); };
+  document.getElementById('q').onchange = (e) => { quality = e.target.value; Wp = 0; build(); };
+
+  // ---- loop: fixed 60 Hz simulation, drawing in between ----
+  const countEl = document.getElementById('count'), fpsEl = document.getElementById('fps');
+  let acc = 0, last = performance.now(), frames = 0, fpsT = last;
+  function loop(now) {
+    requestAnimationFrame(loop);
+    if (!statics) { last = now; return; }
+    acc = Math.min(acc + (now - last) / 1000, 0.25); last = now;
+    while (acc >= E.DT) { steerMouse(); E.step(game, input); input.jumpPressed = false; acc -= E.DT; }
+    draw(game, acc / E.DT);
+    countEl.textContent = game.count;
+    frames++; if (now - fpsT > 1000) { fpsEl.textContent = Math.round(frames * 1000 / (now - fpsT)) + ' fps'; frames = 0; fpsT = now; }
+  }
+  build();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

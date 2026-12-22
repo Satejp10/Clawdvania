@@ -3,7 +3,7 @@
 // that would leave the page on its loading screen or stop it mid-game. It can't check the shaders
 // or what's drawn (look-test/render-room25d.py compiles and draws those with real OpenGL).
 //
-//   node look-test/check-room25d.js
+//   node look-test/check-room25d.js            (PAGE=grove-25d.html node look-test/check-room25d.js for the grove trial)
 'use strict';
 if (process.argv[2] === undefined) {
   const { execFileSync } = require('child_process');
@@ -16,7 +16,7 @@ if (process.argv[2] === undefined) {
   process.exit(bad ? 1 : 0);
 }
 const fs = require('fs');
-const h = fs.readFileSync(require('path').join(__dirname, 'room-25d.html'), 'utf8');
+const h = fs.readFileSync(require('path').join(__dirname, process.env.PAGE || 'room-25d.html'), 'utf8');   // PAGE=grove-25d.html for the grove trial
 const s = h.slice(h.indexOf('<script>') + 8, h.lastIndexOf('</script>'));
 const listeners = {};
 const el = () => ({ style: {}, dataset: {}, classList: { toggle() {}, add() {}, remove() {} }, addEventListener() {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: 1280, height: 720 }), textContent: '', value: '' });
