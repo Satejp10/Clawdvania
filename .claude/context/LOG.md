@@ -518,3 +518,10 @@ Entry format:
 - did: `index.html` is now the three-looks game, labelled v0.5. v0.4 moved to `v04.html` (title "Clawdvania v0.4 (one look)"); `looks.html` redirects to the main page. README gains the L key and the v0.4 backup; CLAUDE.md's facts and FEATURES updated.
 - checked: `verify.js index.html --baseline v04.html` PASS (6 checks, 0 differences); `mouse-check.js` PASS on both; all shaders parse. The looks themselves have been seen only on the owner's computer.
 - open: speed and picture on a phone.
+
+## 2026-12-22 — A playable 2.5D room in depth
+
+- asked: the owner said the live game and the first 2.5D trial "doesnt feel much different from the earlier. When I said 2.5 D this is what I meant", with a Swordigo clip; then suggested reading bursts of 20 to 30 frames over 3 to 4 seconds.
+- did: `look-test/room-25d.html`, one playable room of 3D blocks: camera tilted down about 13 degrees so block tops show, a deep walkway, a colonnade on its back edge, a taller row further back, dark foreground pillars, a shadow map and a light pool that follows Clawd. Painted dusk turns into blue hour near the cottage. Keys, touch and the v0.5 mouse scheme. `render-room25d.js` (scripted run) and `render-room25d.py` (OpenGL) make `review/room-25d/auto.mp4`, stills and `compare-v05.jpg`. Plan in `plans/room-25d.md`.
+- checked: `check-room25d.js` passes for seven start-up addresses and a few seconds of keys and mouse; the scripted run reaches the cottage in 10.6 s with 5 of 7 wisps; shaders compile and draw under Mesa. Two rounds of own review on contact sheets and frame bursts (pulled the camera back, cut floating tree blobs and a heavy foreground beam, purpler sky at the top, darker blue-hour grass, camera rises less on jumps).
+- open: the owner's look in a browser and on a phone; whether this is the 2.5D he means.
