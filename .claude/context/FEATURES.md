@@ -103,7 +103,10 @@ canyon, root ledges, mesa, valley and Clawd as 3D models under a side-on perspec
 painted dusk, blue hour, thick oil and a new toon outline look. Videos, stills, `compare.jpg`
 and `grid.mp4` are in `review/look-test-25d/`. Swordigo is only the idea; none of its art is
 used. Merged 2026-12-21 (PR #35). The live page stuck on its loading screen because of a
-start-up bug; fixed in a follow-up draft PR, checked by `look-test/check-25d.js`. `index.html`, `looks.html` and `look-test/index.html` are unchanged.
+start-up bug; fixed in PR #36 (merged 2026-12-21), checked by `look-test/check-25d.js`.
+**Picked 2026-12-21:** "paited dusk and blue hour seems to be the waay" for 2.5D (thick oil and
+toon outline are out for 2.5D). Asked whether 2.5D should become the main game: "Keep it a
+trial". The game stays 2D.
 
 ### A WebGL pass on the look and the animation
 
