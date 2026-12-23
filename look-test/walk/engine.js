@@ -67,7 +67,7 @@ function xf(M, p) { const w = M[3] * p[0] + M[7] * p[1] + M[11] * p[2] + M[15]; 
 const W = LV.width, ZB = LV.zb, ZF = LV.zf;
 const TOP = new Array(W).fill(0), KIND = new Array(W).fill('g');
 for (const [x0, x1, top, kind] of LV.ground) for (let x = x0; x < x1; x++) { TOP[x] = top; KIND[x] = kind || 'g'; }
-const SLABS = LV.slabs || [], PLANKS = LV.planks || [], WISPS = LV.wisps || [], START = LV.start;
+const SLABS = LV.slabs || [], PLANKS = LV.planks || [], WISPS = LV.exits || LV.own === undefined ? LV.wisps || [] : LV.wisps.slice(0, LV.own), START = LV.start;
 const BENCH = LV.bench || null, HOUSE = LV.house || null, DOOR_X = LV.door === undefined ? Infinity : LV.door, LANTERNS = LV.lanterns || [];
 const SHAFTS = LV.shafts || [], TREES_BACK = LV.treesBack || [];
 // keys and locks (Hollow Knight's abilities and Dark Souls' shortcuts), as level data:
@@ -95,9 +95,23 @@ let OPEN = {};                                               // the opened gates
 let HAS = {};
 // veils: curtains of dark that only the wisp dash goes through: [{ x0, x1, y0, y1 }], solid otherwise. Keep two free tiles on
 // each side. DASHING is whether the game being stepped is in a dash (set in step())
+// winds: [{ x0, x1, y0, y1, v }], columns of rising air: they carry him up while he glides, and hold him at the top
+// bounces: [{ x0, x1, y }], springy mushroom caps: landing on one throws him up, twice as high as a jump
+const WINDS = LV.winds || [], BOUNCES = LV.bounces || [];
+const windAt = (x, y) => { for (const w of WINDS) if (x >= w.x0 && x < w.x1 && y >= w.y0 && y < w.y1) return w; return null; };
 const VEILS = LV.veils || []; let DASHING = false;
 const inVeil = (x, y, w, h) => { for (const v of VEILS) if (x + w > v.x0 && x < v.x1 && y + h > v.y0 && y < v.y1) return v; return null; };
 const KILL_Y = LV.killY ?? Math.min(...TOP) - 4;                         // fall below this and he's put back where he last stood
+// garden: [[x, y, z], ...], where each wisp he has brought home settles, in this order (g.home of them; the page counts them)
+// The finale (g.finale: once every wisp is home, he sits on the bench over the valley): a light rises from each, and they stay
+// in the sky as Clawd himself (g.stars)
+const GARDEN = LV.garden || [];
+const FIGURE = (() => { const P = [], line = (x0, y0, x1, y1, n) => { for (let i = 0; i < n; i++) P.push([x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n]); };
+  line(-1, 0.55, 1, 0.55, 14); line(1, 0.55, 1, -0.55, 8); line(1, -0.55, -1, -0.55, 14); line(-1, -0.55, -1, 0.55, 8);                  // the block
+  for (const s of [-1, 1]) { line(s * 1.12, 0.12, s * 1.5, 0.12, 3); line(s * 1.5, 0.12, s * 1.5, -0.2, 3); line(s * 1.5, -0.2, s * 1.12, -0.2, 3); }   // his claws
+  for (const x of [-0.72, -0.26, 0.26, 0.72]) line(x, -0.62, x * 1.06, -1.02, 5);                                                      // four legs
+  for (const x of [-0.42, 0.42]) { line(x - 0.16, 0.24, x + 0.17, -0.09, 5); line(x - 0.16, -0.08, x + 0.10, 0.18, 4); }                     // and his eyes, crossed
+  return P; })();
 // regions: each has an id, an x range and its own feel (undergrowth, trees, grass, flowers, sound)
 const REGIONS = LV.regions;
 const regionAt = (x) => { for (const r of REGIONS) if (x < r.x1) return r; return REGIONS[REGIONS.length - 1]; };
@@ -129,6 +143,7 @@ const TU = {
   wallSlide: 40 / 16, wallJumpMult: 0.98, wallJumpVx: 155 / 16, wallLock: 0.13, wallCoyote: 0.09,
   airJumps: 1, airJumpMult: 0.86, coyote: 0.10, buffer: 0.12, w: 14 / 16, h: 10 / 16,
   dashSpeed: 23, dashTime: 0.15, dashRest: 0.26,   // the wisp dash: straight ahead, once in the air until he touches ground, a wall or water
+  bounce: 1.5,
   glideFall: 2.0,   // with the leaf glide: hold jump after the double jump and he falls this slowly (tiles/s)
 };
 const GRAV = 2 * TU.apex / (TU.tApex * TU.tApex), JUMPV = 2 * TU.apex / TU.tApex, DT = 1 / 60;
@@ -187,7 +202,7 @@ function step(g, inp) {
     else inp = { left: false, right: false, jumpHeld: false, jumpPressed: false, mouseDir: 0 };
   } else if (g.mode === 'end') {
     g.endT += DT;
-    const cx = P.x + TU.w / 2, dx = (HOUSE ? HOUSE.x : cx) - cx;
+    const cx = P.x + TU.w / 2, dx = (HOUSE && !g.finale ? HOUSE.x : cx) - cx;
     inp = { left: dx < -0.12, right: dx > 0.12, jumpHeld: false, jumpPressed: false, mouseDir: 0 };
     if (Math.abs(dx) < 0.3) inp.left = inp.right = false;
   } else if (g.mode === 'exit') {
@@ -259,8 +274,10 @@ function step(g, inp) {
   if (swim) P.vy = clamp(P.vy * 0.985, -2.2, JUMPV);
   if (P.wall && P.vy < -TU.wallSlide) P.vy = -TU.wallSlide;
   // the leaf glide: holding jump on the way down once the double jump is spent
-  const glide = !!g.has.glide && !P.grounded && !P.wall && P.vy < 0 && P.air === 0 && inp.jumpHeld && g.mode === 'play';
-  if (glide && P.vy < -TU.glideFall) P.vy = Math.max(P.vy * 0.82, -TU.glideFall);   // eases into the float in a few frames
+  const wind = WINDS.length ? windAt(P.x + TU.w / 2, P.y) : null;
+  const glide = !!g.has.glide && !P.grounded && !P.wall && (P.vy < 0 || (P.gliding && !!wind)) && P.air === 0 && inp.jumpHeld && g.mode === 'play';
+  if (glide && wind) P.vy += (wind.v * Math.min(1, (wind.y1 - P.y) / 2.5) - P.vy) * 0.09 + gr * DT;
+  else if (glide && P.vy < -TU.glideFall) P.vy = Math.max(P.vy * 0.82, -TU.glideFall);   // eases into the float in a few frames
   if (glide && !P.gliding) g.events.push({ k: 'glide' });
   P.gliding = glide;
   if (P.vy < -TU.maxFall) P.vy = -TU.maxFall;
@@ -285,6 +302,7 @@ function step(g, inp) {
     if (P.vy < 0) { P.y = Math.floor(P.y) + 1; P.grounded = true; } else P.y = Math.floor(P.y + TU.h) - TU.h - 1e-4;
     P.vy = 0;
   } else if (P.vy <= 0 && P.drop <= 0) {
+    for (let i = 0; i < BOUNCES.length; i++) { const b = BOUNCES[i]; if (P.x + TU.w > b.x0 && P.x < b.x1 && oldY >= b.y - 1e-4 && P.y < b.y) { P.y = b.y; P.vy = JUMPV * TU.bounce; P.air = TU.airJumps; P.dashes = 1; P.buffer = 0; P.held = false; P.gliding = false; P.footY = b.y; A.sqV += 7; A.takeoff = g.t; (g.sprung = g.sprung || {})[i] = g.t; g.bursts.push({ x: P.x + TU.w / 2, y: P.y, t: g.t, kind: 'puff' }); g.events.push({ k: 'bounce' }); break; } }
     for (const pl of PLANKS) if ((!pl.needs || HAS[pl.needs]) && P.x + TU.w > pl.x0 && P.x < pl.x1 && oldY >= pl.y - 1e-4 && P.y < pl.y) { P.y = pl.y; P.vy = 0; P.grounded = true; }
   }
   if (P.grounded) {
@@ -340,7 +358,8 @@ function step(g, inp) {
   const ey = fy - C.y, falling = !P.grounded && !P.wall && below > 0.8;
   C.y += ey * Math.min(0.3, (P.grounded ? 0.06 : falling ? 0.085 : 0.05) + 0.05 * Math.max(0, Math.abs(ey) - 1.5));
   C.x = clamp(C.x, 6.5, W - 6.5);
-  const zoomT = g.mode === 'title' ? 1.75 : A.sitting ? 1.9 : g.mode === 'end' ? 0.82 : 1 + 0.16 * sstep(3, 12, falling ? below : 0);   // a long way down: a wider view
+  if (g.finale && g.mode === 'end') C.y += (P.y + 1.6 + 3 * sstep(1.2, 7, g.endT) - C.y) * 0.05;   // he looks up, and so do we
+  const zoomT = g.finale && g.mode === 'end' ? 1.9 : g.mode === 'title' ? 1.75 : A.sitting ? 1.9 : g.mode === 'end' ? 0.82 : 1 + 0.16 * sstep(3, 12, falling ? below : 0);   // a long way down: a wider view
   C.zoom += (zoomT - C.zoom) * (A.sitting ? 0.012 : g.mode === 'end' ? 0.01 : 0.03);
   C.lift += ((g.mode === 'title' ? 2.5 : A.sitting ? 3.2 : 0) - C.lift) * 0.02;
   C.dive += (diveAt(P.y) - C.dive) * 0.04;
@@ -562,7 +581,9 @@ function bigShroom(M, x, y, z, s, seed, cap) {
 }
 // beyond the ends the land rises in soft terraces (Clawd is stopped at the edge by code, not by these)
 const colTopG = (x) => (x < 0 ? TOP[0] + Math.min(9, Math.floor(-x / 2.2)) : x >= W ? TOP[W - 1] + Math.min(9, Math.floor((x - W + 1) / 2.2)) : TOP[x]);
-const backTopG = (x) => Math.min(colTopG(x - 1), colTopG(x), colTopG(x + 1)) - 1.3;
+// a slab with land: true is ground with a cave under it: the land behind it stands as high as its top
+const LAND = SLABS.filter((s) => s.land), landTop = (x) => { for (const s of LAND) if (x >= s.x0 && x < s.x1) return s.y1; return colTopG(x); };
+const backTopG = (x) => Math.min(landTop(x - 1), landTop(x), landTop(x + 1)) - 1.3;
 // the ground's height: the tile tops, with rounded upper corners and filleted lower corners,
 // and soft mounds away from Clawd's line (z = 0), where they can't throw his feet off
 function groundH(x, z) {
@@ -654,6 +675,7 @@ function buildWorld(q) {
   for (let i = 0; i < fxs.length - 1; i++) {
     const x0 = fxs[i], x1 = fxs[i + 1], b0 = 0.18 * fbm1(x0 * 0.9, 6), b1 = 0.18 * fbm1(x1 * 0.9, 6);
     quad(M, [x0, BANK_LOW, ZF + b0], [x1, BANK_LOW, ZF + b1], [x1, groundH(x1, ZF), ZF + b1], [x0, groundH(x0, ZF), ZF + b0], [0, 0, 1], C.earth, 0, 100 + groundH((x0 + x1) / 2, ZF));
+    quad(M, [x0, groundH(x0, ZF), ZF + b0], [x1, groundH(x1, ZF), ZF + b1], [x1, groundH(x1, ZF) + 0.01, ZF - 0.12], [x0, groundH(x0, ZF) + 0.01, ZF - 0.12], [0, 0.8, 0.6], C.grass.map((c) => c * 0.5), 1, 0);   // closes the lip: the sky showed through as thin bright dashes
   }
   for (let i = 0; i < (lo ? 110 : 250); i++) {
     const x = -10 + R() * (W + 20), y0 = groundH(x, ZF) - 0.2, len = 0.6 + R() * 1.8, pts = [], rads = [];
@@ -690,7 +712,7 @@ function buildWorld(q) {
     const bend = (Rt() - 0.5) * 1.6 * s;
     for (let k = 0; k <= 14; k++) { const t = k / 14, y = base - 1 + t * (h + 1);
       pts.push([x + bend * t * t + Math.sin(t * 5 + seed) * 0.12 * s, y, z + Math.sin(t * 3 + seed) * 0.2]);
-      rads.push(r * (1 - 0.45 * t) * (1 + 1.4 * Math.exp(-(y - base) * 2.2))); }
+      rads.push(r * (1 - 0.45 * t) * (1 + 1.4 * Math.exp(-Math.max(0, y - base) * 2.2))); }
     tube(M, pts, rads, lo ? 8 : 12, opt.dark ? C.barkDark : C.bark, 10, 0);
     // roots
     for (let k = 0; k < 4; k++) { const an = k / 4 * Math.PI * 2 + Rt(), rp = [], rr = [];
@@ -716,9 +738,11 @@ function buildWorld(q) {
     }
     return top;
   };
+  // where things grow: the ground, or the top of a slab with grass: true over it
+  const TURF = SLABS.filter((s) => s.grass), plantH = (x, z) => { for (const s of TURF) if (x > s.x0 && x < s.x1) return s.y1 - 0.06; return groundH(x, z); };
   // back row of big trees on the back of the walkway: the row that slides past behind Clawd
   for (const [x, z, s] of TREES_BACK) {
-    const style = regionAt(x).trees; tree(x, z, groundH(x, z) - 0.2, s, Math.round(x * 10), style === 'lone' ? { h: 8, clumps: 14, vines: 1 } : style === 'cool' ? { h: 9, cool: true, vines: 2, clumps: 8 } : { h: 10 }); }
+    const style = regionAt(x).trees; tree(x, z, plantH(x, z) - 0.2, s, Math.round(x * 10), style === 'lone' ? { h: 8, clumps: 14, vines: 1 } : style === 'cool' ? { h: 9, cool: true, vines: 2, clumps: 8 } : { h: 10 }); }
   // a second row further back on the terrace (none where the valley opens at the overlook), and a third in the haze
   if (!LV.cave) for (let x = -8; x < W + 10; x += 9.5) { const xx = x + h1(x * 3) * 3, z = -10.5 - h1(x) * 3;
     if (vistaK(xx) > 0.2 || (regionAt(xx).trees === 'lone' && h1(x * 7) > 0.45)) continue;
@@ -757,8 +781,6 @@ function buildWorld(q) {
   for (const sl of SLABS) { if (sl.hidden || sl.needs) continue; for (let k = 0; k < 6; k++) { const x = sl.x0 + 0.3 + R() * (sl.x1 - sl.x0 - 0.6), z = -1.2 + R() * 2; mossPad(M, [x, sl.y1 - 0.05, z], 0.4 + R() * 0.3, 0.3 + R() * 0.2, 4000 + sl.x0 * 10 + k); }
     shrooms(M, sl.x1 - 0.5, sl.y1 - 0.02, -0.9, 4, 0.16, 4100 + sl.x0); }
   for (const p of PLANKS) if (!p.hidden && !p.needs) for (let x = p.x0; x < p.x1; x += 0.8) mossPad(M, [x + R() * 0.4, p.y - 0.06, -0.55 + R() * 0.2], 0.22 + R() * 0.15, 0.16, 4200 + Math.round(x * 10));
-  // where things grow: the ground, or the top of a slab with grass: true over it
-  const TURF = SLABS.filter((s) => s.grass), plantH = (x, z) => { for (const s of TURF) if (x > s.x0 && x < s.x1) return s.y1 - 0.06; return groundH(x, z); };
   const drowned = (x, y) => !!LV.sea && x > LV.sea.x0 && x < LV.sea.x1 && y < LV.sea.top;
   // ferns: fronds fanning out at the back of the walkway
   for (let i = 0; i < (lo ? 70 : 160); i++) {
@@ -872,7 +894,7 @@ function animate(g, dir) {
   if (A.idle > 2.2 && g.mode === 'play') yawT = P.face * 0.22 + Math.sin(A.idle * 0.35) * 0.12;   // he turns to look at you
   if (P.wall && !P.grounded) yawT = -P.wall * 0.95;
   if (A.sitting) yawT = Math.PI - 0.3;
-  if (g.mode === 'end' && HOUSE && Math.abs(HOUSE.x - (P.x + TU.w / 2)) < 0.4) yawT = Math.PI;
+  if (g.mode === 'end' && HOUSE && !g.finale && Math.abs(HOUSE.x - (P.x + TU.w / 2)) < 0.4) yawT = Math.PI;
   let dy = yawT - A.yaw; if (dy > Math.PI) dy -= 2 * Math.PI; if (dy < -Math.PI) dy += 2 * Math.PI;
   A.yaw += dy * (P.grounded ? 0.16 : 0.1);
   // the legs: a phase that advances with distance, so planted feet don't slide; steps make a sound
@@ -916,8 +938,8 @@ const CLAWD_SCALE = 1.22;   // how big he's drawn (his physics box is unchanged)
 // where Clawd is drawn: his physics box, plus the walk into the cottage at the end
 function clawdPos(g, a) {
   const P = g.p, x = lerp(P.px, P.x, a) + TU.w / 2, y = lerp(P.py, P.y, a);
-  const inK = g.mode === 'end' ? easeIO((g.endT - 1.3) / 1.6) : 0;
-  return { x, y, z: HOUSE ? lerp(0, HOUSE.z + 1.05, inK) : 0, fade: g.mode === 'end' ? 1 - easeIO((g.endT - 2.4) / 0.7) : 1 };
+  const inK = g.mode === 'end' && !g.finale ? easeIO((g.endT - 1.3) / 1.6) : 0;
+  return { x, y, z: HOUSE ? lerp(0, HOUSE.z + 1.05, inK) : 0, fade: g.mode === 'end' && !g.finale ? 1 - easeIO((g.endT - 2.4) / 0.7) : 1 };
 }
 // the ghost paths, and how far each has come into being since he got what shows it (0..1, one after the other from the left)
 const GHOSTLY = PLANKS.concat(SLABS).filter((p) => p.needs);
@@ -943,6 +965,17 @@ function critter(M, g, c) {
   }
 }
 // what moves in the level besides Clawd: gates and drawbridges, levers, abilities waiting to be picked up
+// a springy mushroom from the ground at y0 with the top of its cap at y1; q: how far it is pressed (1) or drawn up (-1)
+function springCap(M, x, y0, y1, r, q, col, seed) {
+  const dome = r * (0.62 - 0.24 * q), rr = r * (1 + 0.14 * q), yc = y1 - dome, n = 20, pts = [], rads = [];
+  for (let k = 0; k <= 6; k++) { const u = k / 6; pts.push([x + Math.sin(u * 2.4 + seed) * 0.12 + 0.05 * q * Math.sin(u * 3), lerp(y0 - 0.1, yc + 0.1, u), -0.25]); rads.push(r * (0.2 + 0.12 * (1 - u) ** 3) * (1 + 0.12 * q)); }
+  tube(M, pts, rads, 8, C.stem, 9, 0);
+  const ring = (P, m, e, shade, out) => { const base = M.v.length / VS; P.forEach(([pr, h], j) => { for (let i = 0; i <= n; i++) { const a = i / n * 6.2832, up = out * (j / (P.length - 1)); vtx(M, [x + Math.cos(a) * pr, yc + h, -0.25 + Math.sin(a) * pr * 0.9], norm([Math.cos(a) * (1 - Math.abs(up)), up || 0.01, Math.sin(a) * (1 - Math.abs(up))]), shade(j, i), m, e); } });
+    for (let j = 0; j < P.length - 1; j++) for (let i = 0; i < n; i++) { const p = base + j * (n + 1) + i, k = p + n + 1; M.i.push(p, k, p + 1, p + 1, k, k + 1); } };
+  const D = []; for (let j = 0; j <= 7; j++) { const a = j / 7 * Math.PI / 2; D.push([rr * Math.cos(a) + 0.001, dome * Math.sin(a) - 0.12 * r * (1 - Math.sin(a))]); }
+  ring(D, 11, 0, (j, i) => { const spot = h1(j * 7.3 + i * 3.1 + seed) > 0.84 ? 1.6 : 1; return col.map((v) => Math.min(1, v * spot * (0.42 + 0.06 * j))); }, 1);
+  ring([[rr * 1.02, -0.12 * r], [rr * 0.5, 0.05], [r * 0.18, 0.08]], 6, 0.6, (j, i) => col.map((v) => v * (i % 2 ? 1 : 0.45) * (1 - 0.25 * j)), -1);
+}
 function propsMesh(M, g, a) {
   const t = g.t;
   for (const gt of GATES) {
@@ -984,6 +1017,8 @@ function propsMesh(M, g, a) {
       rbox(M, [lx + ld[0] * 0.92, base[1] + 0.35 + ld[1] * 0.92, -0.9], 0.2, 0.2, 0.2, rotZ(-la), C.cap, 6, 0);
     }
   }
+  // springy caps: pressed flat as he lands, then wobbling back
+  BOUNCES.forEach((b, i) => { const x = (b.x0 + b.x1) / 2; if (Math.abs(x - g.cam.x) > 30) return; const s = t - ((g.sprung || {})[i] ?? -99), q = s < 1.4 ? Math.cos(s * 21) * Math.exp(-s * 4.2) : 0.025 * Math.sin(t * 1.4 + i * 2); springCap(M, x, TOP[Math.floor(x)], b.y - 0.16 * Math.max(0, q), (b.x1 - b.x0) / 2 + 0.25, q, b.col || C.capTeal, i); });
   // veils: a few sheets of drifting dark, thinning out at the sides; they part where he goes through (material 17 in the shader)
   VEILS.forEach((v, i) => { const since = t - ((g.veils || {})[i] ?? -99), k = since < 0.06 ? since / 0.06 : 1 - sstep(0.35, 1.5, since), mid = (v.x0 + v.x1) / 2, w = (v.x1 - v.x0) / 2 + 1.1;
     for (let j = 0; j < 7; j++) { const z = -4.4 + j * 0.62, o = Math.sin(j * 2.1) * 0.3, id = i * 7 + j, y0 = v.y0 - 0.1, y1 = v.y1 + 0.2, b = [[mid - w + o, y0, z], [mid + w + o, y0, z], [mid + w + o, y1, z], [mid - w + o, y1, z]].map((p, q) => vtx(M, p, [0, 0, 1], [k, q === 1 || q === 2 ? 1 : 0, j / 6], 17, id + (q > 1 ? 0.9 : 0))); M.i.push(b[0], b[1], b[2], b[0], b[2], b[3]); } });
@@ -1111,7 +1146,7 @@ function followerPos(g, k, n, cx, cy, cz) {
   const lag = 0.45 * clamp(-g.p.vx / TU.runMax, -1, 1);
   return [cx + Math.cos(an) * r * 1.15 + lag, cy + 0.75 + Math.sin(an * 1.3) * 0.45 + 0.1 * Math.sin(t * 2.3 + k), cz - 1.1 - 0.5 * (0.5 + 0.5 * Math.sin(an))];
 }
-function glowMesh(g, a, camR, camU, lk) {
+function glowMesh(g, a, camR, camU, lk, eye) {
   const M = Mesh();
   const spr = (p, r, col, k, core = 0) => {
     const R = camR.map((v) => v * r), U = camU.map((v) => v * r);
@@ -1138,9 +1173,24 @@ function glowMesh(g, a, camR, camU, lk) {
   spr([cx, cy + 0.05, cz - 0.6], 1.05, [1.0, 0.82, 0.62], (0.32 + 0.43 * lk) * fd, 0);
   for (let k = 0; k < g.trail.length; k++) { const [x, y, age] = g.trail[k], f = Math.max(0, 1 - (t - age) / 0.45); if (f <= 0) continue;
     spr([x, y + 0.3, 0.3], 0.28 * f + 0.05, [1.0, 0.72, 0.45], 0.55 * f, 0); }
+  // the garden's lights, one for each wisp brought home; at the finale they rise, and stay in the sky as he is
+  const fin = g.mode === 'end' && g.finale, camF = cross(camU, camR), starAt = (i) => { const [u, v] = FIGURE[i]; if (fin) return [0, 1, 2].map((c) => eye[c] + camF[c] * 92 + camR[c] * (-9 + u * 11.5) + camU[c] * (13 + v * 11.5)); return [eye[0] - 14 + u * 8.8, eye[1] + 8.4 + v * 8.8, eye[2] - 92]; };
+  const nHome = Math.min(g.home || 0, GARDEN.length, FIGURE.length);
+  if (GARDEN.length) for (let i = 0; i < nHome; i++) { let p = GARDEN[i]; const tw = 0.75 + 0.25 * Math.sin(t * (0.8 + 0.7 * h1(i)) + i * 2.4), c = mixv([1, 0.76, 0.40], wispCol, 0.1 + 0.35 * h1(i * 3.1));
+    if (Math.abs(p[0] - camX) < 34) { spr(p, 0.62, c, 0.34 * tw, 0); spr(p, 0.085, mixv(c, [1, 1, 1], 0.5), 1.1 * tw, 1); }
+    if (!fin) continue;
+    p = [p[0], p[1] + 0.05 * Math.sin(t * 1.1 + i), p[2]]; let far = 0;
+    const u = easeIO((g.endT - 2 - (i * 37 % 100) * 0.055) / 4.4); if (u <= 0) continue; { const s = starAt(i), w = u * u * (3 - 2 * u), an = i * 0.7 + u * 7, r = 3.2 * Math.sin(u * Math.PI); p = [lerp(p[0], s[0], w) + Math.cos(an) * r, lerp(p[1], s[1], u) + Math.sin(an) * r * 0.5 + 3 * Math.sin(u * Math.PI), lerp(p[2], s[2], w * w * w)]; far = w * w * w; }
+    spr(p, lerp(0.7, 2.2, far), c, 0.34 * tw, 0); spr(p, lerp(0.10, 0.55, far), mixv(c, [1, 1, 1], 0.6), 1.2 * tw, 1); }
+  if (g.stars && !fin && !LV.cave) { const k = 0.35 + 0.65 * lk; for (let i = 0; i < FIGURE.length; i++) { const tw = 0.7 + 0.3 * Math.sin(t * (0.6 + h1(i)) + i * 1.7), p = starAt(i); spr(p, 0.48, [0.88, 0.95, 1], 1.1 * tw * k, 1); spr(p, 1.5, [0.5, 0.7, 1], 0.14 * tw * k, 0); } }
   // the wisp dash: a comet's tail of his own light
   const dk = g.a.dash || 0, dd = P.dashDir || 1;
   if (dk > 0.02) { bar([cx - dd * (0.6 + 3.4 * dk), cy, cz - 0.25], [cx + dd * 0.9, cy, cz - 0.25], 0.12, 0.75, [1, 0.66, 0.36], 0.85 * dk * fd); bar([cx - dd * (0.4 + 2.4 * dk), cy + 0.02, cz - 0.2], [cx + dd * 0.7, cy + 0.02, cz - 0.2], 0.05, 0.34, [1, 0.93, 0.8], 1.0 * dk * fd); spr([cx + dd * 0.3, cy, cz - 0.5], 1.5, [1, 0.8, 0.6], 0.5 * dk * fd, 0); }
+  // rising air: streaks and seeds going up, slower and fading at the top
+  for (const w of WINDS) { const mid = (w.x0 + w.x1) / 2, wd = w.x1 - w.x0, H = w.y1 - w.y0; if (Math.abs(mid - camX) > 28) continue;
+    for (let k = 0; k < H * 2.2; k++) { const u = (t * (w.v * 0.9 / H) * (0.7 + 0.6 * h1(k)) + h1(k * 3.7)) % 1, y = w.y0 + H * (1 - (1 - u) ** 1.25), x = mid + (h1(k * 1.9) - 0.5) * wd + Math.sin(u * 9 + k) * 0.3, z = -2.6 + h1(k * 5.3) * 3, f = Math.sin(u * Math.PI);
+      if (k % 3 === 0) spr([x, y, z], 0.055, [0.85, 0.95, 1], 0.9 * f, 1); else bar([x, y, z], [x + 0.2 * Math.sin(k + t), y + 2.2, z], 0.07, 0.05, mixv([1, 0.9, 0.75], [0.65, 0.88, 1], lk), 0.75 * f); } }
+  BOUNCES.forEach((b, i) => { const x = (b.x0 + b.x1) / 2; if (Math.abs(x - camX) > 28) return; const s = t - ((g.sprung || {})[i] ?? -99); spr([x, b.y - 0.4, 0.1], (b.x1 - b.x0) * 0.8, b.col || [0.3, 0.95, 0.9], 0.14 + (s < 0.8 ? 0.4 * (1 - s / 0.8) : 0), 0); });
   // motes along the veils
   VEILS.forEach((v, i) => { const mid = (v.x0 + v.x1) / 2; if (Math.abs(mid - camX) > 26) return; for (let j = 0; j < 10; j++) { const u = (t * (0.07 + 0.05 * h1(j + i)) + h1(j * 3.7 + i)) % 1; spr([mid + (h1(j * 1.9 + i) - 0.5) * 2.4 + Math.sin(t + j) * 0.15, v.y0 + u * (v.y1 - v.y0), 0.2], 0.05, [0.72, 0.5, 1], 0.9 * Math.sin(u * Math.PI), 1); } spr([mid, (v.y0 + v.y1) / 2, -1], (v.y1 - v.y0) * 0.5, [0.4, 0.2, 0.9], 0.10, 0); });
   // the wisps he has gathered circle him; at the end they drift to the cottage windows
@@ -1149,7 +1199,7 @@ function glowMesh(g, a, camR, camU, lk) {
     let p = followerPos(g, k, got.length, cx, cy - 0.38, cz);
     const join = clamp((t - w.got) / 0.6, 0, 1); p = mixv([w.x, w.y, 0.1], p, easeIO(join));
     let fadeW = 1;
-    if (g.mode === 'end' && HOUSE) { const u = easeIO((g.endT - 0.6 - k * 0.12) / 1.8); const win = [HOUSE.x + (k % 2 ? 1.15 : -1.15), HOUSE.y + 1.2, HOUSE.z + 1.35]; p = mixv(p, win, u); fadeW = 1 - 0.9 * u; }
+    if (g.mode === 'end' && HOUSE) { const u = easeIO((g.endT - 0.6 - (k * 0.12) / Math.max(1, got.length / 16)) / 1.8); const win = [HOUSE.x + (k % 2 ? 1.15 : -1.15), HOUSE.y + 1.2, HOUSE.z + 1.35]; p = mixv(p, win, u); fadeW = 1 - 0.9 * u; }
     const crowd = 1 / Math.sqrt(Math.max(1, got.length / 5));   // the more he carries, the softer each one
     spr(p, 0.34, wispCol, 0.14 * fadeW * crowd, 0); spr(p, 0.065, wispCore, (0.55 + 0.3 * crowd) * fadeW, 1);
   });
@@ -1290,6 +1340,7 @@ function frame(g, lookKey, Wpx, Hpx, a) {
   for (const l of g.lanterns) if (l.lit >= 0 && Math.abs(l.x - cam.x) < 30) { const on = clamp((g.t - l.lit - 0.5) / 0.6, 0, 1); pls.push([l.x, groundH(l.x, -3.6) + 1.2, -3.0, 4.2, 1.1 * on, 0.75 * on, 0.42 * on]); }
   if (LV.lights) for (const p of LV.lights({ g, cam, lk, dive })) pls.push(p);
   const endGlow = g.mode === 'end' ? clamp((g.endT - 1.5) / 1.5, 0, 1) : 0;
+  if (GARDEN.length && g.home && Math.abs(cam.x - HOUSE.x) < 34) { const k = Math.min(1, g.home / GARDEN.length); for (const [dx, dy, dz] of [[-7, 1, -1.5], [6, 1, -1.5], [-12, 5, -2.5]]) pls.push([HOUSE.x + dx, HOUSE.y + dy, dz, 5 + 3 * k, 1.0 * k, 0.72 * k, 0.42 * k]); }
   if (HOUSE) pls.push([HOUSE.x, HOUSE.y + 0.8, HOUSE.z + 2.6, 4.5 + 2 * endGlow, (0.75 + 0.35 * endGlow) * (0.4 + 0.6 * lk), (0.5 + 0.28 * endGlow) * (0.4 + 0.6 * lk), (0.26 + 0.12 * endGlow) * (0.4 + 0.6 * lk)]);
   pls = pls.map((p, i) => [i ? Math.hypot(p[0] - cam.x, (p[1] - cam.y) * 1.2) : 0, p]).sort((u, v) => u[0] - v[0]).slice(0, 8).map((u) => u[1]);
   const PL = [], PC = [];
@@ -1308,7 +1359,7 @@ function frame(g, lookKey, Wpx, Hpx, a) {
   CHUNKS.forEach((c, i) => { if (inView(VP, c.box)) vis.push(i); if (inView(LVP, c.box)) svis.push(i); });
   return {
     lk, VP, vis, svis, shadow: { uLVP: LVP }, scene,
-    dyn: { clawd: clawdMesh(g, a), glow: glowMesh(g, a, camR, camU, lk) },
+    dyn: { clawd: clawdMesh(g, a), glow: glowMesh(g, a, camR, camU, lk, eye) },
     post: [{ prog: 'post', u: { uRes: [Wpx, Hpx], uGain: L.gain.map((v) => v * dip), uLift: L.lift.map((v) => v * dip), uVig: L.vig, uSat: L.sat, uBloom: L.bloom, uTime: g.t, uNF: [NEAR, FAR], uVP: VP, uInvVP: scene.uInvVP, uCam: eye, uFocus: focus, uDof: g.dof === false ? 0 : 1,
       uHold: (() => { const w = VP[3] * cx + VP[7] * cy + VP[15], q = [(VP[0] * cx + VP[4] * cy + VP[12]) / w, (VP[1] * cx + VP[5] * cy + VP[13]) / w]; return [q[0] / 2 + 0.5, q[1] / 2 + 0.5, 0.19 / zoom, 0.55 * (1 - lk) * (g.mode === 'title' ? 0.4 : 1) * pos.fade]; })() } }],
   };
@@ -1686,5 +1737,5 @@ const DRAWS = [
   { prog: 'world', dyn: 'clawd' },
   { prog: 'glow', dyn: 'glow', blend: 'add', depthWrite: false },
 ];
-return { LV, W, TOP, TU, DT, VS, LOOKS, LOOK_KEYS: ['auto', 'dusk', 'blue'], SH, DRAWS, SHADOW_DRAWS, SHADOW_SIZE: 2048, solidAt, plankAt, PLANKS, SLABS, WISPS, BENCH, HOUSE, DOOR_X, KILL_Y, REGIONS, LANTERNS, START, newGame, step, build: buildWorld, adopt, frame, view, HEADFS: HEAD, pointerX, blueAt, onBench, onPlank, segAt, regionAt, PICKUPS, GATES, VEILS, WATER, waterAt, EXITS, ENTRIES, exitAt };
+return { LV, W, TOP, TU, DT, VS, LOOKS, LOOK_KEYS: ['auto', 'dusk', 'blue'], SH, DRAWS, SHADOW_DRAWS, SHADOW_SIZE: 2048, solidAt, plankAt, PLANKS, SLABS, WISPS, BENCH, HOUSE, DOOR_X, KILL_Y, REGIONS, LANTERNS, START, newGame, step, build: buildWorld, adopt, frame, view, HEADFS: HEAD, pointerX, blueAt, onBench, onPlank, segAt, regionAt, PICKUPS, GATES, VEILS, WINDS, BOUNCES, WATER, waterAt, EXITS, ENTRIES, exitAt };
 }

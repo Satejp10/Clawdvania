@@ -15,6 +15,8 @@ const HOLLOW = [30, 62], LAKE = [62, 124], WALL = { x0: 110, x1: 116, y0: -18, y
 const BIG = [[35.5, -3.4, 4.6, 0], [37.8, -4.4, 2.6, 1], [47.6, -4.0, 5.8, 0], [50.4, -3.3, 2.4, 0], [57, -3.6, 4.2, 1], [59.4, -4.5, 6.2, 0], [128.6, -4.2, 3.4, 0], [145, -3.8, 5.4, 0], [148, -4.5, 3.0, 1], [156, -4.2, 6.4, 0]];
 const FLOOR = -16, BED = -22, SURFACE = -17, HIGH = 12;
 const rungs = []; for (let y = FLOOR + 3; y < HIGH; y += 3) rungs.push([44, 46, y - 1, y]);   // stand on y: -13, -10 ... 11
+const ghost = (o) => Object.assign({ needs: 'light' }, o);
+const WINDOW = { y0: 1, y1: 6 };                      // a hollow in the hanging wall, open to the far shore behind a veil
 const L = {
   name: 'The Hollow and Mirror Lake',
   act: 3,
@@ -27,20 +29,27 @@ const L = {
   checks: { locked: (x, y) => x > WALL.x1 + 0.5 || y > 8 },       // check-walk25d.js: none of this before swimming
   ground: [[0, HOLLOW[0], 4], [HOLLOW[0], HOLLOW[1], FLOOR], [LAKE[0], 76, BED], [76, 80, -15], [80, LAKE[1], BED], [LAKE[1], 160, FLOOR]],
   water: [{ x0: LAKE[0], x1: 76, top: SURFACE }, { x0: 80, x1: LAKE[1], top: SURFACE }],
-  slabs: [Object.assign({ hidden: true, grass: true }, WALL)],
+  slabs: [{ x0: WALL.x0, x1: WALL.x1, y0: WALL.y0, y1: WINDOW.y0, hidden: true }, { x0: WALL.x0, x1: WALL.x1, y0: WINDOW.y1, y1: WALL.y1, hidden: true, grass: true }, { x0: WALL.x0, x1: WALL.x0 + 1, y0: WINDOW.y0, y1: WINDOW.y1, hidden: true },
+    { x0: WALL.x1, x1: WALL.x1 + 2.6, y0: WINDOW.y0 - 1, y1: WINDOW.y0, hidden: true }],   // the sill in front of the window
+  veils: [{ x0: WALL.x1 - 1, x1: WALL.x1, y0: WINDOW.y0, y1: WINDOW.y1 }],
+  bounces: [{ x0: 38.6, x1: 41.8, y: -13.5 }, { x0: 52.4, x1: 55.8, y: -13.1, col: [0.62, 0.42, 0.95] }],     // springy caps in the Hollow
   planks: [
     // up the far shore: log ledges
     { x0: 126, x1: 131, y: -12 }, { x0: 130, x1: 135, y: -8 }, { x0: 126, x1: 131, y: -4 }, { x0: 130, x1: 135, y: 0 },
     { x0: 126, x1: 131, y: 4 }, { x0: 130, x1: 135, y: 8 }, { x0: 120, x1: 126, y: HIGH },
     // the high path back west over the valley (the wall's top is part of it)
     { x0: 98, x1: 104, y: HIGH }, { x0: 85, x1: 91, y: HIGH }, { x0: 72, x1: 78, y: HIGH }, { x0: 58, x1: 64, y: HIGH }, { x0: 44, x1: 51, y: HIGH },
-  ].map((p) => Object.assign({ hidden: true }, p)),
+    // a ghost path over the high path, up to the moon
+    ghost({ x0: 93, x1: 96, y: 15 }), ghost({ x0: 86, x1: 90, y: 18 }), ghost({ x0: 79, x1: 83, y: 21 }),
+  ].map((p) => Object.assign({ hidden: !p.needs }, p)),
   pickups: [{ x: 78, y: -14, ability: 'swim' }],
   gates: [{ id: 'ladder', kind: 'ladder', closed: [], open: rungs, lever: [49.5, HIGH + 0.5], dir: -1 }],
   wisps: [[18, 6.4],                                               // the garden
     [36, -13.6], [48, -14.2], [56, -11.6],                         // the Hollow
     [77, -12.4], [95, -20.4], [113, -20.6],                        // the island, then under the water and the wall
-    [128.5, -9.8], [132.5, 2.2], [113, 14.4], [88, 14.4], [61, 14.4], [47.5, 14.6], [40, -3]],   // up the far shore and back west; one by the ladder
+    [128.5, -9.8], [132.5, 2.2], [113, 14.4], [88, 14.4], [61, 14.4], [47.5, 14.6], [40, -3],    // up the far shore and back west; one by the ladder
+    [40.2, -6.4], [54.1, -6], [47.4, -5], [112.5, 2.5], [113.9, 2.5], [94.5, 16.6], [88, 19.6], [81, 22.6]],   // on the springy caps; behind the veil; up the ghost path
+  own: 14,
   start: [12.5, 4],
   bench: { x0: 14.6, x1: 17.4, z: -0.55 },
   house: { x: 7, z: -3.95, y: 4 },
@@ -106,11 +115,14 @@ L.decorate = function (B) {
     tube(M, [[x, BED, z], [x + 0.2, BED + h * 0.5, z], [x - 0.1, BED + h, z]], [0.08, 0.06, 0.02], 4, C.leafCool, 3, 1);
   }
   // the wall of rock hanging into the lake
-  B.rockMass(M, WALL.x0, WALL.x1, WALL.y0, WALL.y1, -5.7, 1.2, 1100, lo, { roots: false });   // the engine's cliff kit
+  B.rockMass(M, WALL.x0, WALL.x1, WALL.y0, WINDOW.y0, -5.7, 1.2, 1100, lo, { roots: false }); B.rockMass(M, WALL.x0, WALL.x1, WINDOW.y1, WALL.y1, -5.7, 1.2, 1110, lo, { roots: true });
+  B.rockMass(M, WALL.x0, WALL.x0 + 1, WINDOW.y0 - 0.3, WINDOW.y1 + 0.3, -5.7, 1.15, 1120, lo, { roots: false, under: false, bare: true }); B.rockMass(M, WALL.x0 + 0.5, WALL.x1 - 0.2, WINDOW.y0 - 0.4, WINDOW.y1 + 0.4, -5.8, -4.6, 1130, lo, { roots: false, under: false, bare: true, col: C.rock.map((v) => v * 0.6) });
+  B.rockMass(M, WALL.x1 - 0.6, WALL.x1 + 2.6, WINDOW.y0 - 1, WINDOW.y0, -2.6, 1.15, 1125, lo, { roots: true });   // its sill
+  B.crystals(M, 112, WINDOW.y0, -3.6, [0, 1, 0], 1.5, lo ? 5 : 8, 1140, [0.62, 0.42, 1.0], 0.5);
   for (let k = 0; k < 16; k++) { const x = WALL.x0 + R() * 6, len = 0.6 + R() * 1.8;   // weed and roots trailing from its foot
     tube(M, [[x, WALL.y0 + 0.2, 0.2], [x + 0.15, WALL.y0 - len * 0.5, 0.25], [x, WALL.y0 - len, 0.2]], [0.06, 0.05, 0.02], 4, C.leafCool, 3, 1); }
   // logs for every ledge and the high path, with moss on top and vines hanging under
-  for (const p of L.planks) {
+  for (const p of L.planks) { if (p.needs) continue;
     const y = p.y - 0.35, pts = [], rads = [];
     for (let u = 0; u <= 6; u++) { const t = u / 6; pts.push([p.x0 - 0.2 + t * (p.x1 - p.x0 + 0.4), y + Math.sin(t * Math.PI) * 0.06, -0.45]); rads.push(0.36); }
     tube(M, pts, rads, 8, C.wood, 2, 0);

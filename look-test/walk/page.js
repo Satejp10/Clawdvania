@@ -55,12 +55,15 @@
       for (const i of mine) if (g.wisps[i]) g.wisps[i].gone = true;
       g.carried = w.carried.filter(([r]) => r !== LEVEL).map(() => ({ x: g.p.x, y: g.p.y + 0.4, got: 0 }));
       for (const [r, i] of w.carried) if (r === LEVEL && g.wisps[i]) { g.wisps[i].gone = false; g.wisps[i].got = 0; }
-      g.count = worldCount();
+      g.count = worldCount(); g.home = g.count - w.carried.length; g.stars = !!w.done;     // the lights in the garden; Clawd in the sky once they were all home
       g.autoRest = !w.rested;                                // the first time home, he walks in at the door as the walk home ends
     }
     return g;
   }
   function worldCount() { let n = 0; for (const k in W().wisps) n += W().wisps[k].length; return n; }
+  // once three quarters of the lights are home the map shows the ones still out there: { room: [index] }, or nothing
+  const LATE = 0.75;
+  function lostWisps() { const w = W(), n = worldWisps(); if (w.done || worldCount() - w.carried.length < n * LATE) return null; const o = {}; for (const k in WORLD.rooms) o[k] = levels[k].wisps.map((_, i) => i).filter((i) => !(w.wisps[k] || []).includes(i)); return o; }
   function worldWisps() { let n = 0; for (const k in WORLD.rooms) n += (levels[k].wisps || []).length; return n; }
   function remember(e, g) {
     const d = Save.data;
@@ -70,7 +73,8 @@
     if (inWorld) {
       const w = W();
       if (e.k === 'wisp' && e.i >= 0) { (w.wisps[LEVEL] = w.wisps[LEVEL] || []).push(e.i); w.carried.push([LEVEL, e.i]); Save.write(); }
-      if (e.k === 'sit') { w.at = { room: LEVEL, entry: 'bench' }; Save.write(); }
+      if (e.k === 'sit') { w.at = { room: LEVEL, entry: 'bench' };
+        if (LEVEL === WORLD.home[0] && !w.done && g.home >= worldWisps()) { g.mode = 'end'; g.endT = 0; g.finale = true; w.done = { time: Math.round(w.time || 0) }; } Save.write(); }   // every light is home: the finale
       if (e.k === 'end') { w.carried = []; w.rested = true; w.at = { room: LEVEL, entry: 'door' }; w.rests = (w.rests || 0) + 1; Save.write(); }
       return;
     }
@@ -82,7 +86,7 @@
   const cv = $('view'), busyEl = $('busy'), stage = $('stage'), titleEl = $('title'), endEl = $('ending');
   function el(tag, css, parent) { const n = document.createElement(tag); if (css) n.style.cssText = css; (parent || stage).appendChild(n); return n; }
   function busy(text) { busyEl.style.display = text ? 'flex' : 'none'; if (text) busyEl.textContent = text; }
-  if (inWorld) { titleEl.querySelector('.sub').textContent = W().rested ? 'the valley, at blue hour' : 'the walk home'; endEl.querySelector('.hint').textContent = 'Press any key or click to go back out'; }
+  if (inWorld) { const w = W(); titleEl.querySelector('.sub').textContent = w.done ? 'the valley, at ' + (w.hour === 'dusk' ? 'dusk' : 'blue hour') : w.rested ? 'the valley, at blue hour' : 'the walk home'; if (w.at || worldCount()) titleEl.querySelector('.hint').textContent = 'Press any key or click to carry on'; endEl.querySelector('.hint').textContent = 'Press any key or click to go back out'; }
   else if (LV.subtitle) titleEl.querySelector('.sub').textContent = LV.subtitle;
   if (!inWorld && LV.endTitle) endEl.querySelector('h1').textContent = LV.endTitle;
   if (!inWorld && LV.next) { const a = document.createElement('p'); a.className = 'hint'; a.innerHTML = '<a href="?level=' + encodeURIComponent(LV.next.key) + '" style="color:inherit;pointer-events:auto">' + LV.next.label + '</a> (or press N)'; endEl.appendChild(a); }
@@ -152,7 +156,9 @@
     D.size(Wp, Hp, quality === 'low');
   }
   let lastVP = null;
-  function draw(game, alpha) { resize(); game.dof = quality !== 'low'; const f = E.frame(game, look, Wp, Hp, alpha); lastVP = f.VP; D.draw(keyOf(LEVEL), f, E); }
+  // the look asked for; once every wisp is home the valley is at dusk or at blue hour by turns (never in the caves)
+  function lookNow() { const w = inWorld && W(); return look === 'auto' && w && w.done && w.hour && !LV.cave ? w.hour : look; }
+  function draw(game, alpha) { resize(); game.dof = quality !== 'low'; const f = E.frame(game, lookNow(), Wp, Hp, alpha); lastVP = f.VP; D.draw(keyOf(LEVEL), f, E); }
 
   const S = window.CLAWDVANIA_SOUND({ muted: qs.get('mute') === '1' });
   let game = newGame('title'), endShown = false;
@@ -163,9 +169,10 @@
   let cameIn;                                                // the entry he came into this room by (in the world)
   function restart() {
     if (switching) return;
-    if (inWorld && game.mode === 'end') { cameIn = 'door'; loadRoom(LEVEL); if (drawn === LEVEL) E.adopt(boxes.get(keyOf(LEVEL))); game = newGame('play', 'door'); }
+    if (inWorld && game.mode === 'end') { const w = W(); cameIn = game.finale ? 'bench' : 'door'; if (w.done) { w.hour = game.finale || w.hour !== 'dusk' ? 'dusk' : 'blue'; Save.write(); }   // a rest turns the hour, once every light is home
+      loadRoom(LEVEL); if (drawn === LEVEL) E.adopt(boxes.get(keyOf(LEVEL))); game = newGame('play', cameIn); }
     else game = newGame('play', inWorld ? cameIn : undefined);
-    endShown = false; endEl.classList.remove('on');
+    endShown = false; endEl.classList.remove('on', 'finale');
   }
 
   // ---- moving between rooms: a short fade to black, and he walks in at the next room's entry ----
@@ -244,13 +251,14 @@
     if (inWorld) { const ex = game.mode === 'play' ? E.exitAt(game.p, true) : null, shut = ex && ((ex.needs && !game.has[ex.needs]) || (ex.gate && !game.opened[ex.gate]));
       hintEl.style.opacity = ex ? 1 : 0; if (ex) hintEl.textContent = shut ? ex.lockedLabel || 'Shut for now.' : '▼ ' + ex.label; }
     titleEl.classList.toggle('on', game.mode === 'title');
-    if (game.mode === 'end' && game.endT > 3.1 && !endShown) {
-      endShown = true; const m = Math.floor(game.playT / 60), s = Math.round(game.playT % 60);
-      $('endWisps').textContent = inWorld ? game.count + ' of ' + worldWisps() : game.count + ' of ' + E.WISPS.length;
-      if (inWorld) { const d = Save.data, all = (d.opened || {})['old-oak'] && d.opened['old-oak'].bridge && (d.opened || {})['mirror-lake'] && d.opened['mirror-lake'].ladder;
-        endEl.querySelector('h1').textContent = all ? 'The valley is joined.' : W().rests > 1 ? 'Home again.' : 'Home.'; }
-      $('endTime').textContent = m + ':' + String(s).padStart(2, '0');
-      endEl.classList.add('on');
+    if (game.mode === 'end' && game.endT > (game.finale ? 11.5 : 3.1) && !endShown) {
+      endShown = true; const clock = (t) => { const s = Math.round(t), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s % 60).padStart(2, '0'); }, h1 = endEl.querySelector('h1'), sub = endEl.querySelector('.sub'), hint = endEl.querySelector('.hint');
+      if (inWorld) { const w = W(), n = worldWisps(), home = worldCount() - w.carried.length;
+        if (game.finale) { h1.textContent = 'Every light is home.'; sub.textContent = 'All ' + n + ' wisps, in ' + clock(w.time || 0) + '.'; hint.textContent = 'The sky is turning gold. Press any key or click to walk on'; }
+        else { h1.textContent = home >= n && !w.done ? 'The last light is home.' : w.rests > 1 ? 'Home again.' : 'Home.';
+          sub.textContent = w.done ? 'When he goes back out it will be ' + (w.hour === 'dusk' ? 'blue hour' : 'dusk') + '.' : home >= n ? 'All ' + n + ' are in the garden. Go and sit on the bench above the valley.' : home + ' of ' + n + ' lights are in the garden now.' + (home >= n * LATE ? ' The map (Q) shows the rest.' : ''); hint.textContent = 'Press any key or click to go back out'; }
+      } else { $('endWisps').textContent = game.count + ' of ' + E.WISPS.length; $('endTime').textContent = clock(game.playT); }
+      endEl.classList.toggle('finale', !!game.finale); endEl.classList.add('on');
     }
     frames++; if (now - fpsT > 1000) { const st = frameStats(60); fpsEl.textContent = Math.round(frames * 1000 / (now - fpsT)) + ' fps · ' + st.avg.toFixed(1) + ' ms, worst ' + st.worst.toFixed(0); frames = 0; fpsT = now; }
   }
@@ -338,6 +346,7 @@
   function saveSeen() { if (!seenDirty) return; const o = W().seen = W().seen || {}; for (const k in seenSets) o[k] = MAP.pack(seenSets[k]); Save.write(); seenDirty = false; }
   function trackSeen(dt) {
     if (!inWorld || !MAP || game.mode !== 'play') return;
+    W().time = (W().time || 0) + dt;
     if (MAP.markSeen(seenSets, LEVEL, game.p.x + E.TU.w / 2)) seenDirty = true;
     seenT += dt; if (seenT > 3) { seenT = 0; saveSeen(); }
   }
@@ -350,7 +359,7 @@
     const d = Save.data, found = {}; for (const k in WORLD.rooms) found[k] = ((W().wisps || {})[k] || []).length;
     const has = Object.assign({}, d.has || {}, game.has), opened = JSON.parse(JSON.stringify(d.opened || {}));
     for (const id in game.opened) (opened[LEVEL] = opened[LEVEL] || {})[id] = true;
-    MAP.draw(ctx, w, h, { seen: seenSets, at: { room: LEVEL, x: game.p.x + E.TU.w / 2, y: game.p.y }, has, opened, found, rest: W().at, t: t / 1000 });
+    MAP.draw(ctx, w, h, { seen: seenSets, at: { room: LEVEL, x: game.p.x + E.TU.w / 2, y: game.p.y }, has, opened, found, lost: lostWisps(), rest: W().at, t: t / 1000 });
   }
   function toggleMap(force) {
     if (!inWorld || !MAP) return;

@@ -61,6 +61,7 @@ root.CLAWDVANIA_SOUND = function (opts) {
         for (let k = 0; k < 3; k++) { const o = tone(180 + Math.random() * 140, 0.025, 0.004, 0.09, 'sine', t0 + 0.05 + k * 0.07); o.frequency.exponentialRampToValueAtTime(420 + Math.random() * 200, t0 + 0.13 + k * 0.07); }   // bubbles
         break; }
       case 'splash': noise(0.12, 0.004, 0.5, 900, 0.6); noise(0.06, 0.02, 0.8, 2600, 0.8); break;
+      case 'bounce': { const o = tone(150, 0.16, 0.004, 0.3, 'triangle'); o.frequency.exponentialRampToValueAtTime(520, t0 + 0.18); tone(hz(24), 0.03, 0.01, 0.4); noise(0.05, 0.004, 0.12, 500, 0.8, 'lowpass'); break; }
       case 'dash': { const n = noise(0.10, 0.006, 0.26, 900, 0.7); n.bf.frequency.exponentialRampToValueAtTime(5200, t0 + 0.12); tone(hz(31), 0.03, 0.004, 0.22); tone(hz(38), 0.018, 0.02, 0.35); break; }
       case 'veil': if (e.open) { [0, 3, 7, 10].forEach((s, i) => tone(hz(24 + s), 0.03, 0.01, 1.2, 'triangle', t0 + i * 0.05)); noise(0.06, 0.02, 0.7, 2200, 0.5); } else { const o = tone(110, 0.05, 0.05, 0.7, 'triangle'); o.frequency.exponentialRampToValueAtTime(82, t0 + 0.6); } break;
       case 'glide': { const n = noise(0.035, 0.08, 0.6, 500, 0.6, 'lowpass'); n.bf.frequency.exponentialRampToValueAtTime(1500, t0 + 0.5); break; }

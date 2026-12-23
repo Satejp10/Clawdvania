@@ -187,16 +187,17 @@ for (const key of ['old-oak', 'mirror-lake', 'lighthouse', 'undertow']) {
   const keyGoal = new Set(); A.gotFrom.forEach((s) => s.forEach((i) => keyGoal.add(i)));
   const stuckA = softlock(A, keyGoal);
   report(!missKeys.length && !past.length && !stuckA.length, key + ':key', `${A.nodes.length} places before the key; key ${missKeys.length ? 'MISSING' : 'reachable'}; past the lock without it: ${past.length ? past.length + ', e.g. ' + fmt(past) : 'none'}; ${stuckA.length ? stuckA.length + ' stuck, e.g. ' + fmt(stuckA) : 'every place reaches the key'}`);
-  // 2 (a level with no gates, like the lighthouse whose lock is a ghost path, skips straight to 3 from the key)
+  // 2 (a level with no gates of its own to open (a grate's bolt can be in the next room), like the lighthouse whose lock is a ghost path, skips straight to 3 from the key)
   const pk0 = E.PICKUPS[0], B = S.explore(E, at(pk0.x, Math.floor(pk0.y - 0.6) + 0), { world: { has: allHas, opened: {} } });
-  if (E.GATES.length) {
-  const missLever = E.GATES.filter((gt) => gt.lever && !B.openedFrom.has(gt.id));
+  const levers = E.GATES.filter((gt) => gt.lever);
+  if (levers.length) {
+  const missLever = levers.filter((gt) => !B.openedFrom.has(gt.id));
   const leverGoal = new Set(); B.openedFrom.forEach((s) => s.forEach((i) => leverGoal.add(i)));
   const stuckB = softlock(B, leverGoal);
   report(!missLever.length && !stuckB.length, key + ':lever', `${B.nodes.length} places with the key; lever ${missLever.length ? 'MISSING' : 'reachable from the far side'}; ${stuckB.length ? stuckB.length + ' stuck, e.g. ' + fmt(stuckB) : 'every place reaches the lever'}`);
   }
   // 3
-  const gt0 = E.GATES[0], Cc = gt0 ? S.explore(E, at(gt0.lever[0], Math.floor(gt0.lever[1])), { world: { has: allHas, opened: allOpen } }) : B;
+  const gt0 = levers[0], Cc = gt0 ? S.explore(E, at(gt0.lever[0], Math.floor(gt0.lever[1])), { world: { has: allHas, opened: allOpen } }) : B;
   const stuckC = softlock(Cc, Cc.doorFrom), wisps = new Set([...A.wisps, ...B.wisps, ...Cc.wisps]);
   const missW = E.WISPS.map((w, i) => i).filter((i) => !wisps.has(i));
   report(Cc.doorFrom.size > 0 && !stuckC.length && !missW.length, key + ':home', `${Cc.nodes.length} places with the gate open; door ${Cc.doorFrom.size ? 'yes' : 'NO'}; wisps ${E.WISPS.length - missW.length} of ${E.WISPS.length}${missW.length ? ' (missing ' + missW.map((i) => E.WISPS[i].join(',')).join(' ') + ')' : ''}; ${stuckC.length ? stuckC.length + ' stuck, e.g. ' + fmt(stuckC) : 'every place gets home'}; ${((Date.now() - t0) / 1000).toFixed(0)} s`);

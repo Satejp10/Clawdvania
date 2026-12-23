@@ -28,7 +28,7 @@ const L = {
   startHas: { glide: { t: 0 } },                                  // on its own, he starts with the Old Oak's key
   checks: { locked: (x, y) => (x > GAP[0] + 0.5 && x < HEAD - 0.5) || (x >= HEAD - 0.5 && x < LIP.x1 && y < LIP.y0) },   // over the sea or in the cave: only with the light
   ground: [[0, CLIFF[0], 4], [CLIFF[0], 26, 7], [26, 30, 10], [30, 34, 13], [34, CLIFF[1], TOPY], [GAP[0], LIP.x1, -14], [LIP.x1, 180, 8]],
-  slabs: [Object.assign({ hidden: true, grass: true }, LIP), { x0: 113, x1: 118, y0: SEA, y1: -1, hidden: true }],   // and a ledge at the back of the sea cave, with an old grate (gates)
+  slabs: [Object.assign({ hidden: true, grass: true }, LIP), { x0: 113, x1: 118, y0: SEA, y1: -1, hidden: true }, { x0: 172, x1: 176, y0: 24, y1: 25 }],   // a rock in the sky up the wind by the keeper's cottage; and a ledge at the back of the sea cave, with an old grate (gates)
   gates: [{ id: 'grate', kind: 'grate', closed: [], open: [] }],
   planks: [
     // the lighthouse's stairs, up its seaward side to the gallery (drawn with the tower)
@@ -37,13 +37,17 @@ const L = {
     ghost({ x0: 98, x1: 104, y: 9 }), ghost({ x0: 91, x1: 96, y: 11 }), ghost({ x0: 84, x1: 89, y: 13 }), ghost({ x0: 77, x1: 82, y: 15 }),
     ghost({ x0: 99, x1: 103, y: 6 }), ghost({ x0: 99, x1: 103, y: 3 }), ghost({ x0: 99, x1: 103, y: 0 }),
     ghost({ x0: 105, x1: 113, y: -1 }),
+    // from the gallery up onto the lamp's roof
+    ghost({ x0: 149, x1: 153, y: 41 }), ghost({ x0: 143, x1: 147, y: 44 }),
   ],
   pickups: [{ x: TOWER.x, y: 39.2, ability: 'light' }],
   wisps: [[10, 6.4], [19, 6.6],                                    // the path
     [24, 9.6], [32, 15.4], [50, 19], [64, 18.6],                   // up the cliff and along its top
     [80, 19.2],                                                     // over the sea, on the glide across
     [124, 10.4], [140, 17.5], [146, 26.5], [140, 32.5],            // the headland and the stairs
-    [92, 13.6], [108, 0.8], [112, 0.8]],                           // the ghost bridge, and the sea cave
+    [92, 13.6], [108, 0.8], [112, 0.8],                            // the ghost bridge, and the sea cave
+    [169.5, 17], [174, 26.6], [151, 42.6], [145, 45.6], [96.6, 3.8]],   // up the wind by the cottage, on the lamp's roof, low over the sea
+  winds: [{ x0: 168, x1: 171, y0: 8, y1: 27, v: 6 }],
   start: [6, 4],
   bench: { x0: 44.6, x1: 47.4, z: -0.55 },
   endWhen: (g, P, TU) => !!g.has.light && P.x + TU.w / 2 < 4,

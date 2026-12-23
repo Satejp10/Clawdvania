@@ -56,7 +56,7 @@ function openEye(o) {
   return eye;
 }
 const env = (k) => (process.env[k] || '').split(',').filter(Boolean);
-const options = (level) => Object.assign(process.env.ROOM ? { room: level, night: !process.env.DAY } : { level }, { has: env('HAS'), open: env('OPEN'), W: +(process.env.W || 640), H: +(process.env.H || 360), Q: process.env.Q });
+const options = (level) => Object.assign(process.env.ROOM ? { room: level, night: !process.env.DAY } : { level }, { has: env('HAS'), open: env('OPEN'), W: +(process.env.W || 640), H: +(process.env.H || 360), look: process.env.LOOK, Q: process.env.Q });
 const routeOf = (level) => JSON.parse(fs.readFileSync(process.env.ROUTE || path.join(REVIEW, ROUTES[level]), 'utf8'));
 function sheet(cells, cols, out, label) { const w = cells[0].width, h = cells[0].height, rows = Math.ceil(cells.length / cols), c = Canvas.createCanvas(w * cols, h * rows), x = c.getContext('2d'); cells.forEach((k, i) => { const px = (i % cols) * w, py = Math.floor(i / cols) * h; x.drawImage(k, px, py); if (label && label[i]) { x.font = '14px "DejaVu Sans"'; x.fillStyle = 'rgba(0,0,0,.55)'; x.fillRect(px, py, x.measureText(label[i]).width + 12, 21); x.fillStyle = '#fff'; x.fillText(label[i], px + 6, py + 15); } }); fs.writeFileSync(out, c.toBuffer('image/jpeg', 86)); return out; }
 // what a player sees along a level's scripted run: a look every so many steps, and where he is on the screen at every step

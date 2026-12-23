@@ -26,7 +26,12 @@ Clawd's z + 1.6 thins to a screen door around him, so keep level faces at z <= 1
      `planks: [{ x0, x1, y, hidden }]` one-way logs (Down drops through). `hidden` means solid for
      Clawd but drawn by your `decorate()`.
    - `veils: [{ x0, x1, y0, y1 }]`: curtains only the wisp dash goes through; keep two free tiles either side.
-   - `wisps: [[x, y]]`, `bench`, `house` + `door` (or `endWhen(g, P, TU)`), `lanterns`, `killY`.
+   - `winds: [{ x0, x1, y0, y1, v }]`: rising air that lifts a glide (v tiles a second) and holds him near `y1`; put the
+     ledge it leads to beside its top. `bounces: [{ x0, x1, y, col }]`: springy mushroom caps (`TU.bounce` times a jump;
+     higher with jump held). `land: true` on a slab makes the back terrace rise with it, for solid ground over a cave.
+   - `wisps: [[x, y]]`, `bench`, `house` + `door` (or `endWhen(g, P, TU)`), `lanterns`, `killY`. `own: 14` when some wisps need a
+     key from a later room: the first 14 are what counts when the level is played on its own, so list those first.
+   - `garden: [[x, y, z]]`: where the lights he brought home stand (the hub has 100, one for every wisp in the valley).
    - `regions: [{ id, x1, growth, trees, flowers, canopy, chord, deep }]` left to right: undergrowth,
      tree style (`lone`, `grove`, `cool`), the overhead canopy, the sound's chord.
    - `lookBlend: [x0, x1]` where painted dusk turns into blue hour (`[-20, -10]` = blue all the way).
@@ -79,7 +84,9 @@ reachable from every place in every state, and that no place past a room's lock 
 The page's world state is in the save (`clawdvania.walk25d.save.v1`, field `world`): which wisps of each room were
 found (they stay found), the ones not yet taken home (they follow him into other rooms until he rests), where he last
 rested (a bench or the cottage; the game continues there), whether he has rested at home (after that the hub is at blue
-hour), and which rooms he has seen. Abilities and opened gates are the same fields the acts use, so a key found in an
+hour), and which rooms he has seen; also the time played (`time`), and once the ending has
+played `done` and the `hour` the valley is at. The ending waits for every wisp in every room, so a wisp added to any level is
+part of it; give `garden` a place for it (and `FIGURE` in the engine a star). Abilities and opened gates are the same fields the acts use, so a key found in an
 act played on its own is in the world too.
 
 ## Add an ability (a key) and a lock

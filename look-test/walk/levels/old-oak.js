@@ -15,6 +15,8 @@
 (function (root) {
 const GORGE = [40, 54], CLIFF = { x0: 55, x1: 72, y0: 8, y1: 22 };
 const TRUNK = { x0: 28, x1: 34, y0: 7, y1: 24 };      // it stands on its roots: a three-tile arch to walk under
+const ghost = (o) => Object.assign({ needs: 'light' }, o);
+const BARROW = { x0: 125, x1: 136, y0: 7, y1: 9 };    // the roof of an old barrow on the far bank, a veil in its mouth
 const L = {
   name: 'The Old Oak',
   act: 2,
@@ -26,7 +28,9 @@ const L = {
   checks: { lockedX: 54.2 },                                    // check-walk25d.js: nothing past here before the glide
   ground: [[0, GORGE[0], 4], [GORGE[0], GORGE[1], -14], [GORGE[1], 140, 4]],
   slabs: [Object.assign({ hidden: true }, TRUNK), Object.assign({ hidden: true, grass: true }, CLIFF),
-    { x0: 104, x1: 108, y0: 15, y1: 16 }],                       // a rock high over the far bank: only a glide off the cliff reaches it
+    { x0: 104, x1: 108, y0: 15, y1: 16 },                        // a rock high over the far bank: only a glide off the cliff reaches it
+    Object.assign({ hidden: true, grass: true }, BARROW), { x0: 134, x1: 136, y0: 4, y1: 7, hidden: true }, { x0: 120, x1: 123, y0: 4, y1: 6, hidden: true }],
+  veils: [{ x0: 126, x1: 127, y0: 4, y1: 7 }],
   planks: [
     // the oak's boughs, three tiles apart, either side of a climb up its west side
     { x0: 21, x1: 27, y: 7, hidden: true }, { x0: 24, x1: 28, y: 10, hidden: true }, { x0: 19, x1: 24, y: 13, hidden: true },
@@ -34,13 +38,17 @@ const L = {
     { x0: 34, x1: 40, y: 24, hidden: true },                      // the east bough, out over the gorge's lip
     { x0: 30, x1: 35, y: 28, hidden: true },                      // a high twig in the crown, for a wisp
     // the way down the cliff's far side: old log ledges
+    // ghost paths, for when he comes back with the light: up through the crown, and off the high rock
+    ghost({ x0: 37, x1: 41, y: 31 }), ghost({ x0: 30, x1: 34, y: 34 }), ghost({ x0: 111, x1: 114, y: 19 }), ghost({ x0: 117, x1: 121, y: 22 }), ghost({ x0: 110, x1: 114, y: 25 }),
     { x0: 72, x1: 78, y: 18 }, { x0: 77, x1: 83, y: 14 }, { x0: 82, x1: 88, y: 10 }, { x0: 87, x1: 92, y: 7 },
   ],
   pickups: [{ x: 31, y: 25, ability: 'glide' }],
   gates: [{ id: 'bridge', kind: 'drawbridge', hinge: [54.5, 4], length: 14.3, dir: -1,
     closed: [[54, 55, 4, 19]], open: [[GORGE[0], GORGE[1], 3, 4]], lever: [57, 4.5] }],
   wisps: [[16, 6.4], [24.5, 9.2], [21.5, 15.2], [25.5, 18.4], [20.5, 21.2], [32.5, 30.2], [38.5, 26.2],   // the garden and the oak
-    [63.5, 23.6], [75, 20.2], [85, 12.2], [106, 17.6], [100, 5.6], [124, 6.4], [64, 5.4]],               // beyond the gorge
+    [63.5, 23.6], [75, 20.2], [85, 12.2], [106, 17.6], [100, 5.6], [124, 6.4], [64, 5.4],                // beyond the gorge
+    [39.5, 32.6], [32, 35.6], [119, 23.6], [112, 26.6], [130, 5.4], [132.6, 5.4]],                        // for the later keys, in the valley only
+  own: 14,
   start: [12.5, 4],
   // the scripted run for the videos (render-walk25d.js plan): up the oak, the glide, over the gorge, round and down, the lever, home
   route: [['wisp', 0], ['wisp', 1], ['wisp', 2], ['wisp', 3], ['wisp', 4], ['wisp', 5], ['ability', 'glide'], ['wisp', 6], ['wisp', 7], ['wisp', 8],
@@ -63,6 +71,11 @@ const L = {
   clearForeground: [[0, 22], [26, 36], [GORGE[1], CLIFF.x1]],
 };
 L.decorate = function (B) {
+  // the barrow: a grassed mound of old stone with a doorway, and a step up to its top
+  B.rockMass(B.M, BARROW.x0, BARROW.x1, BARROW.y0, BARROW.y1, -5.2, 1.15, 2610, B.lo, { roots: false }); B.rockMass(B.M, 133.9, BARROW.x1 + 0.1, 3.6, BARROW.y0 + 0.3, -5.1, 1.1, 2620, B.lo, { roots: false, under: false, bare: true });
+  B.rockMass(B.M, BARROW.x0 + 0.4, BARROW.x1, 3.5, BARROW.y0 + 0.4, -5.3, -4.3, 2630, B.lo, { roots: false, under: false, bare: true, col: B.C.rock.map((v) => v * 0.6) }); B.rockMass(B.M, 120, 123, 3.5, 6, -3.4, 1.0, 2640, B.lo, { roots: false, under: false });
+  for (const z of [-3.6, 0.95]) B.tube(B.M, [[BARROW.x0 + 0.35, 3.8, z], [BARROW.x0 + 0.3, 7.1, z]], [0.34, 0.28], 7, B.C.rock.map((v) => v * 1.15), 0, 1);
+  B.crystals(B.M, 131.4, 4, -3.6, [0, 1, 0], 1.3, B.lo ? 5 : 8, 2650, [0.62, 0.42, 1.0], 0.5);
   const { M, R, C, tube, ell, box, leafClump, mossPad, shrooms, lo, lerp } = B;
   // the Old Oak: a huge trunk with flared roots, boughs under each branch Clawd stands on, a crown above
   const tx = (TRUNK.x0 + TRUNK.x1) / 2, tz = -1.3;

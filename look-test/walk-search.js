@@ -40,6 +40,10 @@ function makeMacros(coarse) {
   // with the wisp dash: along the ground, in a jump, in a double jump, and into a glide
   for (const dir of [-1, 1]) { const D = (name, at, dj, o) => M.push(Object.assign({ name: `dash${dir > 0 ? 'R' : 'L'}${name}`, max: 170, needs: 'dash', f: (k) => ({ right: dir > 0, left: dir < 0, dashPressed: k === at, jumpPressed: at > 0 && (k === 0 || (dj && k === dj)), jumpHeld: at > 0 && (k < 22 || (dj && k >= dj && (o && o.glide || k < dj + 18))) }) }, o));
     D('0', 0, 0, { walk: true, max: 12 }); D('J', 16, 0); D('JJ', 34, 14); D('JD', 14, 26); if (!coarse) { D('Jlate', 24, 0); D('JJlate', 44, 20); } D('G', 14, 28, { glide: true, max: 420 }); }
+  // riding rising air: up into a glide on the spot, then off to one side (only tried near a wind)
+  for (const dir of [-1, 1]) for (const hold of coarse ? [80, 170] : [60, 110, 170, 230]) for (const lead of [0, dir * -1]) M.push({ name: `ride${dir > 0 ? 'R' : 'L'}${hold}${lead}`, max: 560, needs: 'glide', wind: true, f: (k) => { const d = k < 14 ? lead : k < hold ? 0 : dir; return { right: d > 0, left: d < 0, jumpPressed: k === 0 || k === 14, jumpHeld: k < 10 || k >= 14 }; } });
+  // the same, and letting go once he is over the ledge beside it
+  for (const dir of [-1, 1]) for (const hold of coarse ? [150] : [110, 150]) for (const out of [20, 34]) M.push({ name: `ride${dir > 0 ? 'R' : 'L'}${hold}off${out}`, max: 420, needs: 'glide', wind: true, f: (k) => { const on = k >= hold && k < hold + out; return { right: on && dir > 0, left: on && dir < 0, jumpPressed: k === 0 || k === 14, jumpHeld: k < 10 || (k >= 14 && k < hold + out) }; } });
   // swimming: a stroke every so often while steering (only tried in water with the swim ability)
   for (const dir of [-1, 0, 1]) for (const every of [14, 30]) M.push({ name: `swim${dir > 0 ? 'R' : dir < 0 ? 'L' : 'U'}${every}`, max: 300, swim: true, f: (k) => ({ right: dir > 0, left: dir < 0, jumpPressed: k % every === 0, jumpHeld: k % every < 6 }) });
   for (const dir of [-1, 0, 1]) M.push({ name: `drop${dir}`, max: 150, f: (k) => ({ downPressed: k === 0, right: k > 6 && dir > 0, left: k > 6 && dir < 0 }) });
@@ -57,6 +61,7 @@ function play(E, g, P0, mac, wantFrames) {
   const W0 = g.world || { has: {}, opened: {} };
   if (mac.needs && !W0.has[mac.needs]) return null;            // no point gliding without the leaf
   if (mac.swim && !(W0.has.swim && E.WATER.length && E.waterAt(P0.x + E.TU.w / 2, P0.y + 0.3))) return null;   // swim moves only start in the water
+  if (mac.wind && !E.WINDS.some((w) => P0.x > w.x0 - 5 && P0.x < w.x1 + 5 && P0.y > w.y0 - 6 && P0.y < w.y1)) return null;
   if (!g.a0) g.a0 = JSON.stringify(g.a);
   g.p = snapP(P0); g.a = JSON.parse(g.a0); g.mode = 'play'; g.t = 0; g.exit = null; g.bare = true;
   g.has = Object.assign({}, W0.has); g.opened = Object.assign({}, W0.opened);

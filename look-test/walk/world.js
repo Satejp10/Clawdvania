@@ -33,7 +33,7 @@ const W = {
       ],
       entries: { start: [6.6, 4, 1], door: [288.2, 10, 1], gate: [296, 10, -1], east: [298.2, 10, -1] },
       night: { lookBlend: [-20, -10] },
-      map: { x: 0, y: 0 },
+      map: { x: 0, y: 0, tint: '#8a5a3c' },
     },
     'old-oak': {
       label: 'The Old Oak',
@@ -41,7 +41,7 @@ const W = {
       exits: [{ id: 'west', x0: -50, x1: 0.75, to: ['walk-home', 'east'], label: 'west, home' },
         { id: 'east', x0: 139.3, x1: 200, to: ['lighthouse', 'west'], label: 'east, to the lighthouse cliffs' }],
       entries: { west: [1.7, 4, 1], east: [138.2, 4, -1] },
-      map: { x: 300, y: 6 },
+      map: { x: 300, y: 6, tint: '#4f7350' },
     },
     'mirror-lake': {
       label: 'The Hollow and Mirror Lake',
@@ -49,7 +49,7 @@ const W = {
       exits: [{ id: 'west', x0: -50, x1: 0.75, to: ['walk-home', 'gate'], label: 'up the back path, home' },
         { id: 'east', x0: 159.3, x1: 200, to: ['undertow', 'west'], label: 'east, into the caves' }],
       entries: { west: [1.7, 4, 1], east: [158.2, -16, -1] },
-      map: { x: 286, y: -30 },
+      map: { x: 286, y: -50, tint: '#3f7a7c', below: true },
     },
     'lighthouse': {
       label: 'The lighthouse cliffs',
@@ -59,7 +59,7 @@ const W = {
         { id: 'grotto', door: true, x0: 114.4, x1: 117.4, y0: -1.5, y1: 2, to: ['undertow', 'top'], gate: 'grate', label: 'down into the caves',
           lockedLabel: 'An iron grate, bolted from the other side.' }],
       entries: { west: [1.7, 4, 1], grotto: [115.9, -1, -1] },
-      map: { x: 440, y: 6 },
+      map: { x: 440, y: 6, tint: '#5a6a96' },
     },
     // under the valley: it joins the two far branches, so the valley is a ring
     'undertow': {
@@ -69,7 +69,7 @@ const W = {
         { id: 'top', door: true, x0: 106.9, x1: 109.9, y0: 34, y1: 38, to: ['lighthouse', 'grotto'], gate: 'grate', label: 'up to the sea cave',
           lockedLabel: 'An iron grate. The bolt is on this side.' }],
       entries: { west: [1.7, -16, 1], top: [108.4, 35, 1] },
-      map: { x: 446, y: -30 },
+      map: { x: 446, y: -61, tint: '#66508e', below: true },
     },
   },
 };

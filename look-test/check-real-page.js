@@ -83,6 +83,24 @@ T.dash = () => {
   pg.tap('ArrowDown'); for (let i = 0; i < 200 && pg.page().room !== 'undertow'; i++) pg.frame(); need(pg.page().room === 'undertow', 'the grate did not lead back down'); out.push('the grate opens from one side and joins both');
   clean(pg); pg.close(); return out.join('; ');
 };
+// what the wisps are for: the garden's lights after a rest, the ending on the bench once all are home, and the hour that turns after it
+T.ending = () => {
+  const pg = open({ search: '?q=low&fresh=1' }), out = []; pg.settle(); pg.blind = true; pg.tap('KeyD'); pg.run(3); const L = pg.win.CLAWDVANIA_LEVELS, PG = pg.page(), w = () => PG.save.data.world, ending = pg.doc.getElementById('ending'), text = (q) => ending.querySelector(q).textContent;
+  const rest = () => { put(pg, 289, 10); pg.tap('ArrowDown'); pg.run(230); need(G(pg).mode === 'end' && ending.classList.contains('on'), 'Down at the cottage door is not a rest: ' + G(pg).mode); };
+  w().rested = true; w().wisps = { 'walk-home': [0, 1, 2] }; w().carried = [['walk-home', 1], ['walk-home', 2]]; PG.game = PG.newGame('play', 'door'); pg.run(3); need(G(pg).home === 1, 'the garden has ' + G(pg).home + ' lights before the rest, not 1');
+  rest(); need(/^3 of \d+ lights are in the garden now/.test(text('.sub')), 'the card says: ' + text('.sub')); pg.tap('KeyD'); pg.run(3); need(G(pg).mode === 'play' && G(pg).home === 3, 'the garden did not get the two he carried'); out.push('a rest puts what he carries in the garden');
+  const all = {}; let n = 0; for (const k in pg.win.CLAWDVANIA_WORLD.rooms) { all[k] = L[k].wisps.map((_, i) => i); n += all[k].length; }
+  w().wisps = all; w().carried = [['old-oak', 0]]; w().time = 3725; PG.game = PG.newGame('play', 'door'); pg.run(3); const sit = () => { put(pg, 262, 12); pg.tap('ArrowDown'); pg.run(20); };
+  { const M = pg.win.CLAWDVANIA_MAP, d0 = M.draw; let last; M.draw = (c, a, b, st) => { last = st; return d0(c, a, b, st); }; const look = (left, more) => { w().wisps = JSON.parse(JSON.stringify(all)); w().wisps['old-oak'].splice(0, left); w().wisps.lighthouse.splice(0, more || 0); pg.key('KeyQ'); pg.run(3); pg.key('Escape'); pg.run(3); return last && last.lost; };
+    need(!look(20, 10), 'the map shows the last wisps too soon'); const few = look(3); need(few && few['old-oak'].length === 3 && !few['walk-home'].length, 'late in the game the map does not show the wisps still out there'); w().wisps = all; M.draw = d0; out.push('the map shows the last of them'); }
+  sit(); need(G(pg).a.sitting && !G(pg).finale, 'the ending came with a wisp still on his back'); rest(); need(/last light is home/.test(text('h1')), 'nothing said that the last light is home'); pg.tap('KeyD'); pg.run(3);
+  sit(); need(G(pg).finale && G(pg).mode === 'end', 'every light is home and he sits on the bench, and nothing happens'); pg.run(400); need(!ending.classList.contains('on'), 'the card covers the sky too soon'); pg.key('ArrowRight'); pg.run(20); pg.keyup('ArrowRight'); need(G(pg).finale, 'a key broke off the ending');
+  pg.blind = false; pg.run(1); pg.blind = true; pg.run(330); need(ending.classList.contains('on') && /Every light is home/.test(text('h1')) && text('.sub').startsWith('All ' + n + ' wisps, in 1:02:'), 'the last card says: ' + text('h1') + ' ' + text('.sub')); out.push('with all ' + n + ' home the bench is the ending, in ' + text('.sub').match(/in ([\d:]+)/)[1]);
+  const looks = []; const E0 = PG.E(), f0 = E0.frame; E0.frame = function (g, look) { looks.push(look); return f0.apply(this, arguments); };
+  const hour = () => { pg.blind = false; pg.run(1); pg.blind = true; return looks[looks.length - 1]; };
+  pg.tap('KeyD'); pg.run(3); need(G(pg).mode === 'play' && G(pg).stars, 'he is not in the sky afterwards'); need(hour() === 'dusk', 'after the ending the valley is at ' + hour()); sit(); need(!G(pg).finale, 'the ending came twice'); rest(); pg.tap('KeyD'); pg.run(3); need(hour() === 'blue', 'a rest did not turn the hour: ' + hour()); rest(); pg.tap('KeyD'); pg.run(3); need(hour() === 'dusk', 'a second rest did not turn it back'); out.push('after it each rest turns dusk and blue hour');
+  clean(pg); pg.close(); return out.join('; ');
+};
 T.recover = async () => {
   const pg = open({ search: '?q=low&fresh=1' }), wait = () => new Promise((f) => setTimeout(f, 30)); pg.settle(); pg.tap('KeyD'); pg.run(4); need(picture(pg).lit > 0.15, 'nearly black before anything happened');
   const x = pg.gl.getExtension('WEBGL_lose_context'); x.loseContext(); await wait(); need(pg.gl.isContextLost(), 'the context was not lost'); pg.checkGL = false; pg.run(3); need(pg.doc.getElementById('busy').style.display === 'flex', 'nothing said that the picture was gone');

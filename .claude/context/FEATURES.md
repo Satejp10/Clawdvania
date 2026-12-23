@@ -426,3 +426,27 @@ be and how it's built.
 - 16 wisps (74 in the valley). The map, the Acts menu and the play report know the room.
 - *Default:* the dash cannot hurt anything and nothing here fights. Combat is still the owner's to decide.
 
+**5. Reasons to go back (built 2026-12-23).** 26 more wisps (100 in the valley), all of them in rooms he already knows, each
+behind something that room had no use for before:
+
+- **The walk home** (7): a cave off the ravine's floor behind a veil, with crystals and a pool of light; a ghost path up over
+  the meadow into the last of the sun; a rising wind at the overlook that lifts a glide to a rock in the sky.
+- **The Old Oak** (6): ghost paths through the crown and off the high rock; a barrow on the far bank behind a veil.
+- **The Hollow and Mirror Lake** (8): two springy mushroom caps that throw him up; a window in the hanging wall behind a veil,
+  with a sill to stand on; a ghost path over the high path toward the moon.
+- **The lighthouse** (5): wind by the keeper's cottage, ghost steps onto the lamp's roof, one low over the sea.
+- New in the engine: rising **winds** (`winds`) and **springy caps** (`bounces`). A level played on its own from the Acts menu
+  still counts only the wisps its own keys reach (`own`).
+
+**6. What the wisps are for (built 2026-12-23).**
+
+- Every wisp he brings home becomes a light in **the garden** round the cottage: in the grass, along the fence, on strings
+  between the trees, in a tree's crown. The rest card says how many are there.
+- **The ending.** With every light home, he sits on the bench above the valley: the lights rise from the garden one after the
+  other, cross the sky and settle as Clawd himself, a constellation of a hundred. Then a last card with his time. The figure
+  stays in the sky of every open room.
+- **After it** the valley is at dusk, and each rest at the cottage turns it to blue hour and back, so every room can be seen in
+  the painted dusk too. (Neither look changed.) The look buttons still win over it.
+- The title knows where he is: "to carry on" when there is a save, and the hour the valley is in.
+- *Default:* the ending needs all 100. So that the last few aren't a chore, the map shows where the wisps still out there are once
+  75 are home (in the parts he has seen). The map also got a colour for each room, and rooms no longer lie over each other on it.
