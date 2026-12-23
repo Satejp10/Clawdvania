@@ -26,13 +26,19 @@ if (process.argv[2] === 'plan') {
   const RAV = E.LV.ravine || [0, 0], rav = order.filter((i) => E.WISPS[i][0] > RAV[0] && E.WISPS[i][0] < RAV[1]);
   const lure = rav.find((i) => E.WISPS[i][1] > 3 && E.WISPS[i][1] < 5);
   const goals = [];
-  for (const i of order) { if (rav.includes(i)) { if (i === lure) goals.push(['wisp', lure], ...rav.filter((j) => j !== lure).sort((a, b) => E.WISPS[a][1] - E.WISPS[b][1]).map((j) => ['wisp', j])); } else goals.push(['wisp', i]); }
-  goals.push(['bench'], ['door']);
+  if (E.LV.route) goals.push(...E.LV.route);            // a level can give its own order (keys and levers included)
+  else for (const i of order) { if (rav.includes(i)) { if (i === lure) goals.push(['wisp', lure], ...rav.filter((j) => j !== lure).sort((a, b) => E.WISPS[a][1] - E.WISPS[b][1]).map((j) => ['wisp', j])); } else goals.push(['wisp', i]); }
+  if (!E.LV.route) goals.push(['bench'], ['door']);
   const done = new Set();
   for (const [kind, i] of goals) {
     if (kind === 'wisp' && (done.has(i) || real.wisps[i].got >= 0)) continue;
+    if ((kind === 'ability' && real.has[i]) || (kind === 'gate' && real.opened[i])) continue;   // already on the way
     const t0 = Date.now();
-    const r = S.planTo(E, real.p, kind === 'wisp' ? (res) => res.hit.has(i) : kind === 'bench' ? (res) => res.bench && Math.abs(res.P.vx) < 0.5 : (res) => res.door, { maxPops: 6000, gx: kind === 'wisp' ? E.WISPS[i][0] : kind === 'bench' ? (E.BENCH.x0 + E.BENCH.x1) / 2 : E.DOOR_X + 1 });
+    const goal = kind === 'wisp' ? (res) => res.hit.has(i) : kind === 'bench' ? (res) => res.bench && Math.abs(res.P.vx) < 0.5
+      : kind === 'ability' ? (res) => res.got.has(i) : kind === 'gate' ? (res) => res.opened.has(i) : (res) => res.door;
+    const gx = kind === 'wisp' ? E.WISPS[i][0] : kind === 'bench' ? (E.BENCH.x0 + E.BENCH.x1) / 2 : kind === 'ability' ? E.PICKUPS.find((p) => p.ability === i).x
+      : kind === 'gate' ? E.GATES.find((gt) => gt.id === i).lever[0] : E.LV.endWhen && E.HOUSE ? E.HOUSE.x : E.DOOR_X + 1;
+    const r = S.planTo(E, real.p, goal, { maxPops: 6000, gx, world: { has: Object.assign({}, real.has), opened: Object.assign({}, real.opened) } });
     if (!r) { console.log('could not plan', kind, i, 'from x', real.p.x.toFixed(2)); continue; }
     for (const seg of r.path) for (const inp of seg) push(inp);
     real.wisps.forEach((w, j) => { if (w.got >= 0) done.add(j); });

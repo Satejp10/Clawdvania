@@ -70,7 +70,13 @@ for (const [x0, x1, top, kind] of LV.ground) for (let x = x0; x < x1; x++) { TOP
 const SLABS = LV.slabs || [], PLANKS = LV.planks || [], WISPS = LV.wisps || [], START = LV.start;
 const BENCH = LV.bench || null, HOUSE = LV.house || null, DOOR_X = LV.door === undefined ? Infinity : LV.door, LANTERNS = LV.lanterns || [];
 const SHAFTS = LV.shafts || [], TREES_BACK = LV.treesBack || [];
-const KILL_Y = Math.min(...TOP) - 4;                         // fall below this and he's put back where he last stood
+// keys and locks (Hollow Knight's abilities and Dark Souls' shortcuts), as level data:
+//   pickups: [{ x, y, ability }]   gives an ability (so far 'glide') when he touches it
+//   gates:   [{ id, closed: [[x0, x1, y0, y1], ...], open: [...], lever: [x, y], kind }]   solid tiles while closed and
+//            once open; touching the lever opens it for good (put the lever on the far side for a shortcut)
+const PICKUPS = LV.pickups || [], GATES = LV.gates || [];
+let OPEN = {};                                               // the opened gates of the game being stepped (set in step())
+const KILL_Y = LV.killY ?? Math.min(...TOP) - 4;                         // fall below this and he's put back where he last stood
 // regions: each has an id, an x range and its own feel (undergrowth, trees, grass, flowers, sound)
 const REGIONS = LV.regions;
 const regionAt = (x) => { for (const r of REGIONS) if (x < r.x1) return r; return REGIONS[REGIONS.length - 1]; };
@@ -82,6 +88,7 @@ function solidAt(cx, cy) {
   if (cx < 0 || cx >= W) return true;
   if (cy < TOP[cx]) return true;
   for (const s of SLABS) if (cx >= s.x0 && cx < s.x1 && cy >= s.y0 && cy < s.y1) return true;
+  for (const gt of GATES) for (const r of (OPEN[gt.id] ? gt.open : gt.closed) || []) if (cx >= r[0] && cx < r[1] && cy >= r[2] && cy < r[3]) return true;
   return false;
 }
 function plankAt(cx, cy) { for (const p of PLANKS) if (cx >= p.x0 && cx < p.x1 && cy === p.y - 1) return p; return null; }
@@ -94,17 +101,19 @@ const TU = {
   apex: 3.25, tApex: 0.32, fallMult: 1.7, jumpCut: 0.4, maxFall: 300 / 16,
   wallSlide: 40 / 16, wallJumpMult: 0.98, wallJumpVx: 155 / 16, wallLock: 0.13, wallCoyote: 0.09,
   airJumps: 1, airJumpMult: 0.86, coyote: 0.10, buffer: 0.12, w: 14 / 16, h: 10 / 16,
+  glideFall: 2.0,   // with the leaf glide: hold jump after the double jump and he falls this slowly (tiles/s)
 };
 const GRAV = 2 * TU.apex / (TU.tApex * TU.tApex), JUMPV = 2 * TU.apex / TU.tApex, DT = 1 / 60;
 
 function newGame(mode) {
   return {
     t: 0, count: 0, mode: mode || 'title', endT: 0, playT: 0, events: [],
+    has: Object.assign({}, LV.startHas), opened: {},          // abilities he carries and gates he has opened: { id: { t } }
     p: { x: START[0], y: START[1], px: START[0], py: START[1], vx: 0, vy: 0, grounded: true, face: 1, coyote: 0, buffer: 0, air: TU.airJumps,
       wall: 0, wallT: 0, lock: 0, phase: 0, land: 0, safeX: START[0], safeY: START[1], squash: 0, drop: 0, fallV: 0 },
     // Clawd's animation state, stepped with the simulation (see animate())
     a: { yaw: 0.55, legPh: 0, stride: 0, blink: 2.5, blinkT: 0, glance: 0, glanceT: 4, flip: -1, takeoff: -1, land: 0, landV: 0, sq: 0, sqV: 0,
-      lean: 0, sit: 0, sitT: 0, sitting: false, idle: 0, cling: 0, run: 0, air: 0, wake: 0 },
+      lean: 0, sit: 0, sitT: 0, sitting: false, idle: 0, cling: 0, run: 0, air: 0, wake: 0, glide: 0 },
     cam: { x: START[0] + 6, y: START[1] + 1, px: START[0] + 6, py: START[1] + 1, zoom: 1.75, pzoom: 1.75, dive: 0, pdive: 0, lift: 2.5, plift: 2.5 },
     wisps: WISPS.map(([x, y]) => ({ x, y, got: -1 })),
     lanterns: LANTERNS.map((x) => ({ x, lit: -1 })),
@@ -118,7 +127,7 @@ function overlaps(x, y, w, h) {
 const onBench = (P) => !!BENCH && P.grounded && P.x + TU.w / 2 > BENCH.x0 && P.x + TU.w / 2 < BENCH.x1;
 const onPlank = (P) => P.grounded && PLANKS.some((pl) => P.x + TU.w > pl.x0 && P.x < pl.x1 && Math.abs(P.y - pl.y) < 1e-3) && !overlaps(P.x, P.y - 0.05, TU.w, 0.05);
 function step(g, inp) {
-  const P = g.p, A = g.a; g.t += DT;
+  const P = g.p, A = g.a; g.t += DT; OPEN = g.opened;
   P.px = P.x; P.py = P.y; g.cam.px = g.cam.x; g.cam.py = g.cam.y; g.cam.pzoom = g.cam.zoom; g.cam.pdive = g.cam.dive; g.cam.plift = g.cam.lift;
   g.events.length = 0;
   // title: Clawd naps in the meadow until any key or click; the end: he walks in at the door by himself
@@ -168,6 +177,11 @@ function step(g, inp) {
   let gr = GRAV * (P.vy < 0 ? TU.fallMult : 1);
   P.vy -= gr * DT;
   if (P.wall && P.vy < -TU.wallSlide) P.vy = -TU.wallSlide;
+  // the leaf glide: holding jump on the way down once the double jump is spent
+  const glide = !!g.has.glide && !P.grounded && !P.wall && P.vy < 0 && P.air === 0 && inp.jumpHeld && g.mode === 'play';
+  if (glide && P.vy < -TU.glideFall) P.vy = Math.max(P.vy * 0.82, -TU.glideFall);   // eases into the float in a few frames
+  if (glide && !P.gliding) g.events.push({ k: 'glide' });
+  P.gliding = glide;
   if (P.vy < -TU.maxFall) P.vy = -TU.maxFall;
   // move x
   P.x += P.vx * DT;
@@ -201,8 +215,16 @@ function step(g, inp) {
   g.bursts = g.bursts.filter((b) => g.t - b.t < 1.2);
   if ((Math.abs(P.vx) > 3 || !P.grounded) && Math.round(g.t * 60) % 2 === 0) g.trail.push([P.x + TU.w / 2, P.y, g.t]);
   while (g.trail.length && g.t - g.trail[0][2] > 0.45) g.trail.shift();
-  // the door ends the walk
-  if (g.mode === 'play' && P.grounded && P.x + TU.w / 2 > DOOR_X) { g.mode = 'end'; g.endT = 0; g.events.push({ k: 'end' }); }
+  // abilities to pick up; levers that open gates for good
+  const pcx = P.x + TU.w / 2, pcy = P.y + TU.h / 2;
+  for (const pk of PICKUPS) if (!g.has[pk.ability] && Math.abs(pk.x - pcx) < 0.9 && Math.abs(pk.y - pcy) < 1.1) {
+    g.has[pk.ability] = { t: g.t }; g.bursts.push({ x: pk.x, y: pk.y, t: g.t, kind: 'wisp' }); g.events.push({ k: 'ability', a: pk.ability });
+  }
+  for (const gt of GATES) if (gt.lever && !g.opened[gt.id] && Math.abs(gt.lever[0] - pcx) < 0.9 && Math.abs(gt.lever[1] - pcy) < 1.2) {
+    g.opened[gt.id] = { t: g.t }; g.events.push({ k: 'gate', id: gt.id });
+  }
+  // the door ends the walk (a level can say otherwise, e.g. "back at the door with the gate open")
+  if (g.mode === 'play' && P.grounded && (LV.endWhen ? LV.endWhen(g, P, TU) : P.x + TU.w / 2 > DOOR_X)) { g.mode = 'end'; g.endT = 0; g.events.push({ k: 'end' }); }
   animate(g, dir);
   // camera: a lead in the facing direction; rises about half as much as a jump (more once he's well above his footing),
   // dives with him into the ravine, pulls back at the bench, pushes in at the door, wide on the title card
@@ -345,7 +367,7 @@ const backTopG = (x) => Math.min(colTopG(x - 1), colTopG(x), colTopG(x + 1)) - 1
 // and soft mounds away from Clawd's line (z = 0), where they can't throw his feet off
 function groundH(x, z) {
   const c = Math.floor(x), dl = x - c, dr = c + 1 - x; let t = colTopG(c);
-  const r = 0.3, f = 0.3;
+  const r = 0.45, f = 0.4;   // soft corners so steps read as banks, not boxes
   const tl = colTopG(c - 1), tr = colTopG(c + 1);
   if (tl < t && dl < r) t -= r - Math.sqrt(r * r - (r - dl) * (r - dl));
   if (tr < t && dr < r) t -= r - Math.sqrt(r * r - (r - dr) * (r - dr));
@@ -431,6 +453,7 @@ function buildWorld(q) {
   heightGrid(M, bxs, bzs, bh, C.grass.map((c) => c * 0.8), 1);
   // floating mossy rocks for the slabs, with roots hanging under them
   for (const s of SLABS) {
+    if (s.hidden) continue;           // drawn by the level itself (an oak trunk, a cliff)
     const cx = (s.x0 + s.x1) / 2, w = (s.x1 - s.x0) / 2 + 0.25;
     ell(M, [cx, s.y1 - 0.5, -0.2], w, 1.25, 1.5, 40 + s.x0, C.rock, 0, 9, 14, 0.16, 0.6);
     for (let k = 0; k < 5; k++) { const x = s.x0 + (k + 0.5 + (R() - 0.5) * 0.6) / 5 * (s.x1 - s.x0), z = -0.6 + R() * 1.0, len = 1.2 + R() * 2.2, pts = [], rads = [];
@@ -439,6 +462,7 @@ function buildWorld(q) {
   }
   // planks: mossy log bridges with posts behind the play plane
   for (const p of PLANKS) {
+    if (p.hidden) continue;
     for (const [lz, lr] of [[-0.45, 0.3], [0.22, 0.27]]) { const pts = [], rads = [], n = Math.max(8, Math.round((p.x1 - p.x0) * 1.5));
       for (let k = 0; k <= n; k++) { const t = k / n; pts.push([p.x0 - 0.25 + t * (p.x1 - p.x0 + 0.5), p.y - lr + 0.02 + Math.sin(t * Math.PI) * -0.04 * (p.x1 - p.x0) / 5, lz]); rads.push(lr * (0.9 + 0.1 * Math.sin(t * 9 + p.x0))); }
       tube(M, pts, rads, 8, C.bark, 10, 0); }
@@ -513,9 +537,9 @@ function buildWorld(q) {
   // moss cushions: on the front lip, at the back edge, on the floating rocks and on the log bridges
   for (let x = -10; x < W + 10; x += lo ? 1.6 : 0.9) { const z = ZF - 0.35 - R() * 0.3; if (R() > growth(x) + 0.3) continue; mossPad(M, [x + R() * 0.6, groundH(x, z) - 0.05, z], 0.35 + R() * 0.4, 0.22 + R() * 0.15, 3000 + Math.round(x * 10)); }
   for (let x = -10; x < W + 10; x += lo ? 2.2 : 1.3) { const z = ZB + 0.3 + R() * 0.9; if (R() > growth(x) + 0.3) continue; mossPad(M, [x + R() * 0.6, groundH(x, z) - 0.05, z], 0.45 + R() * 0.5, 0.35 + R() * 0.3, 3500 + Math.round(x * 10), C.mossDeep); }
-  for (const sl of SLABS) { for (let k = 0; k < 6; k++) { const x = sl.x0 + 0.3 + R() * (sl.x1 - sl.x0 - 0.6), z = -1.2 + R() * 2; mossPad(M, [x, sl.y1 - 0.05, z], 0.4 + R() * 0.3, 0.3 + R() * 0.2, 4000 + sl.x0 * 10 + k); }
+  for (const sl of SLABS) { if (sl.hidden) continue; for (let k = 0; k < 6; k++) { const x = sl.x0 + 0.3 + R() * (sl.x1 - sl.x0 - 0.6), z = -1.2 + R() * 2; mossPad(M, [x, sl.y1 - 0.05, z], 0.4 + R() * 0.3, 0.3 + R() * 0.2, 4000 + sl.x0 * 10 + k); }
     shrooms(M, sl.x1 - 0.5, sl.y1 - 0.02, -0.9, 4, 0.16, 4100 + sl.x0); }
-  for (const p of PLANKS) for (let x = p.x0; x < p.x1; x += 0.8) mossPad(M, [x + R() * 0.4, p.y - 0.06, -0.55 + R() * 0.2], 0.22 + R() * 0.15, 0.16, 4200 + Math.round(x * 10));
+  for (const p of PLANKS) if (!p.hidden) for (let x = p.x0; x < p.x1; x += 0.8) mossPad(M, [x + R() * 0.4, p.y - 0.06, -0.55 + R() * 0.2], 0.22 + R() * 0.15, 0.16, 4200 + Math.round(x * 10));
   // ferns: fronds fanning out at the back of the walkway
   for (let i = 0; i < (lo ? 70 : 160); i++) {
     const x = R() * W, z = lerp(ZB + 0.4, -2.0, R()), y = groundH(x, z), nf = 5 + Math.floor(R() * 4), sz = 0.6 + R() * 0.6;
@@ -590,10 +614,19 @@ function buildWorld(q) {
   for (let z = ZB; z < ZF + 0.5; z += 1.1) ell(M, [W + 1.2, colTopG(W - 1) + 2.6, z], 1.5, 1.6, 1.2, 1900 + Math.round(z * 10), C.leafDeep, 3, 6, 9, 0.3);
   // foreground: dark trunks between the camera and Clawd, and leafy bushes along the bottom edge
   for (let x = 6; x < W; x += 19 + h1(x) * 4) { if ((regionAt(x).trees === 'lone' && h1(x * 3) > 0.4) || (LV.clearForeground || []).some(([a, b]) => x > a && x < b)) continue; tree(x, 5, colTopG(Math.min(W - 1, Math.floor(x))) - 10, 1.3, 2000 + Math.round(x), { h: 26, canopy: false, branches: 0, dark: true }); }
+  // an overhead canopy between the camera and Clawd, framing the top of the view in wooded regions (Ori's dark leafy frame)
+  for (let x = -6; x < W + 6; x += 3.2 + R() * 3) {
+    const reg = regionAt(x); if (!reg.canopy || R() > reg.canopy) continue;
+    let top = -99; for (let k = -7; k <= 7; k++) top = Math.max(top, colTopG(Math.max(0, Math.min(W - 1, Math.floor(x + k)))));
+    const y = top + 8.3 + R() * 1.6, z = 1.8 + R() * 2.4;
+    leafClump(M, [x, y, z], 1.8 + R() * 1.4, 1.1 + R() * 0.6, 1.0, 8000 + Math.round(x * 10), [C.leafDeep, C.leaf, C.leafDeep][Math.floor(R() * 3)], lo ? 60 : 140);
+    if (R() < 0.6) { const pts = [], rads = []; for (let u = 0; u <= 6; u++) { const t = u / 6; pts.push([x - 3 + t * 6, y + 0.9 + Math.sin(t * Math.PI) * 0.4, z - 0.3]); rads.push(0.12 * (1 - Math.abs(t - 0.5))); } tube(M, pts, rads, 5, C.barkDark, 10, 0); }
+    for (let k = 0; k < 3; k++) { const vx = x + (R() - 0.5) * 3, len = 1 + R() * 2.5, vp = [], vr = []; for (let u = 0; u <= 5; u++) { const t = u / 5; vp.push([vx + Math.sin(t * 2 + k) * 0.15, y - 0.6 - t * len, z]); vr.push(0.03); } tube(M, vp, vr, 3, C.leafDeep, 3, 1); }
+  }
   const fgBase = (x) => colTopG(Math.max(0, Math.min(W - 1, Math.floor(x)))) - 3.7;
-  for (let i = 0; i < (lo ? 56 : 105); i++) { const x = -8 + i * (W + 16) / (lo ? 56 : 105) + R() * 2, y = fgBase(x) + 0.8 + R() * 0.8;
+  for (let i = 0; i < (lo ? 90 : 170); i++) { const x = -8 + i * (W + 16) / (lo ? 90 : 170) + R() * 2, y = fgBase(x) + 0.8 + R() * 1.2;
     ell(M, [x, y, 4.0 + R() * 1.6], 1.4 + R() * 1.0, 1.0 + R() * 0.6, 1.0, 2100 + i, C.leafDeep, 3, 6, 9, 0.35); }
-  for (let i = 0; i < (lo ? 2100 : 6300); i++) {   // tall blades and fronds
+  for (let i = 0; i < (lo ? 2800 : 8400); i++) {   // tall blades and fronds
     const x = -10 + R() * (W + 20), z = 3.4 + R() * 2.6, y = fgBase(x) + R() * 0.8, fern = R() < 0.3;
     const h = fern ? 1.6 + R() * 1.8 : 1.4 + R() * 3.0, lean = (R() - 0.5) * 0.9, uu = norm([lean, 1, 0.1]);
     card(M, [x, y, z], [1, 0, 0], uu, fern ? 0.55 + R() * 0.3 : 0.12 + R() * 0.12, h, [0, 0.3, 1], C.leafDeep, fern ? 2 : 1);
@@ -618,6 +651,7 @@ function animate(g, dir) {
   A.air += ((P.grounded || A.sitting ? 0 : 1) - A.air) * 0.25;
   A.cling += ((P.wall && !P.grounded ? 1 : 0) - A.cling) * 0.3;
   A.sit += ((A.sitting ? 1 : 0) - A.sit) * 0.07;
+  A.glide += ((P.gliding ? 1 : 0) - A.glide) * 0.2;
   // which way he faces: a three-quarter view toward where he's going; his back to you on the bench and at the door
   let yawT = P.face * 0.55;
   if (g.mode === 'title') yawT = 0.25;
@@ -664,15 +698,62 @@ const appR = (R, v) => [R[0][0] * v[0] + R[1][0] * v[1] + R[2][0] * v[2], R[0][1
 function alongY(d, hint) { const y = norm(d); let x = cross(y, hint); if (Math.hypot(...x) < 1e-3) x = cross(y, [1, 0, 0]); x = norm(x); return [x, y, cross(x, y)]; }
 const easeIO = (u) => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); };
 
+const CLAWD_SCALE = 1.22;   // how big he's drawn (his physics box is unchanged); was 1.08 in the grove trial
 // where Clawd is drawn: his physics box, plus the walk into the cottage at the end
 function clawdPos(g, a) {
   const P = g.p, x = lerp(P.px, P.x, a) + TU.w / 2, y = lerp(P.py, P.y, a);
   const inK = g.mode === 'end' ? easeIO((g.endT - 1.3) / 1.6) : 0;
   return { x, y, z: HOUSE ? lerp(0, HOUSE.z + 1.05, inK) : 0, fade: g.mode === 'end' ? 1 - easeIO((g.endT - 2.4) / 0.7) : 1 };
 }
+// what moves in the level besides Clawd: gates and drawbridges, levers, abilities waiting to be picked up
+function propsMesh(M, g, a) {
+  const t = g.t;
+  for (const gt of GATES) {
+    const op = g.opened[gt.id], u = op ? easeIO((t - op.t) / 1.3) : 0;
+    if (gt.kind === 'drawbridge') {   // hinged at its foot; stands up while closed, swings down across the gap
+      const [hx, hy] = gt.hinge, L = gt.length, ang = lerp(Math.PI / 2, gt.dir < 0 ? Math.PI : 0, u * u * (1 + 0.12 * Math.sin(u * 9) * (1 - u)));
+      const d = [Math.cos(ang), Math.sin(ang), 0], R = rotZ(ang - Math.PI / 2);
+      for (let k = 0; k < Math.floor(L / 0.55); k++) {   // boards across the walkway, with a gap between each
+        const c = [hx + d[0] * (0.3 + k * 0.55), hy + d[1] * (0.3 + k * 0.55) - 0.18 * Math.abs(d[0]), -1.6];
+        rbox(M, c, 0.5, 0.48, 3.4, R, C.wood.map((v) => v * (0.85 + 0.25 * h1(k + hx))), 2, 0);
+      }
+      for (const z of [-3.1, -0.1]) rbox(M, [hx + d[0] * L / 2, hy + d[1] * L / 2 - 0.05, z], 0.22, L, 0.2, R, C.woodDark, 2, 0);   // the stringers
+      for (const z of [-3.3, 0.1]) {                                          // posts and chains from the post tops to the far end
+        box(M, hx - 0.18 - gt.dir * 0.2, hy - 0.2, z - 0.18, hx + 0.18 - gt.dir * 0.2, hy + 3.2, z + 0.18, C.woodDark, 2, 0);
+        const top = [hx - gt.dir * 0.2, hy + 3.1, z], end = [hx + d[0] * (L - 0.3), hy + d[1] * (L - 0.3), z], pts = [], rads = [];
+        for (let i = 0; i <= 8; i++) { const v = i / 8; pts.push([lerp(top[0], end[0], v), lerp(top[1], end[1], v) - Math.sin(v * Math.PI) * 0.35 * u, z]); rads.push(0.035); }
+        tube(M, pts, rads, 3, C.rock.map((v) => v * 0.6), 0, 0);
+      }
+    } else for (const r of gt.closed || []) {   // a root gate: sinks into the ground
+      for (let x = r[0]; x < r[1]; x += 0.5) tube(M, [[x + 0.25, r[2] - 0.2 - u * (r[3] - r[2]), -1.6], [x + 0.25 + Math.sin(x * 3) * 0.15, r[2] + (r[3] - r[2]) * 0.55 - u * (r[3] - r[2]), -1.4], [x + 0.25, r[3] - u * (r[3] - r[2]), -1.6]], [0.28, 0.22, 0.08], 6, C.barkDark, 10, 0);
+    }
+    if (gt.lever) {                    // a lever on a stump: tips over when he touches it
+      const [lx, ly] = gt.lever, base = [lx, Math.floor(ly - 0.5), -0.9];
+      box(M, lx - 0.3, base[1] - 0.2, -1.2, lx + 0.3, base[1] + 0.35, -0.6, C.woodDark, 2, 0);
+      const la = lerp(-0.5, 0.9, op ? easeIO((t - op.t) / 0.25) : 0) * (gt.dir || 1);
+      const ld = [Math.sin(la), Math.cos(la), 0];
+      rbox(M, [lx + ld[0] * 0.45, base[1] + 0.35 + ld[1] * 0.45, -0.9], 0.09, 0.9, 0.09, alongY(ld, [0, 0, 1]), C.wood, 2, 0);
+      rbox(M, [lx + ld[0] * 0.92, base[1] + 0.35 + ld[1] * 0.92, -0.9], 0.2, 0.2, 0.2, rotZ(-la), C.cap, 6, 0);
+    }
+  }
+  for (const pk of PICKUPS) if (!g.has[pk.ability]) {   // the ability waits on a mossy stump, turning slowly
+    const yb = Math.floor(pk.y - 0.6), sp = t * 0.8, bob = Math.sin(t * 1.7) * 0.08;
+    tube(M, [[pk.x, yb - 0.1, -0.6], [pk.x, yb + 0.25, -0.6]], [0.42, 0.36], 8, C.bark, 10, 0);
+    if (pk.ability === 'glide') card(M, [pk.x, pk.y - 0.35 + bob, -0.4], [Math.cos(sp), 0, Math.sin(sp)], [0, 1, 0], 0.8, 1.3, [Math.sin(sp), 0, -Math.cos(sp)], C.leafWarm.map((v) => v * 1.5), 0, 12);
+  }
+  // the leaf he glides under, held over his head like an umbrella
+  const A = g.a, P = g.p;
+  if (A.glide > 0.03 && g.has.glide) {
+    const pos = clawdPos(g, a), k = A.glide, f = P.face, wob = Math.sin(t * 7) * 0.06;
+    const base = [pos.x - f * 0.9 * k, pos.y + 0.8 + 0.45 * k, pos.z - 0.1];
+    card(M, base, norm([0, 0.55, 1]), norm([f, 0.15 + wob, 0]), 1.7 * k, 2.2 * k, norm([0, 0.8, 0.6]), C.leafWarm.map((v) => v * 1.4), 0, 12);   // tipped toward the camera so its face shows
+    tube(M, [[pos.x + f * 0.2, pos.y + 0.45, pos.z + 0.25], [base[0] + f * 0.6 * k, base[1] + 0.05, pos.z]], [0.03, 0.025], 3, C.leafDeep, 3, 0);
+  }
+}
 // Clawd, rebuilt each frame from his state and pose: a coral block with dark eyes, stubby claws and four legs
 function clawdMesh(g, a) {
-  const M = Mesh(), P = g.p, A = g.a, t = g.t, s = 1.08;
+  const M = Mesh(), P = g.p, A = g.a, t = g.t, s = CLAWD_SCALE;
+  propsMesh(M, g, a);
   const pos = clawdPos(g, a); if (pos.fade <= 0.02) return packMesh(M);
   const { x, y } = pos, z0 = pos.z;
   const vy = P.vy, kv = clamp(vy / JUMPV, -1, 1), air = A.air * (1 - A.sit), stride = A.stride * (1 - A.sit);
@@ -756,9 +837,10 @@ function clawdMesh(g, a) {
 // camera-facing glow sprites: wisps, Clawd's glow and trail, fireflies, lanterns, bursts, light shafts
 // where a collected wisp is: circling Clawd, a little behind him, each on its own orbit
 function followerPos(g, k, n, cx, cy, cz) {
-  const t = g.t, an = t * (0.8 + 0.11 * (k % 3)) + k * 2.39996, r = 1.05 + 0.22 * (k % 4) + 0.08 * Math.sin(t * 1.7 + k);
-  const lag = 0.35 * clamp(-g.p.vx / TU.runMax, -1, 1);
-  return [cx + Math.cos(an) * r + lag, cy + 0.5 + Math.sin(an * 1.3) * 0.38 + 0.12 * Math.sin(t * 2.3 + k), cz + Math.sin(an) * r * 0.8];
+  // a loose ring behind and above him, so they frame him rather than crowd his outline
+  const t = g.t, an = t * (0.55 + 0.07 * (k % 3)) + k * 2.39996, r = 0.95 + 0.16 * (k % 5) + 0.06 * Math.sin(t * 1.3 + k);
+  const lag = 0.45 * clamp(-g.p.vx / TU.runMax, -1, 1);
+  return [cx + Math.cos(an) * r * 1.15 + lag, cy + 0.75 + Math.sin(an * 1.3) * 0.45 + 0.1 * Math.sin(t * 2.3 + k), cz - 1.1 - 0.5 * (0.5 + 0.5 * Math.sin(an))];
 }
 function glowMesh(g, a, camR, camU, lk) {
   const M = Mesh();
@@ -779,7 +861,7 @@ function glowMesh(g, a, camR, camU, lk) {
   // Clawd's glow and a short trail of light behind him
   const pos = clawdPos(g, a), cx = pos.x, cy = pos.y + 0.38 + g.a.sit * 0.4, cz = pos.z, fd = pos.fade;
   // the glow sits just behind him, so his body stands against it with a lit rim
-  spr([cx, cy, cz - 0.7], 2.9, [1.0, 0.6, 0.38], (0.42 + 0.25 * lk) * fd, 0);
+  spr([cx, cy, cz - 0.7], 2.9, [1.0, 0.6, 0.38], (0.38 + 0.06 * lk) * fd, 0);
   spr([cx, cy + 0.05, cz - 0.6], 1.05, [1.0, 0.82, 0.62], 0.75 * fd, 0);
   for (let k = 0; k < g.trail.length; k++) { const [x, y, age] = g.trail[k], f = Math.max(0, 1 - (t - age) / 0.45); if (f <= 0) continue;
     spr([x, y + 0.3, 0.3], 0.28 * f + 0.05, [1.0, 0.72, 0.45], 0.55 * f, 0); }
@@ -790,13 +872,16 @@ function glowMesh(g, a, camR, camU, lk) {
     const join = clamp((t - w.got) / 0.6, 0, 1); p = mixv([w.x, w.y, 0.1], p, easeIO(join));
     let fadeW = 1;
     if (g.mode === 'end' && HOUSE) { const u = easeIO((g.endT - 0.6 - k * 0.12) / 1.8); const win = [HOUSE.x + (k % 2 ? 1.15 : -1.15), HOUSE.y + 1.2, HOUSE.z + 1.35]; p = mixv(p, win, u); fadeW = 1 - 0.9 * u; }
-    spr(p, 0.38, wispCol, 0.16 * fadeW, 0); spr(p, 0.08, wispCore, 0.85 * fadeW, 1);
+    const crowd = 1 / Math.sqrt(Math.max(1, got.length / 5));   // the more he carries, the softer each one
+    spr(p, 0.34, wispCol, 0.14 * fadeW * crowd, 0); spr(p, 0.065, wispCore, (0.55 + 0.3 * crowd) * fadeW, 1);
   });
   // cottage windows, brighter as the wisps arrive; lit lanterns along the path
   const endGlow = g.mode === 'end' ? easeIO((g.endT - 1.5) / 1.5) : 0;
   if (HOUSE) for (const wx of [HOUSE.x - 1.15, HOUSE.x + 1.15]) spr([wx, HOUSE.y + 1.2, HOUSE.z + 1.5], 0.9 + 0.4 * endGlow, [1, 0.7, 0.36], 0.25 + 0.35 * lk + endGlow * 0.35, 0);
   if (HOUSE && endGlow > 0) spr([HOUSE.x, HOUSE.y + 0.65, HOUSE.z + 1.4], 0.8 * endGlow, [1, 0.75, 0.42], 0.5 * endGlow, 0);
   if (LV.glow) LV.glow(spr, { g, t, lk, camX });
+  for (const pk of PICKUPS) if (!g.has[pk.ability] && Math.abs(pk.x - camX) < 26) { spr([pk.x, pk.y, -0.2], 1.8, [1, 0.85, 0.45], 0.45 + 0.1 * Math.sin(t * 2), 0); spr([pk.x, pk.y, -0.1], 0.25, [1, 0.95, 0.8], 0.9, 1); }
+  for (const gt of GATES) if (gt.lever && !g.opened[gt.id] && Math.abs(gt.lever[0] - camX) < 26) spr([gt.lever[0] + 0.4 * (gt.dir || 1), Math.floor(gt.lever[1] - 0.5) + 1.2, -0.8], 0.7, [1, 0.6, 0.3], 0.35 + 0.15 * Math.sin(t * 3), 0);
   for (const l of g.lanterns) { if (Math.abs(l.x - camX) > 26) continue; const ly = groundH(l.x, -3.6) + 1.12;
     const on = l.lit < 0 ? 0 : easeIO((t - l.lit - 0.5) / 0.6), fl = 0.9 + 0.1 * Math.sin(t * 9 + l.x) * Math.sin(t * 5.3 + l.x * 2);
     if (on > 0) { spr([l.x, ly + 0.1, -3.3], 1.6, [1, 0.72, 0.4], 0.5 * on * fl, 0); spr([l.x, ly + 0.1, -3.32], 0.22, [1, 0.92, 0.75], 1.1 * on * fl, 1); } }
@@ -903,7 +988,7 @@ function frame(g, lookKey, Wpx, Hpx, a) {
     uVP: VP, uLVP: LVP, uInvVP: inv4(VP), uCam: eye, uTime: g.t, uTexel: 1 / SM,
     uSunDir: SUNDIR, uSunCol: L.sunCol, uFill: L.fill, uSkyCol: L.sky, uGndCol: L.gnd, uShade: L.shade, uRim: L.rim, uFogCol: L.fog, uFogHi: L.fogHi,
     uFog: [L.fogNF[0] + (CAM_DIST * zoom - 19.5) + 10 * vista, L.fogNF[1] + (CAM_DIST * zoom - 19.5) + 55 * vista], uGlowFog: L.glowFog,
-    uGrassA: L.grassA, uGrassB: L.grassB, uLeafK: L.leafK, uCapGlow: L.capGlow, uDive: dive, uPool: [cx, cy, 0, L.pool], uPL: PL, uPC: PC,
+    uGrassA: L.grassA, uGrassB: L.grassB, uLeafK: L.leafK, uCapGlow: L.capGlow, uDive: dive, uPool: [cx, cy, pos.z, L.pool], uPL: PL, uPC: PC,
     uSkyTop: L.skyTop, uSkyHor: L.skyHor, uSkyLow: L.skyLow, uCloud: L.cloud, uSunSky: norm(L.sunSky), uGlow: L.glow, uDisc: L.disc, uStars: L.stars,
   };
   const focus = Math.hypot(eye[0] - cx, eye[1] - cy, eye[2] - pos.z);
@@ -1005,6 +1090,11 @@ float shadowAt() {
 void main() {
   vec3 n = normalize(vN); float mat = vM.x; vec3 alb = vC; float ao = 1., wrap = 0., spec = 0., trans = 0.;
   if (mat > 11.5 && mat < 12.5 && cutOut(vUV, floor(vM.y / 4.))) discard;
+  if (vW.z > uPool.z + 1.6 && (mat < 3.5 || mat > 9.5 && mat < 10.5 || mat > 11.5 && mat < 12.5)) {   // see-through: whatever stands between the camera and Clawd thins to a screen door around him
+    float t = (vW.z - uCam.z) / (uPool.z - uCam.z); vec2 q = uCam.xy + (uPool.xy - uCam.xy) * t;
+    float d = length((vW.xy - q) * vec2(.8, 1.)) / max(t, .05);
+    if (hash(floor(gl_FragCoord.xy)) < smoothstep(3., 1.9, d) * 1.02) discard;
+  }
   vec3 V = normalize(uCam - vW);
   if (mat < .5) {                       // mossy rock: moss on whatever faces up
     alb *= mix(.75, 1.12, fbm(vW.xy * 2.3 + vW.z));
@@ -1101,6 +1191,8 @@ void main() {
   // rim light from the sky behind
   float rim = pow(1. - max(dot(n, V), 0.), 2.5) * (.4 + .6 * max(dot(n, vec3(L.x, 0., L.z) * -1. + vec3(0., .3, 0.)), 0.) + .3);
   col += uRim * rim * (mat > 3.5 && mat < 4.5 ? .5 : .22) * (.4 + .6 * sh) * ao;
+  // Clawd gets a bright warm-white rim all round, so he reads against the dusk's oranges and the blue hour
+  if (mat > 3.5 && mat < 4.5) col += vec3(1., .88, .72) * pow(1. - max(dot(n, V), 0.), 3.) * 1.1;
   if (mat > 5.5 && mat < 6.5) col = alb * vM.y;
   if (mat > 10.5 && mat < 11.5) col += alb * uCapGlow * .9;      // mushroom caps glow at night
   if (mat > 3.5 && mat < 4.5) col += alb * .2;
@@ -1191,5 +1283,5 @@ const DRAWS = [
   { prog: 'world', dyn: 'clawd' },
   { prog: 'glow', dyn: 'glow', blend: 'add', depthWrite: false },
 ];
-return { LV, W, TOP, TU, DT, VS, LOOKS, LOOK_KEYS: ['auto', 'dusk', 'blue'], SH, DRAWS, SHADOW_DRAWS, SHADOW_SIZE: 2048, solidAt, plankAt, PLANKS, SLABS, WISPS, BENCH, HOUSE, DOOR_X, KILL_Y, REGIONS, LANTERNS, START, newGame, step, build: buildWorld, frame, pointerX, blueAt, onBench, onPlank, segAt, regionAt };
+return { LV, W, TOP, TU, DT, VS, LOOKS, LOOK_KEYS: ['auto', 'dusk', 'blue'], SH, DRAWS, SHADOW_DRAWS, SHADOW_SIZE: 2048, solidAt, plankAt, PLANKS, SLABS, WISPS, BENCH, HOUSE, DOOR_X, KILL_Y, REGIONS, LANTERNS, START, newGame, step, build: buildWorld, frame, pointerX, blueAt, onBench, onPlank, segAt, regionAt, PICKUPS, GATES };
 }

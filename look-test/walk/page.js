@@ -5,6 +5,16 @@
   const E = makeEngine(levels[qs0.get('level')] || levels['walk-home']);
   const cv = document.getElementById('view'), busy = document.getElementById('busy'), stage = document.getElementById('stage');
   const titleEl = document.getElementById('title'), endEl = document.getElementById('ending');
+  // the cards and messages come from the level (a level may name the next one)
+  const LV = E.LV;
+  if (LV.subtitle) titleEl.querySelector('.sub').textContent = LV.subtitle;
+  if (LV.endTitle) endEl.querySelector('h1').textContent = LV.endTitle;
+  if (LV.next) { const a = document.createElement('p'); a.className = 'hint'; a.innerHTML = '<a href="?level=' + encodeURIComponent(LV.next.key) + '" style="color:inherit">' + LV.next.label + '</a> (or press N)'; endEl.appendChild(a); }
+  const toast = document.createElement('div');
+  toast.style.cssText = 'position:absolute;left:50%;top:14%;transform:translateX(-50%);padding:10px 18px;border-radius:10px;background:rgba(10,14,30,.62);color:#fff3dc;font:15px/1.4 system-ui,sans-serif;text-align:center;opacity:0;transition:opacity .6s;pointer-events:none;max-width:80%';
+  (titleEl.parentNode || document.body).appendChild(toast);
+  let toastT = 0;
+  function say(html, secs) { toast.innerHTML = html; toast.style.opacity = 1; toastT = secs; }
   addEventListener('error', (e) => { busy.style.display = 'flex'; busy.textContent = 'The trial stopped with an error: ' + (e.message || e.error) + '. A screenshot of this helps.'; });
   const gl = cv.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: false });
   if (!gl) { busy.textContent = 'This browser has no WebGL2, so the trial cannot run here.'; return; }
@@ -182,6 +192,9 @@
         case 'sit': [0, 4, 7].forEach((s, i) => tone(hz(12 + s), 0.025, 0.4, 2.2, 'triangle', t0 + i * 0.12)); break;
         case 'stand': tone(hz(19), 0.025, 0.01, 0.2); break;
         case 'start': [0, 7, 12, 16].forEach((s, i) => tone(hz(12 + s), 0.03, 0.05, 1.8, 'triangle', t0 + i * 0.18)); break;
+        case 'glide': { const n = noise(0.035, 0.08, 0.6, 500, 0.6, 'lowpass'); n.bf.frequency.exponentialRampToValueAtTime(1500, t0 + 0.5); break; }
+        case 'ability': [0, 7, 12, 19, 24].forEach((s, i) => { tone(hz(19 + s), 0.04, 0.02, 2.4, 'triangle', t0 + i * 0.09); tone(hz(31 + s), 0.015, 0.02, 1.6, 'sine', t0 + i * 0.09); }); break;
+        case 'gate': { const n = noise(0.14, 0.02, 1.6, 180, 0.7, 'lowpass'); n.bf.frequency.exponentialRampToValueAtTime(90, t0 + 1.4); const o = tone(70, 0.12, 0.05, 1.5, 'triangle'); o.frequency.exponentialRampToValueAtTime(42, t0 + 1.3); noise(0.2, 0.002, 0.35, 260, 0.8, 'lowpass', t0 + 1.25); [0, 7, 12].forEach((s, i) => tone(hz(12 + s), 0.03, 0.1, 2.4, 'triangle', t0 + 1.4 + i * 0.15)); break; }
         case 'end': [0, 4, 7, 11, 14, 19, 24].forEach((s, i) => { tone(hz(12 + s), 0.035, 0.08, 3.2, 'triangle', t0 + 0.4 + i * 0.32); tone(hz(24 + s), 0.012, 0.08, 2.4, 'sine', t0 + 0.4 + i * 0.32); }); break;
       }
     }
@@ -224,6 +237,7 @@
     if (act === 'jump') { input.jumpHeld = true; input.jumpPressed = true; }
     if (act === 'down') input.downPressed = true;
     if (e.code === 'KeyR') restart();
+    if (e.code === 'KeyN' && LV.next && game.mode === 'end') location.search = '?level=' + encodeURIComponent(LV.next.key);
     if (e.code === 'KeyL') setLook(E.LOOK_KEYS[(E.LOOK_KEYS.indexOf(look) + 1) % E.LOOK_KEYS.length]);
     if (e.code === 'KeyM') document.getElementById('mute').textContent = S.toggle() ? 'Sound off (M)' : 'Sound on (M)';
   });
@@ -292,8 +306,9 @@
     acc = Math.min(acc + dt, 0.25); last = now;
     while (acc >= E.DT) {
       steerMouse(); E.step(game, input); input.jumpPressed = false; input.downPressed = false; input.start = false; acc -= E.DT;
-      for (const e of game.events) S.event(e, game);
+      for (const e of game.events) { S.event(e, game); const m = LV.messages && LV.messages[e.k === 'ability' ? 'ability:' + e.a : e.k === 'gate' ? 'gate:' + e.id : '']; if (m) say(m, 5); }
     }
+    if (toastT > 0) { toastT -= dt; if (toastT <= 0) toast.style.opacity = 0; }
     S.tick(game, dt);
     draw(game, acc / E.DT);
     countEl.textContent = game.count;
