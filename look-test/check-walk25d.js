@@ -22,7 +22,7 @@ if (process.argv[2] === 'page') {
   const s = [...h.matchAll(/<script src="([^"]+)"><\/script>/g)].map((m) => fs.readFileSync(path.join(__dirname, m[1]), 'utf8')).join('\n;\n');
   const listeners = {};
   const el = () => ({ style: {}, dataset: {}, classList: { toggle() {}, add() {}, remove() {} }, addEventListener() {}, querySelector: () => el(), appendChild() {}, parentNode: null, getBoundingClientRect: () => ({ left: 0, top: 0, width: 1280, height: 720 }), textContent: '', value: '' });
-  const els = {}; const document = { getElementById: (id) => (els[id] = els[id] || el()), querySelectorAll: () => [], createElement: () => el(), body: el() };
+  const els = {}; const document = { getElementById: (id) => (els[id] = els[id] || el()), querySelectorAll: () => [], querySelector: () => el(), createElement: () => el(), body: el() };
   let Cn = 0x1000; const stats = {}; const consts = {};
   const gl = new Proxy({}, { get(t, k) {
     if (typeof k !== 'string') return undefined;
@@ -52,7 +52,8 @@ if (process.argv[2] === 'page') {
   const cv = el(); cv.getContext = () => gl; els.view = cv;
   let rafs = [], timeouts = [];
   const win = { devicePixelRatio: 2, AudioContext: FakeAC };
-  const ctx = { document, window: win, location: { search: process.argv[3] || '' }, URLSearchParams, performance: { now: () => Date.now() },
+  const store = {}, localStorage = { getItem: (k) => store[k] || null, setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } };
+  const ctx = { document, window: win, localStorage, navigator: { userAgent: 'node' }, location: { search: process.argv[3] || '' }, URLSearchParams, performance: { now: () => Date.now() },
     requestAnimationFrame: (f) => rafs.push(f), setTimeout: (f) => timeouts.push(f), matchMedia: () => ({ matches: false }),
     addEventListener: (type, f) => { (listeners[type] = listeners[type] || []).push(f); }, console };
   new Function(...Object.keys(ctx), s)(...Object.values(ctx));
@@ -69,7 +70,17 @@ if (process.argv[2] === 'page') {
   fire('pointerdown', { pointerType: 'mouse', clientX: 900, clientY: 300, buttons: 1, target: {} }); tick(30);
   fire('pointermove', { pointerType: 'mouse', clientX: 900, clientY: 300, buttons: 3, target: {} }); tick(10);
   fire('pointerup', { pointerType: 'mouse', clientX: 900, clientY: 300, buttons: 0, target: {} }); tick(10);
+  fire('keydown', { code: 'Tab' }); tick(10); fire('keydown', { code: 'Tab' }); tick(10);
   fire('keydown', { code: 'KeyR' }); tick(30);
+  // the save: a gate opened and a key got in this level come back in a new game of it, and survive a reload
+  const pg = win.CLAWDVANIA_PAGE;
+  if (pg && pg.level === 'old-oak') {
+    pg.remember({ k: 'ability', a: 'glide' }, {}); pg.remember({ k: 'gate', id: 'bridge' }, {});
+    const g2 = pg.newGame('play');
+    if (!g2.has.glide || !g2.opened.bridge) throw new Error('save: a new game lost the glide or the bridge');
+    if (!/bridge/.test(store['clawdvania.walk25d.save.v1'] || '')) throw new Error('save: nothing written to localStorage');
+    console.log('save: the glide and the bridge come back in a new game');
+  }
   console.log('played ~5 s; busy:', els.busy.style.display, 'sounds started:', sounds, 'uniform calls:', Object.values(stats).reduce((a, b) => a + b, 0));
   process.exit(0);
 }
@@ -77,11 +88,11 @@ if (process.argv[2] === 'page') {
 // ---- page, for several addresses ----
 {
   let bad = 0, last = '';
-  for (const search of ['', '?q=low', '?look=dusk', '?look=BLUE', '?look=auto&q=low', '?look=', '?look=x', '?mute=1', '?level=test-room', '?level=old-oak', '?level=mirror-lake']) {
+  for (const search of ['', '?q=low', '?look=dusk', '?look=BLUE', '?look=auto&q=low', '?look=', '?look=x', '?mute=1', '?level=test-room', '?level=old-oak', '?level=mirror-lake', '?level=mirror-lake&has=glide,swim&open=all', '?fresh=1']) {
     try { last = execFileSync(process.execPath, [__filename, 'page', search], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim().split('\n').pop(); }
     catch (e) { bad++; console.log('   page ' + JSON.stringify(search) + ': ' + ((e.stderr || '').split('\n').find((l) => /Error/.test(l)) || e.message)); }
   }
-  report(!bad, 'page', bad ? bad + ' of 11 addresses failed' : '11 addresses; ' + last);
+  report(!bad, 'page', bad ? bad + ' of 13 addresses failed' : '13 addresses; ' + last);
 }
 
 // ---- reach and soft-lock, at full strength and handicapped ----

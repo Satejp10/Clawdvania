@@ -28,6 +28,7 @@ const grove = (list) => list.map(([x, ...r]) => [x + G0, ...r]);
 
 const L = {
   name: 'The walk home',
+  act: 1,
   next: { key: 'old-oak', label: 'Go on to act 2: the Old Oak' },
   width: 300, zb: -5.2, zf: 1.4,
   ground: [[0, 12, 4], [12, 20, 5], [20, 28, 4], [28, 34, 5], [34, 41, 6], [41, 47, 5], [47, 73, 4],

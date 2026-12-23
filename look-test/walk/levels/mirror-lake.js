@@ -15,6 +15,7 @@ const FLOOR = -16, BED = -22, SURFACE = -17, HIGH = 12;
 const rungs = []; for (let y = FLOOR + 3; y < HIGH; y += 3) rungs.push([44, 46, y - 1, y]);   // stand on y: -13, -10 ... 11
 const L = {
   name: 'The Hollow and Mirror Lake',
+  act: 3,
   subtitle: 'act 3: the Hollow and Mirror Lake',
   endTitle: 'Home, with the lake in reach.',
   width: 160, zb: -5.2, zf: 1.4,
@@ -72,10 +73,7 @@ L.decorate = function (B) {
     tube(M, [[x, BED, z], [x + 0.2, BED + h * 0.5, z], [x - 0.1, BED + h, z]], [0.08, 0.06, 0.02], 4, C.leafCool, 3, 1);
   }
   // the wall of rock hanging into the lake
-  box(M, WALL.x0, WALL.y0, -5.7, WALL.x1, WALL.y1, 0.6, C.rock, 0, 0);
-  for (let k = 0; k < (lo ? 30 : 60); k++) { const x = WALL.x0 + R() * (WALL.x1 - WALL.x0), y = WALL.y0 + 0.5 + R() * (WALL.y1 - WALL.y0 - 1), z = R() < 0.5 ? 0.7 : -5 + R() * 5.5, r = 0.5 + R() * 0.8;
-    ell(M, [x, y, z], r, r * 0.8, 0.5, 1100 + k, C.rock.map((v) => v * (0.5 + 0.3 * R())), 0, 6, 9, 0.35); }
-  for (let k = 0; k < 8; k++) mossPad(M, [WALL.x0 + 0.5 + R() * 5, WALL.y1 - 0.03, -3 + R() * 3.5], 0.5, 0.4, 1180 + k, C.moss);
+  B.rockMass(M, WALL.x0, WALL.x1, WALL.y0, WALL.y1, -5.7, 1.2, 1100, lo, { roots: false });   // the engine's cliff kit
   for (let k = 0; k < 16; k++) { const x = WALL.x0 + R() * 6, len = 0.6 + R() * 1.8;   // weed and roots trailing from its foot
     tube(M, [[x, WALL.y0 + 0.2, 0.2], [x + 0.15, WALL.y0 - len * 0.5, 0.25], [x, WALL.y0 - len, 0.2]], [0.06, 0.05, 0.02], 4, C.leafCool, 3, 1); }
   // logs for every ledge and the high path, with moss on top and vines hanging under

@@ -17,6 +17,7 @@ const GORGE = [40, 54], CLIFF = { x0: 55, x1: 72, y0: 8, y1: 22 };
 const TRUNK = { x0: 28, x1: 34, y0: 7, y1: 24 };      // it stands on its roots: a three-tile arch to walk under
 const L = {
   name: 'The Old Oak',
+  act: 2,
   subtitle: 'act 2: the Old Oak',
   endTitle: 'Home again.',
   next: { key: 'mirror-lake', label: 'Go on to act 3: the Hollow and Mirror Lake' },
@@ -98,21 +99,13 @@ L.decorate = function (B) {
   }
   for (let k = 0; k < 10; k++) { const x = tx + (R() - 0.5) * 22, y = 31 + R() * 5; leafClump(M, [x, y, 1 + R() * 1.5], 2 + R(), 1.2, 1.2, 760 + k, C.leafDeep, lo ? 50 : 110); }
   // the cliff past the gorge: a block of rock with a cave under it, hanging roots and the Hollow's teal fungus (a teaser)
-  box(M, CLIFF.x0, CLIFF.y0, -5.7, CLIFF.x1, CLIFF.y1, 0.6, C.rock, 0, 0);   // its front stays behind the see-through line, so it never thins
+  B.rockMass(M, CLIFF.x0, CLIFF.x1, CLIFF.y0, CLIFF.y1, -5.7, 1.2, 800, lo, { roots: false });   // the engine's cliff kit
   box(M, CLIFF.x0, 2, -5.7, CLIFF.x1, CLIFF.y0 + 0.1, -4.9, C.rock.map((v) => v * 0.6), 0, 0);   // the cave's back wall
-  for (let k = 0; k < (lo ? 50 : 110); k++) {         // boulders on the faces so it reads as rock, not a box (none under the cave's lip)
-    const side = k % 4, x = side === 0 ? CLIFF.x0 + R() * 0.3 : side === 1 ? CLIFF.x1 - R() * 0.3 : CLIFF.x0 + 0.5 + R() * (CLIFF.x1 - CLIFF.x0 - 1);
-    const y = CLIFF.y0 + 1.2 + R() * (CLIFF.y1 - CLIFF.y0 - 2.4), z = side < 2 ? -5 + R() * 6 : 0.7 + R() * 0.15;   // kept behind z 1.6, where the see-through starts
-    const r = side < 2 ? 0.7 + R() * 1.1 : 0.5 + R() * 0.7;
-    ell(M, [x, y, z], r * (side < 2 ? 0.6 : 1.1), r * 0.8, side < 2 ? r : 0.4, 800 + k, C.rock.map((v) => v * (0.5 + 0.3 * R())), 0, 6, 9, 0.35);
-  }
-  for (let x = CLIFF.x0 + 0.6; x < CLIFF.x1; x += 1.4 + R()) ell(M, [x, CLIFF.y1 - 0.3, 0.9], 0.9 + R() * 0.5, 0.45, 0.6, 880 + Math.round(x * 10), C.rock, 0, 5, 8, 0.3);   // a rounded lip
   for (let x = CLIFF.x0 + 0.4; x < CLIFF.x1; x += 1.3) ell(M, [x + R() * 0.4, CLIFF.y0 + 0.15, 0.9], 0.8, 0.22, 0.35, 890 + Math.round(x * 10), C.rock.map((v) => v * 0.45), 0, 4, 7, 0.3);   // the cave's lip
   // on top of the cliff: bushes and ferns along the back, a small tree, moss
   for (let k = 0; k < 9; k++) { const x = CLIFF.x0 + 1 + k * (CLIFF.x1 - CLIFF.x0 - 2) / 8 + (R() - 0.5); leafClump(M, [x, CLIFF.y1 + 0.5, -4.2 + R() * 0.8], 1.1 + R() * 0.6, 0.8, 0.9, 900 + k, [C.leafCool, C.leafDeep][k % 2], lo ? 30 : 70); }
   for (const [x, h] of [[59, 7], [68.5, 6]]) { tube(M, [[x, CLIFF.y1 - 0.3, -4.6], [x + 0.4, CLIFF.y1 + h * 0.6, -4.6], [x + 0.2, CLIFF.y1 + h, -4.6]], [0.45, 0.3, 0.15], 7, C.bark, 10, 0);
     for (let k = 0; k < 5; k++) leafClump(M, [x + (R() - 0.5) * 3, CLIFF.y1 + h + (R() - 0.3) * 1.6, -4.6 + (R() - 0.5) * 2], 1.5 + R() * 0.6, 1.1, 1.2, 920 + x + k, C.leafCool, lo ? 40 : 90); }
-  for (let k = 0; k < 10; k++) mossPad(M, [CLIFF.x0 + 0.6 + R() * (CLIFF.x1 - CLIFF.x0 - 1.2), CLIFF.y1 - 0.03, -3.5 + R() * 4], 0.5 + R() * 0.4, 0.4, 960 + k, B.C.moss);
   for (let k = 0; k < (lo ? 16 : 34); k++) {          // roots hanging from the cave's ceiling
     const x = CLIFF.x0 + 0.5 + R() * (CLIFF.x1 - CLIFF.x0 - 1), z = -4.5 + R() * 5.5, len = 0.8 + R() * 2.2, pts = [], rads = [];
     for (let u = 0; u <= 6; u++) { const t = u / 6; pts.push([x + Math.sin(t * 3 + k) * 0.15, CLIFF.y0 - 0.1 - t * len, z]); rads.push(0.05 * (1 - t * 0.6)); }

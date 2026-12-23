@@ -208,6 +208,18 @@ island in Mirror Lake for **swim** (jump presses stroke up; without it deep wate
 swim under a hanging wall, climb the far shore to a high path back west, and kick down a **root
 ladder** at its end. WORLD-STATUS in `plans/world.md` sums up all three acts.
 
+### A save, an Acts menu, and the template side (2.5D trial)
+
+*Asked 2026-12-23, through the coordinator: the three fixes from WORLD-STATUS starting with a save
+between acts, an ENGINE.md, and a level select so the owner can jump to any act when he reviews.*
+
+**Built 2026-12-23, draft PR #44, not agreed yet:** a save in this browser (abilities carry into every
+act, opened shortcuts stay open, best run per act; `?fresh=1` plays without it); an Acts menu on Tab
+(every act with its best run, testing links to play with every ability or every gate open, frame
+times, a copyable report); frame times beside the fps; the engine's cliff and cave kit; an underwater
+look with bubbles and a swim paddle; `look-test/walk/ENGINE.md` on adding a level, an ability, a look
+and an animation.
+
 ### A WebGL pass on the look and the animation
 
 *Proposed 2026-11-18 (Box, `overhaul-direction-2026-11-18.md`) and held back until the Canvas 2D
