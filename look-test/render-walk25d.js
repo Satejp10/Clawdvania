@@ -1,4 +1,4 @@
-// Feeds the 2.5D walk (look-test/walk-25d.html) to look-test/render-walk25d.py, which draws it with real OpenGL.
+// Feeds the 2.5D walk (index.html) to look-test/render-walk25d.py, which draws it with real OpenGL.
 // It runs the page's own engine and level (look-test/walk/) with a scripted player, and prints
 // JSON lines: first the world chunks and shaders, then one line a frame.
 //

@@ -3,7 +3,7 @@
 /*
  * Clawdvania mouse checker. Pure Node, no browser.
  *
- *   node tools/mouse-check.js [index.html]
+ *   node tools/mouse-check.js [v05.html]   (the 2D game; index.html is 2.5D since v0.6)
  *
  * Runs the game script with the browser stubbed out (as verify.js does), keeps the input
  * listeners it registers, and feeds them synthetic mouse pointer events while driving the
@@ -14,7 +14,7 @@
  * pointers are ignored, and that losing focus lets go.
  */
 const fs = require("fs");
-const html = fs.readFileSync(process.argv[2] || require("path").join(__dirname, "..", "index.html"), "utf8");
+const html = fs.readFileSync(process.argv[2] || require("path").join(__dirname, "..", "v05.html"), "utf8");
 const src = html.match(/<script>([\s\S]*?)<\/script>/)[1];
 function sink() { const f = function () { return p; }; const p = new Proxy(f, { get(t, k) { return k === Symbol.toPrimitive ? () => 0 : p; }, set() { return true; }, apply() { return p; }, construct() { return p; } }); return p; }
 const L = {};

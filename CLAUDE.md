@@ -24,18 +24,22 @@ as suggestions and don't get built unasked.
 
 The current build, as facts rather than rules:
 
-- **The live game** (v0.5, live since 2026-12-22) is one self-contained `index.html`: vanilla
-  JS drawing the world with WebGL2 and the HUD with Canvas 2D, with no engine, library, build
-  step or asset files, and it runs from `file://`. Playing it
-  needs nothing installed, and there's no test suite. The checks are `tools/verify.js`, a
-  movement checker in plain Node (see below), and
-  `.claude/context/plans/poster-pass/check.js`, which drives the game in headless Chromium.
+- **The main page** (`index.html`, v0.6, from draft PR #46) is the 2.5D walk in three acts: the
+  page loads `look-test/walk/engine.js`, the levels in `look-test/walk/levels/` and
+  `look-test/walk/page.js` (how to extend it: `look-test/walk/ENGINE.md`; the world plan:
+  `.claude/context/plans/world.md`). Its check is `node look-test/check-walk25d.js`.
+- **The 2D game** (v0.5, live 2026-12-22 to 2026-12-23) is now `v05.html`, one self-contained
+  file: vanilla JS drawing the world with WebGL2 and the HUD with Canvas 2D, with no engine,
+  library, build step or asset files, and it runs from `file://`. Playing it needs nothing
+  installed, and there's no test suite. Its checks are `tools/verify.js`, a movement checker in
+  plain Node (see below), and `.claude/context/plans/poster-pass/check.js`, which drives the game
+  in headless Chromium; both default to `v05.html`.
 - **The WebGL2 renderer** started as the prototype from Satejp10/Clawdvania#25
   (`.claude/context/plans/webgl.md`). The owner tried it on a phone and made it the main game
   on 2026-12-14. **v0.5** (2026-12-22) adds three looks that follow the walk, painted dusk,
   blue hour and thick oil (`.claude/context/plans/looks.md`); **v0.4**, with one look, is kept
   at `v04.html`. **v0.3**, the Canvas 2D build, is kept as a backup at `v03.html`, and the
-  no-WebGL2 message links to it. `webgl.html` and `looks.html` only redirect to the main page. `check.js`
+  no-WebGL2 message links to it. `webgl.html` and `looks.html` only redirect to `v05.html`, and `look-test/walk-25d.html` to the main page. `check.js`
   skips its two sprite checks (pixels, poses) on the WebGL build; they still run on
   `v03.html`.
 - **The game** is a walk home of about five minutes, in one area with an optional ravine

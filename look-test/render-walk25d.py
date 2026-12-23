@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Renders the 2.5D walk (look-test/walk-25d.html) to video and stills with the system's OpenGL.
+"""Renders the 2.5D walk (index.html) to video and stills with the system's OpenGL.
 
 The page's engine runs in Node (look-test/render-walk25d.js), plays the scripted run and hands over
 its world chunks, its GLSL ES 3.00 shaders and each frame's uniforms and visible chunks; this

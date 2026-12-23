@@ -6,7 +6,7 @@ built, so each idea is judged on its merits. The details live in the linked plan
 [`LOG.md`](LOG.md) and [`AUDIT.md`](../../AUDIT.md); this file is the index. When a feature
 changes state, or the owner suggests a new one, update this file in the same commit.
 
-Last updated 2026-12-23, with v0.5 (the WebGL game in three looks) live, v0.4 kept at `v04.html`, a 2.5D look trial, two playable 2.5D room trials (room and grove), the whole walk home in 2.5D as a fourth trial, and a world plan.
+Last updated 2026-12-23, with the 2.5D walk in three acts made the main page in draft PR #46 (v0.6, not merged yet), v0.5 (the WebGL game in three looks) moving to `v05.html`, v0.4 kept at `v04.html`, earlier 2.5D trials, and a world plan.
 
 ## Built
 
@@ -150,8 +150,8 @@ Clawd always the brightest point. The dusk to blue hour walk is unchanged.
 *Asked 2026-12-23: the owner gave about 30 hours to build on the Ori-style grove without stopping
 for review, for a computer browser first ("dont limit the game keeping mobile in mind").*
 
-**Built 2026-12-23, in review as draft PR #41, not yet seen running in a browser**
-(`look-test/walk-25d.html`, plans in `plans/walk-25d.md` and `plans/world.md`): a 300-tile walk in
+**Built 2026-12-23, PR #41, merged 2026-12-23**
+(`look-test/walk-25d.html`, the main page `index.html` from v0.6, plans in `plans/walk-25d.md` and `plans/world.md`): a 300-tile walk in
 six beats, the dusk meadow with wildflowers, the grove, a ravine under a broken log bridge (teal
 fungi, a stream, rocks to climb out), a lantern path where dusk turns to blue hour, a bench
 overlook above a valley with a river and village lights, and the cottage. Title card (Clawd naps
@@ -190,7 +190,7 @@ ring behind and above him, dimmer as there are more. Before/after: `review/walk-
 *Asked 2026-12-23, through the coordinator: build act 2 from `plans/world.md` with at least one
 Dark Souls style shortcut that loops back and one Hollow Knight style ability gate, act 1 ungated.*
 
-**Built 2026-12-23, draft PR #42, not agreed yet** (`look-test/walk-25d.html?level=old-oak`, also
+**Built 2026-12-23, PR #42, merged 2026-12-23** (`look-test/walk-25d.html?level=old-oak`, also
 linked from act 1's ending card): from the cottage, climb the Old Oak for the **leaf glide** (hold jump
 after the double jump); glide over the gorge to the cliff; go down its far side and back through the
 cave under it to a lever that lowers the **drawbridge** home. The engine gained keys and locks as level
@@ -202,7 +202,7 @@ proves the glide is needed, the lever is reachable from the far side and nothing
 *Asked 2026-12-23, through the coordinator: act 3 from `plans/world.md` with a loop-back shortcut,
 the walk home ungated, and a world status in the plan.*
 
-**Built 2026-12-23, draft PR #43, not agreed yet** (`look-test/walk-25d.html?level=mirror-lake`,
+**Built 2026-12-23, PR #43, merged 2026-12-23 (through #45)** (`look-test/walk-25d.html?level=mirror-lake`,
 offered on act 2's ending card): from the cottage with the glide, drop into the Hollow, glide to an
 island in Mirror Lake for **swim** (jump presses stroke up; without it deep water puts him back),
 swim under a hanging wall, climb the far shore to a high path back west, and kick down a **root
@@ -213,12 +213,25 @@ ladder** at its end. WORLD-STATUS in `plans/world.md` sums up all three acts.
 *Asked 2026-12-23, through the coordinator: the three fixes from WORLD-STATUS starting with a save
 between acts, an ENGINE.md, and a level select so the owner can jump to any act when he reviews.*
 
-**Built 2026-12-23, draft PR #44, not agreed yet:** a save in this browser (abilities carry into every
+**Built 2026-12-23, PR #44, merged 2026-12-23 (through #45):** a save in this browser (abilities carry into every
 act, opened shortcuts stay open, best run per act; `?fresh=1` plays without it); an Acts menu on Tab
 (every act with its best run, testing links to play with every ability or every gate open, frame
 times, a copyable report); frame times beside the fps; the engine's cliff and cave kit; an underwater
 look with bubbles and a swim paddle; `look-test/walk/ENGINE.md` on adding a level, an ability, a look
 and an animation.
+
+### The 2.5D walk becomes the main page (v0.6)
+
+*Asked 2026-12-23, 14:56 UTC, the owner's words: "make the 2.5 main branch/landing page version."
+This replaces "Keep it a trial" (2026-12-21). He had just played act 1 on a computer (Brave on
+Windows, Full detail, 1700 by 956: 4.2 ms a frame on average, 8.4 ms at worst).*
+
+**Built 2026-12-23, draft PR #46, not merged yet:** `index.html` is the 2.5D walk in three acts
+(the same page as the trial, loading `look-test/walk/`), with link previews from `docs/walk-25d.jpg`.
+v0.5 moves to `v05.html`; `webgl.html` and `looks.html` now redirect there, and
+`look-test/walk-25d.html` redirects to the main page, keeping its `?level=` and other settings. The
+save stays (same site, same browser storage). The 2D checks (`verify.js`, `mouse-check.js`, the
+poster-pass `check.js`) default to `v05.html`; `check-walk25d.js` checks `index.html`.
 
 ### A WebGL pass on the look and the animation
 

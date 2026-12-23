@@ -1,5 +1,5 @@
 // Clawdvania level: a small test room for Clawd's moves and animation (and the smallest example of a level).
-// Open it with walk-25d.html?level=test-room. A flat start, a wall to cling to, a high ledge to fall from,
+// Open it with index.html?level=test-room. A flat start, a wall to cling to, a high ledge to fall from,
 // a bridge to drop through, a bench to sit on. Uses only the engine's own features: no decorate hook.
 (function (root) {
 (root.CLAWDVANIA_LEVELS = root.CLAWDVANIA_LEVELS || {})['test-room'] = {
