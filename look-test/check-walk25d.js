@@ -18,7 +18,7 @@ const report = (ok, name, msg) => { if (!ok) failed++; console.log((ok ? 'PASS '
 if (process.argv[2] === 'page') {
   // ---- one run of the page script, for the address in argv[3] ----
   const h = fs.readFileSync(path.join(__dirname, PAGE), 'utf8');
-  const s = h.slice(h.indexOf('<script>') + 8, h.lastIndexOf('</script>'));
+  const s = [...h.matchAll(/<script src="([^"]+)"><\/script>/g)].map((m) => fs.readFileSync(path.join(__dirname, m[1]), 'utf8')).join('\n;\n');
   const listeners = {};
   const el = () => ({ style: {}, dataset: {}, classList: { toggle() {}, add() {}, remove() {} }, addEventListener() {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: 1280, height: 720 }), textContent: '', value: '' });
   const els = {}; const document = { getElementById: (id) => (els[id] = els[id] || el()), querySelectorAll: () => [] };
@@ -50,7 +50,8 @@ if (process.argv[2] === 'page') {
     createBuffer(c, n) { return { getChannelData: () => new Float32Array(n) }; } }
   const cv = el(); cv.getContext = () => gl; els.view = cv;
   let rafs = [], timeouts = [];
-  const ctx = { document, window: { devicePixelRatio: 2, AudioContext: FakeAC }, location: { search: process.argv[3] || '' }, URLSearchParams, performance: { now: () => Date.now() },
+  const win = { devicePixelRatio: 2, AudioContext: FakeAC };
+  const ctx = { document, window: win, location: { search: process.argv[3] || '' }, URLSearchParams, performance: { now: () => Date.now() },
     requestAnimationFrame: (f) => rafs.push(f), setTimeout: (f) => timeouts.push(f), matchMedia: () => ({ matches: false }),
     addEventListener: (type, f) => { (listeners[type] = listeners[type] || []).push(f); }, console };
   new Function(...Object.keys(ctx), s)(...Object.values(ctx));
@@ -84,12 +85,7 @@ if (process.argv[2] === 'page') {
 
 // ---- reach and soft-lock, at full strength and handicapped ----
 const S = require('./walk-search.js');
-function engineScaled(k) {
-  const html = fs.readFileSync(path.join(__dirname, PAGE), 'utf8');
-  let src = html.slice(html.indexOf('/*ENGINE-START*/'), html.indexOf('/*ENGINE-END*/'));
-  if (k !== 1) for (const key of ['apex', 'runMax']) src = src.replace(new RegExp('(\\b' + key + ':\\s*)([-\\d./ ]+?)(,)'), (_, a, v, c) => a + '(' + v + ') * ' + k + c);
-  return new Function(src + '\nreturn makeRoom;')()();
-}
+const engineScaled = (k) => S.loadEngine('walk-home', k === 1 ? null : { apex: k, runMax: k });
 for (const [name, k] of [['reach', 1], ['handicap', 0.85]]) {
   const E = engineScaled(k), t0 = Date.now();
   const r = S.explore(E, E.newGame('play').p, {});

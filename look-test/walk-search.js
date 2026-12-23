@@ -1,4 +1,4 @@
-// Search over Clawd's moves in the 2.5D walk (look-test/walk-25d.html), with the page's own step().
+// Search over Clawd's moves in a 2.5D level (look-test/walk/), with the engine's own step().
 // Used by check-walk25d.js (what can be reached, soft-locks) and render-walk25d.js (the scripted run).
 //
 // A node is a place Clawd stands (grounded). From each node it tries a set of moves ("macros"): walk or
@@ -8,10 +8,16 @@
 'use strict';
 const fs = require('fs'), path = require('path');
 
-function loadEngine(page) {
-  const html = fs.readFileSync(path.join(__dirname, page || 'walk-25d.html'), 'utf8');
-  const src = html.slice(html.indexOf('/*ENGINE-START*/'), html.indexOf('/*ENGINE-END*/'));
-  return new Function(src + '\nreturn makeRoom;')()();
+// the engine and a level, from the same files the page loads (look-test/walk/); scale multiplies TUNING values
+function engineSource(scale) {
+  let src = fs.readFileSync(path.join(__dirname, 'walk/engine.js'), 'utf8');
+  for (const [key, k] of Object.entries(scale || {})) src = src.replace(new RegExp('(\\b' + key + ':\\s*)([-\\d./ ]+?)(,)'), (_, a, v, c) => a + '(' + v + ') * ' + k + c);
+  const levels = fs.readdirSync(path.join(__dirname, 'walk/levels')).filter((f) => f.endsWith('.js')).sort().map((f) => fs.readFileSync(path.join(__dirname, 'walk/levels', f), 'utf8'));
+  return src + '\n' + levels.join('\n');
+}
+function loadEngine(level, scale) {
+  const root = {};
+  return new Function('window', engineSource(scale) + `\nreturn makeEngine(window.CLAWDVANIA_LEVELS[${JSON.stringify(level || 'walk-home')}]);`)(root);
 }
 
 // a macro is a function of the frame number giving the input; it ends when he stands again (or after max frames)
@@ -49,7 +55,7 @@ function play(E, g, P0, mac, wantFrames) {
       if (E.onBench(P)) bench = true;
       return { P: snapP(P), hit, door, bench, frames, n: k + 1 };
     }
-    if (P.y < E.RAV_Y - 3.5) return null;
+    if (P.y < E.KILL_Y + 0.5) return null;
   }
   return door ? { P: snapP(g.p), hit, door, bench, frames, n: mac.max } : null;
 }
@@ -76,27 +82,30 @@ function explore(E, P0, opts = {}) {
   return { nodes, edges, wisps, doorFrom, benchAt, macros };
 }
 
-// shortest (in frames) sequence of macros from a state to one that satisfies goal(result); Dijkstra over stand places
+// shortest (in frames) sequence of macros from a state to one that satisfies goal(result): A* over stand places,
+// guided by how far the goal's x is at full run (opts.gx)
 function planTo(E, P0, goal, opts = {}) {
-  const macros = opts.macros || makeMacros(), g = E.newGame('play');
-  const start = { P: snapP(P0), cost: 0, path: [] };
-  const best = new Map([[keyOf(P0), 0]]), open = [start];
+  const macros = opts.macros || makeMacros(), g = E.newGame('play'), key = opts.key || keyOf;
+  const h = (P) => opts.gx === undefined ? 0 : Math.abs(opts.gx - (P.x + E.TU.w / 2)) / E.TU.runMax * 60;
+  const heap = [], push = (n) => { heap.push(n); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p].f <= heap[i].f) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
+  const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l].f < heap[m].f) m = l; if (r < heap.length && heap[r].f < heap[m].f) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+  const best = new Map([[key(P0), 0]]);
+  push({ P: snapP(P0), cost: 0, f: h(P0), path: null });
   let pops = 0;
-  while (open.length) {
-    open.sort((a, b) => a.cost - b.cost);
-    const cur = open.shift();
+  while (heap.length) {
+    const cur = pop();
     if (++pops > (opts.maxPops || 4000)) return null;
     for (let mi = 0; mi < macros.length; mi++) {
       const r = play(E, g, cur.P, macros[mi], true);
       if (!r) continue;
-      const path = cur.path.concat([r.frames]);
-      if (goal(r, cur)) return { P: r.P, path, cost: cur.cost + r.n };
+      const node = { prev: cur.path, frames: r.frames };
+      if (goal(r, cur)) { const path = []; for (let n = node; n; n = n.prev) path.unshift(n.frames); return { P: r.P, path, cost: cur.cost + r.n, pops }; }
       if (r.door) continue;
-      const k = keyOf(r.P), c = cur.cost + r.n + 4;
+      const k = key(r.P), c = cur.cost + r.n + 4;
       if (best.has(k) && best.get(k) <= c) continue;
-      best.set(k, c); open.push({ P: r.P, cost: c, path });
+      best.set(k, c); push({ P: r.P, cost: c, f: c + h(r.P), path: node });
     }
   }
   return null;
 }
-module.exports = { loadEngine, makeMacros, explore, planTo, play, keyOf, coarseKey, snapP, NOIN };
+module.exports = { loadEngine, engineSource, makeMacros, explore, planTo, play, keyOf, coarseKey, snapP, NOIN };

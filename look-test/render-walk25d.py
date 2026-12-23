@@ -158,15 +158,29 @@ def stills(look, times):
         print(path, f'x={f["x"]:.1f}', flush=True)
 
 
+CROP = os.environ.get('CROP')   # e.g. 480x270: a close-up that follows Clawd, for checking his animation
+
+
+def crop(img, f, cx=[None]):
+    cw, ch = map(int, CROP.split('x'))
+    x, y = f['sx'] * W, f['sy'] * H
+    if cx[0] is None: cx[0] = [x, y]
+    cx[0][0] += (x - cx[0][0]) * 0.35; cx[0][1] += (y - cx[0][1]) * 0.35
+    x0 = int(min(max(cx[0][0] - cw / 2, 0), W - cw)); y0 = int(min(max(cx[0][1] - ch * 0.6, 0), H - ch))
+    return np.ascontiguousarray(img[y0:y0 + ch, x0:x0 + cw])
+
+
 def video(look, name=None):
     path = os.path.join(OUT, f'{name or look}.mp4')
-    ff = subprocess.Popen(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(FPS), '-i', '-',
+    ow, oh = map(int, CROP.split('x')) if CROP else (W, H)
+    ff = subprocess.Popen(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{ow}x{oh}', '-r', str(FPS), '-i', '-',
                            '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', os.environ.get('CRF', '21'), '-preset', 'medium', '-movflags', '+faststart', path], stdin=subprocess.PIPE)
     gen = frames(look)
     r = Renderer(next(gen))
     t0, n = time.time(), 0
     for f in gen:
         img = r.render(f)
+        if CROP: img = crop(img, f)
         ff.stdin.write(img.tobytes()); n += 1
         if n % (FPS * 5) == 0:
             print(f'{f["t"]:.1f}s x={f["x"]:.1f} {(time.time() - t0) / n * 1000:.0f} ms a frame', flush=True)
