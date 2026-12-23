@@ -1,0 +1,125 @@
+// Clawdvania level: the walk home (act 1, the first slice of the world in .claude/context/plans/world.md).
+//
+// A level is data plus a few hooks; the engine (walk/engine.js) does the rest. To add a level, copy this
+// file's shape, give it a new key in CLAWDVANIA_LEVELS and load it in the page (?level=key picks it).
+//
+//   width, zb, zf       how many columns, and the walkway's depth (back and front z)
+//   ground              runs of columns [x0, x1, top] (top = the height Clawd stands on)
+//   slabs               solid floating rocks { x0, x1, y0, y1 }
+//   planks              one-way log bridges { x0, x1, y } (Down drops through)
+//   wisps               [x, y] for each wisp
+//   start               where Clawd wakes up
+//   bench, house, door  the rest point, the cottage, and the x that ends the walk
+//   lanterns            x of each stone lantern that lights as he passes
+//   regions             { id, x1, growth, trees, tallGrass, flowers, chord, deep } from left to right
+//   lookBlend           [x0, x1]: where the first look (painted dusk) turns into the second (blue hour)
+//   treesBack, shafts   the big trees on the back of the walkway, the light shafts
+//   clearForeground     x ranges kept free of the dark foreground trunks
+//   vistaK(x)           0..1, where the back falls away into a view (the overlook)
+//   decorate(B)         one-off pieces built with the engine's builders (B)
+//   lights(ctx), glow(spr, ctx)   extra point lights and glow sprites
+(function (root) {
+const sstep = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+function h1(n) { const s = Math.sin(n * 12.9898 + 78.233) * 43758.5453; return s - Math.floor(s); }
+const G0 = 64;                    // where the grove starts
+const RAV = [152, 172], RAV_Y = -6;  // the ravine's columns and its floor
+const valleyK = (x) => sstep(240, 254, x) * (1 - sstep(270, 286, x));
+const grove = (list) => list.map(([x, ...r]) => [x + G0, ...r]);
+
+const L = {
+  name: 'The walk home',
+  width: 300, zb: -5.2, zf: 1.4,
+  ground: [[0, 12, 4], [12, 20, 5], [20, 28, 4], [28, 34, 5], [34, 41, 6], [41, 47, 5], [47, 73, 4],
+    [73, 77, 6], [77, 82, 4], [82, 84, 5], [84, 87, 8, 'r'], [87, 97, 4], [97, 107, 1], [107, 109, 4], [109, 117, 5], [117, 123, 6], [123, 152, 7],
+    [152, 172, RAV_Y], [172, 196, 7], [196, 206, 8], [206, 218, 9], [218, 230, 10], [230, 242, 11], [242, 276, 12], [276, 280, 11], [280, 300, 10]],
+  slabs: [
+    { x0: 78, x1: 82, y0: 7, y1: 8 }, { x0: 111, x1: 115, y0: 8, y1: 9 },
+    // the ravine's way back up: mossy rocks in a zigzag, three tiles apart
+    { x0: 166, x1: 170, y0: -4, y1: -3 }, { x0: 160, x1: 164, y0: -1, y1: 0 }, { x0: 166, x1: 170, y0: 2, y1: 3 }, { x0: 160, x1: 164, y0: 5, y1: 6 },
+    // an optional high rock on the path, for a wisp
+    { x0: 222, x1: 225, y0: 13, y1: 14 },
+  ],
+  planks: [{ x0: 89, x1: 94, y: 7 }, { x0: 99, x1: 101, y: 4 }, { x0: 102, x1: 104, y: 4 }, { x0: 105, x1: 107, y: 4 },
+    { x0: 152, x1: 159, y: 7 }, { x0: 161, x1: 172, y: 7 }],      // the ravine bridge, broken at 159-160
+  wisps: [[16.5, 7.6], [31, 7.8], [44.5, 8.6],                     // meadow
+    [79.9, 9.1], [85.5, 9.6], [91.5, 8.3], [100, 5.4], [103, 5.4], [112.9, 10.1], [135, 8.6],   // grove
+    [159.9, 4.2], [155, -4.6], [162, 1.6], [168, 4.6],              // ravine: the lure under the break, then three inside
+    [201, 10.2], [223.5, 15.4]],                                    // path: one on the way, one on the high rock
+  start: [6.2, 4],
+  bench: { x0: 260.6, x1: 263.4, z: -0.55 },
+  house: { x: 290, z: -3.95, y: 10 },
+  door: 288.6,
+  lanterns: [188, 198, 208, 216, 226, 236, 246, 266, 282],
+  regions: [
+    { id: 'meadow', x1: 64, growth: 0.55, trees: 'lone', tallGrass: true, flowers: 0.9, chord: [0, 4, 7, 14] },
+    { id: 'grove', x1: 148, growth: 1, trees: 'grove', flowers: 0, chord: [-3, 4, 9, 12] },
+    { id: 'ravine', x1: 182, growth: 0.8, trees: 'grove', flowers: 0, chord: [-5, 2, 7, 10], deep: true },
+    { id: 'path', x1: 252, growth: 0.6, trees: 'cool', flowers: 0.05, chord: [-7, 0, 4, 9] },
+    { id: 'overlook', x1: 272, growth: 0.35, trees: 'cool', flowers: 0.08, chord: [-8, -1, 4, 7] },
+    { id: 'cottage', x1: 300, growth: 0.7, trees: 'cool', flowers: 0.35, chord: [0, 4, 7, 11] },
+  ],
+  lookBlend: [185, 235],
+  shafts: [[20, -4], [43, -3.5], [58, -4.5],
+    ...grove([[1, -3.5], [4, -2.5], [9, -4.5], [13, -3.5], [19, -3], [22.5, -4.5], [26.5, -3], [31, -2.5], [37, -5], [41, -3.5], [45, -4], [49, -3], [53, -4.5], [57.5, -3.5], [62, -4], [68, -4.5], [72, -3], [76, -3.5]]),
+    [150, -4], [178, -3.5], [193, -4], [211, -3.5], [233, -4.5], [280, -4]],
+  treesBack: [[9, -4.4, 1.15], [37, -4.6, 1.3], [55, -4.3, 0.95],
+    ...grove([[2.2, -4.4, 1.0], [10.5, -4.6, 0.85], [17.5, -4.3, 1.15], [29, -4.5, 1.05], [45.5, -4.4, 0.95], [53.5, -4.6, 1.2], [63, -4.4, 0.9], [79.5, -4.5, 1.0]]),
+    [149.5, -4.4, 1.0], [177, -4.5, 1.1], [191, -4.4, 0.9], [204, -4.6, 1.0], [219.5, -4.3, 0.85], [240, -4.5, 1.05], [278, -4.4, 0.95], [297, -4.6, 1.1]],
+  clearForeground: [[250, 274], [283, 297]],
+  ravine: RAV,
+  vistaK: valleyK,
+};
+// the valley floor below the overlook: a broad dip, lowest along the river
+const valleyFloor = (x, z) => 4.5 + 0.6 * (function () { let a = 0, m = .5, n = 0, xx = x * 0.2 + z * 0.3; for (let i = 0; i < 4; i++) { const s = 31 + i * 7.1, k = Math.floor(xx), f = xx - k, u = f * f * (3 - 2 * f); a += m * ((h1(k + s * 101.7) * (1 - u) + h1(k + 1 + s * 101.7) * u) * 2 - 1); n += m; xx *= 2.07; m *= .5; } return a / n; })() + 0.08 * Math.abs(z + 30) + sstep(-36, -46, z) * 3;
+
+L.decorate = function (B) {
+  const { M, R, lo, C, W, ZB, ZF, bh, groundH, box, tube, ell, quad, shrooms, heightGrid, lerp } = B;
+    // the ravine bridge: rope rails, posts down into the gorge at each end, and a broken log hanging at the break
+    for (const [x0, x1] of [[152, 159], [161, 172]]) {
+      for (const xp of [x0, x1]) for (const zp of [-1.1, 0.75]) tube(M, [[xp, 6.2, zp], [xp, 8.3, zp]], [0.09, 0.07], 6, C.barkDark, 10, 0);
+      for (const zp of [-1.1, 0.75]) { const pts = [], rads = []; for (let k = 0; k <= 12; k++) { const t = k / 12; pts.push([lerp(x0, x1, t), 8.15 - Math.sin(t * Math.PI) * 0.5, zp]); rads.push(0.03); } tube(M, pts, rads, 4, C.wood, 2, 0); }
+    }
+    tube(M, [[158.9, 6.75, -0.45], [159.5, 5.2, -0.3], [159.7, 3.9, -0.2]], [0.27, 0.25, 0.2], 7, C.bark, 10, 0);
+    for (const x of [152.2, 171.7]) tube(M, [[x, RAV_Y, -0.2], [x + 0.1, 6.4, -0.2]], [0.32, 0.24], 8, C.barkDark, 10, 0);
+    // the valley below the overlook: a river winding off toward the far ridges (material 14, water)
+    { const vxs = []; for (let x = 232; x <= 304; x += 0.8) vxs.push(x); const vzs = []; for (let z = -44; z <= -16.9; z += 1.1) vzs.push(z);
+      heightGrid(M, vxs, vzs, (x, z) => Math.min(bh(x, Math.max(z, -17)) + (z < -17 ? (1 - valleyK(x)) * 0 : 0), valleyFloor(x, z) + (1 - valleyK(x)) * 30), C.grass.map((c) => c * 0.7), 1);
+      const pts = []; for (let k = 0; k <= 48; k++) { const t = k / 48; pts.push([246 + t * 44 + Math.sin(t * 7) * 3, -19 - t * 22 + Math.sin(t * 5) * 2.5]); }
+      for (let k = 0; k < pts.length - 1; k++) { const [x0, z0] = pts[k], [x1, z1] = pts[k + 1], w0 = 0.5 + k * 0.035, w1 = 0.5 + (k + 1) * 0.035;
+        const y0 = valleyFloor(x0, z0) + 0.08, y1 = valleyFloor(x1, z1) + 0.08;
+        quad(M, [x0 - w0, y0, z0], [x0 + w0, y0, z0], [x1 + w1, y1, z1], [x1 - w1, y1, z1], [0, 1, 0], [0.5, 0.6, 0.8], 14, 0); } }
+    for (let i = 0; i < 26; i++) { const x = RAV[0] + 0.5 + R() * (RAV[1] - RAV[0] - 1), z = R() < 0.5 ? lerp(ZB + 0.5, -1.5, R()) : lerp(0.6, ZF - 0.3, R());
+      shrooms(M, x, groundH(x, z), z, 3 + Math.floor(R() * 6), 0.2 + R() * 0.25, 1700 + i, i % 3 ? C.capTeal : C.cap); }
+    // the ravine's walls: roots hanging from the lips, glowing shelf fungi, moss; a stream across the floor
+    for (const [wx, side] of [[RAV[0], 1], [RAV[1], -1]]) {
+      for (let k = 0; k < 22; k++) { const z = lerp(ZB + 0.3, ZF - 0.2, R()), len = 2 + R() * 7, pts = [], rads = [];
+        for (let u = 0; u <= 8; u++) { const t = u / 8; pts.push([wx + side * (0.06 + 0.25 * Math.sin(t * Math.PI) * R()), 7 - 0.1 - t * len, z + Math.sin(t * 4 + k) * 0.25]); rads.push(0.05 * (1 - t * 0.7)); }
+        tube(M, pts, rads, 4, k % 3 ? C.barkDark : C.leafDeep, k % 3 ? 10 : 3, k % 3 ? 0 : 1); }
+      for (let k = 0; k < 30; k++) { const y = RAV_Y + 0.6 + R() * 11.5, z = lerp(ZB + 0.4, ZF - 0.4, R()), r = 0.2 + R() * 0.3;
+        ell(M, [wx + side * r * 0.6, y, z], r, r * 0.22, r * 0.8, 7300 + k + wx, (k % 4 ? C.capTeal : C.cap).map((v) => v * (0.8 + 0.3 * R())), 11, 3, 7, 0.1, 0.6); }
+      for (let k = 0; k < 14; k++) { const y = RAV_Y + 1 + R() * 11, z = lerp(ZB + 0.4, ZF - 0.4, R());
+        ell(M, [wx + side * 0.08, y, z], 0.18, 0.5 + R() * 0.7, 0.45 + R() * 0.5, 7400 + k + wx, C.mossDeep, 13, 4, 7, 0.35); }
+    }
+    { const pts = []; for (let k = 0; k <= 24; k++) { const t = k / 24; pts.push([162.5 + Math.sin(t * 6) * 1.2 + (t - 0.5) * 2, lerp(ZB - 0.2, ZF + 0.1, t)]); }
+      for (let k = 0; k < pts.length - 1; k++) { const [x0, z0] = pts[k], [x1, z1] = pts[k + 1], w = 0.45;
+        quad(M, [x0 - w, groundH(x0 - w, z0) + 0.04, z0], [x0 + w, groundH(x0 + w, z0) + 0.04, z0], [x1 + w, groundH(x1 + w, z1) + 0.04, z1], [x1 - w, groundH(x1 - w, z1) + 0.04, z1], [0, 1, 0], [0.5, 0.6, 0.8], 14, 0); } }
+    // vines hanging under the bridge
+    for (let x = RAV[0] + 0.5; x < RAV[1]; x += 0.7) { if (x > 158.8 && x < 161) continue; const len = 0.6 + R() * 2.4, z = -0.45 + (R() - 0.5) * 0.9, pts = [], rads = [];
+      for (let u = 0; u <= 5; u++) { const t = u / 5; pts.push([x + Math.sin(t * 3 + x) * 0.1, 6.55 - t * len, z]); rads.push(0.03); } tube(M, pts, rads, 3, C.leafDeep, 3, 1); }
+};
+
+// the ravine's fungi light it from below; more the deeper the camera dives
+L.lights = function ({ cam, dive }) {
+  if (cam.x < RAV[0] - 20 || cam.x > RAV[1] + 20) return [];
+  return [[154.5, -4.6, -1.8], [161, -5.2, 0.6], [167.5, -4.4, -2.6], [157, 0.5, -1.0], [170.5, 2, -1.5]].map(([x, y, z]) => [x, y, z, 5.5, 0.22 * (0.4 + dive), 0.75 * (0.4 + dive), 0.7 * (0.4 + dive)]);
+};
+// far below the overlook: a village's lights in the valley, at blue hour
+L.glow = function (spr, { t, lk, camX }) {
+  if (lk <= 0.3 || camX < 236) return;
+  for (let i = 0; i < 34; i++) { const vx = 258 + h1(i * 3.7) * 26, vz = -27 - h1(i * 5.1) * 9, vy = valleyFloor(vx, vz) + 0.25 + h1(i * 2.2) * 0.5;
+    const fl = 0.75 + 0.25 * Math.sin(t * (0.7 + h1(i)) + i);
+    spr([vx, vy, vz], 0.9 + 0.6 * h1(i * 7), [1, 0.72, 0.38], 0.45 * fl * (lk - 0.3), 0); spr([vx, vy, vz], 0.2, [1, 0.88, 0.6], 0.9 * fl * (lk - 0.3), 1); }
+};
+
+(root.CLAWDVANIA_LEVELS = root.CLAWDVANIA_LEVELS || {})['walk-home'] = L;
+})(typeof window !== 'undefined' ? window : globalThis);
