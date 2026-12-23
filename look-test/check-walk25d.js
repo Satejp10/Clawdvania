@@ -6,6 +6,7 @@
 //             every wisp, the bench and the door must be reachable
 //   softlock  from every place he can stand, he can still get home
 //   handicap  the same with jump height and run speed at 85%, so nothing needed is a pixel-perfect jump
+//   keys      for levels with abilities and gates (act 2): the key before the lock, the lever from the far side, home after
 //   route     the scripted run in .claude/context/review/walk-25d/route.json (if present) ends at the door
 //
 //   node look-test/check-walk25d.js            (about a minute)
@@ -20,8 +21,8 @@ if (process.argv[2] === 'page') {
   const h = fs.readFileSync(path.join(__dirname, PAGE), 'utf8');
   const s = [...h.matchAll(/<script src="([^"]+)"><\/script>/g)].map((m) => fs.readFileSync(path.join(__dirname, m[1]), 'utf8')).join('\n;\n');
   const listeners = {};
-  const el = () => ({ style: {}, dataset: {}, classList: { toggle() {}, add() {}, remove() {} }, addEventListener() {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: 1280, height: 720 }), textContent: '', value: '' });
-  const els = {}; const document = { getElementById: (id) => (els[id] = els[id] || el()), querySelectorAll: () => [] };
+  const el = () => ({ style: {}, dataset: {}, classList: { toggle() {}, add() {}, remove() {} }, addEventListener() {}, querySelector: () => el(), appendChild() {}, parentNode: null, getBoundingClientRect: () => ({ left: 0, top: 0, width: 1280, height: 720 }), textContent: '', value: '' });
+  const els = {}; const document = { getElementById: (id) => (els[id] = els[id] || el()), querySelectorAll: () => [], createElement: () => el(), body: el() };
   let Cn = 0x1000; const stats = {}; const consts = {};
   const gl = new Proxy({}, { get(t, k) {
     if (typeof k !== 'string') return undefined;
@@ -76,17 +77,17 @@ if (process.argv[2] === 'page') {
 // ---- page, for several addresses ----
 {
   let bad = 0, last = '';
-  for (const search of ['', '?q=low', '?look=dusk', '?look=BLUE', '?look=auto&q=low', '?look=', '?look=x', '?mute=1', '?level=test-room']) {
+  for (const search of ['', '?q=low', '?look=dusk', '?look=BLUE', '?look=auto&q=low', '?look=', '?look=x', '?mute=1', '?level=test-room', '?level=old-oak']) {
     try { last = execFileSync(process.execPath, [__filename, 'page', search], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim().split('\n').pop(); }
     catch (e) { bad++; console.log('   page ' + JSON.stringify(search) + ': ' + ((e.stderr || '').split('\n').find((l) => /Error/.test(l)) || e.message)); }
   }
-  report(!bad, 'page', bad ? bad + ' of 9 addresses failed' : '9 addresses; ' + last);
+  report(!bad, 'page', bad ? bad + ' of 10 addresses failed' : '10 addresses; ' + last);
 }
 
 // ---- reach and soft-lock, at full strength and handicapped ----
 const S = require('./walk-search.js');
 const engineScaled = (k) => S.loadEngine('walk-home', k === 1 ? null : { apex: k, runMax: k });
-for (const [name, k] of [['reach', 1], ['handicap', 0.85]]) {
+for (const [name, k] of (process.env.ONLY && process.env.ONLY !== 'walk-home') ? [] : [['reach', 1], ['handicap', 0.85]]) {
   const E = engineScaled(k), t0 = Date.now();
   const r = S.explore(E, E.newGame('play').p, {});
   const miss = E.WISPS.map((w, i) => i).filter((i) => !r.wisps.has(i));
@@ -100,6 +101,46 @@ for (const [name, k] of [['reach', 1], ['handicap', 0.85]]) {
   if (k === 1) report(!stuck.length, 'softlock', stuck.length ? stuck.length + ' places with no way home, e.g. ' + stuck.slice(0, 5).map((n) => n.P.x.toFixed(1) + ',' + n.P.y.toFixed(2)).join(' ') : `every one of ${r.nodes.length} places still gets home (ravine included)`);
 }
 
+// ---- keys and locks: every level with abilities or gates, checked in the order a player meets them ----
+//   1. as he starts (no keys, gates shut): every key is reachable, nothing past checks.lockedX is, nothing soft-locks short of a key
+//   2. with every key, gates still shut: every lever is reachable from where he got the keys, and from every place
+//   3. with every key and every gate open: the door, and from every place; every wisp counts across 2 and 3
+function softlock(r, goal) {
+  const rev = new Map(); for (const [a, b] of r.edges) { if (!rev.has(b)) rev.set(b, []); rev.get(b).push(a); }
+  const ok = new Set(goal), q = [...ok];
+  while (q.length) { const n = q.pop(); for (const a of rev.get(n) || []) if (!ok.has(a)) { ok.add(a); q.push(a); } }
+  // only places he can stand in this state of the world: reached from the start without a move that got a key or opened a gate
+  const fwd = new Map(); for (const [a, b, , , , ch] of r.edges) if (!ch) { if (!fwd.has(a)) fwd.set(a, []); fwd.get(a).push(b); }
+  const live = new Set([0]), f = [0];
+  while (f.length) { const n = f.pop(); for (const b of fwd.get(n) || []) if (!live.has(b)) { live.add(b); f.push(b); } }
+  return r.nodes.filter((n, i) => live.has(i) && !ok.has(i));
+}
+const fmt = (ns) => ns.slice(0, 5).map((n) => n.P.x.toFixed(1) + ',' + n.P.y.toFixed(2)).join(' ');
+for (const key of ['old-oak']) {
+  if (process.env.ONLY && process.env.ONLY !== key) continue;
+  const E = S.loadEngine(key), LV = E.LV, t0 = Date.now();
+  const at = (x, y) => { const P = E.newGame('play').p; P.x = P.px = P.safeX = x - E.TU.w / 2; P.y = P.py = P.safeY = y; return P; };
+  const allHas = {}; for (const pk of E.PICKUPS) allHas[pk.ability] = { t: 0 };
+  const allOpen = {}; for (const gt of E.GATES) allOpen[gt.id] = { t: 0 };
+  // 1
+  const A = S.explore(E, E.newGame('play').p, { world: { has: {}, opened: {} } });
+  const missKeys = E.PICKUPS.filter((pk) => !A.gotFrom.has(pk.ability));
+  const past = A.nodes.filter((n) => !n.changed && n.P.x > LV.checks.lockedX && n.P.y > E.KILL_Y + 1);
+  const keyGoal = new Set(); A.gotFrom.forEach((s) => s.forEach((i) => keyGoal.add(i)));
+  const stuckA = softlock(A, keyGoal);
+  report(!missKeys.length && !past.length && !stuckA.length, key + ':key', `${A.nodes.length} places before the key; key ${missKeys.length ? 'MISSING' : 'reachable'}; past the lock without it: ${past.length ? past.length + ', e.g. ' + fmt(past) : 'none'}; ${stuckA.length ? stuckA.length + ' stuck, e.g. ' + fmt(stuckA) : 'every place reaches the key'}`);
+  // 2
+  const pk0 = E.PICKUPS[0], B = S.explore(E, at(pk0.x, Math.floor(pk0.y - 0.6) + 0), { world: { has: allHas, opened: {} } });
+  const missLever = E.GATES.filter((gt) => gt.lever && !B.openedFrom.has(gt.id));
+  const leverGoal = new Set(); B.openedFrom.forEach((s) => s.forEach((i) => leverGoal.add(i)));
+  const stuckB = softlock(B, leverGoal);
+  report(!missLever.length && !stuckB.length, key + ':lever', `${B.nodes.length} places with the key; lever ${missLever.length ? 'MISSING' : 'reachable from the far side'}; ${stuckB.length ? stuckB.length + ' stuck, e.g. ' + fmt(stuckB) : 'every place reaches the lever'}`);
+  // 3
+  const gt0 = E.GATES[0], Cc = S.explore(E, at(gt0.lever[0], Math.floor(gt0.lever[1])), { world: { has: allHas, opened: allOpen } });
+  const stuckC = softlock(Cc, Cc.doorFrom), wisps = new Set([...A.wisps, ...B.wisps, ...Cc.wisps]);
+  const missW = E.WISPS.map((w, i) => i).filter((i) => !wisps.has(i));
+  report(Cc.doorFrom.size > 0 && !stuckC.length && !missW.length, key + ':home', `${Cc.nodes.length} places with the gate open; door ${Cc.doorFrom.size ? 'yes' : 'NO'}; wisps ${E.WISPS.length - missW.length} of ${E.WISPS.length}${missW.length ? ' (missing ' + missW.map((i) => E.WISPS[i].join(',')).join(' ') + ')' : ''}; ${stuckC.length ? stuckC.length + ' stuck, e.g. ' + fmt(stuckC) : 'every place gets home'}; ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+}
 // ---- the scripted run ----
 {
   const route = path.join(__dirname, '..', '.claude/context/review/walk-25d/route.json');

@@ -78,6 +78,32 @@ calls marked *default* are mine and can change in one line.
   cellar or the ravine's root door), the Lighthouse cliffs (east). Each gives one key.
 - Act 3: Mirror Lake and a return through every region with the new keys, opening the remaining loops.
 
+### Act 2, first branch: the Old Oak (built 2026-12-23, `look-test/walk/levels/old-oak.js`)
+
+```
+ cottage  bench    [Old Oak]              gorge (pit)        [cliff]  ledges down      high rock
+   |  start  |    climb the boughs   ~~~~~~~~~~~~~~~~~~~~   top <-- glide --  log ledges   (glide only)
+   |door     |    leaf glide on top   drawbridge (folded) |cave + lever|  floor east ... hedge
+   '<----------------------- the drawbridge, lowered from the far side ------------------'
+```
+
+- Starts at the cottage, at blue hour (the night after act 1). The walk home in act 1 stays ungated.
+- **The key** (Hollow Knight's ability gate): the leaf glide waits on top of the Old Oak, reached by a
+  climb of boughs three tiles apart. The gorge east of the garden is too wide to jump. From the oak's east
+  bough a glide carries Clawd onto the cliff beyond; without it he falls into the gorge and is put back.
+- **The shortcut** (Dark Souls' door opened from the far side): the drawbridge stands folded up on the
+  far bank, in plain view from the garden. Down the cliff's far side and back west through the cave under
+  it (the Hollow's teal fungus as a teaser), a lever lowers it. The walk ends back at the cottage door.
+- Optional: a high rock over the far bank that only a glide off the cliff or the ledges reaches.
+- Checked by `check-walk25d.js` in three states of the world: no keys (the glide is reachable, nothing
+  past the gorge is, no place is stuck short of it); the glide with the bridge up (the lever is reachable
+  from every place); everything open (home from every place, all 14 wisps). With the glide given from
+  the start, 803 places past the gorge open up, so the gorge really is the glide's lock.
+- Engine support, all level data: `pickups` (abilities), `gates` (solid while closed, a lever opens
+  them for good; a drawbridge or root gate drawn by the engine), `startHas`, `killY` (a pit that puts him
+  back), `endWhen`, `messages`, `hidden` slabs and planks drawn by the level, `next` (the ending card
+  offers the next level), `route` (the scripted run for videos). Not yet: a save between levels.
+
 ## The skeleton: engine apart from content
 
 - `look-test/walk/engine.js`: everything that isn't a particular level, in sections: maths and
