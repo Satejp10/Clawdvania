@@ -260,7 +260,7 @@ const C = {
   rock: [0.46, 0.42, 0.46], earth: [0.36, 0.26, 0.24], wood: [0.46, 0.31, 0.22], woodDark: [0.33, 0.22, 0.17],
   bark: [0.40, 0.30, 0.28], barkDark: [0.30, 0.23, 0.24], leaf: [0.36, 0.50, 0.22], leafDeep: [0.22, 0.36, 0.20], leafWarm: [0.55, 0.50, 0.20],
   grass: [0.60, 0.72, 0.26], plaster: [0.80, 0.72, 0.62], roof: [0.46, 0.27, 0.27], clawd: [0.88, 0.48, 0.34], eye: [0.08, 0.05, 0.07],
-  cap: [0.95, 0.42, 0.22], stem: [0.85, 0.78, 0.66], far1: [0.30, 0.40, 0.30], far2: [0.36, 0.40, 0.40], far3: [0.44, 0.42, 0.50],
+  cap: [0.98, 0.46, 0.16], stem: [0.85, 0.78, 0.66], moss: [0.62, 0.74, 0.20], mossDeep: [0.36, 0.50, 0.16], fern: [0.30, 0.42, 0.18], far1: [0.30, 0.40, 0.30], far2: [0.36, 0.40, 0.40], far3: [0.44, 0.42, 0.50],
 };
 // a tube along a path, with a radius at each point: trunks, branches, roots and vines
 function tube(M, pts, rads, sides, col, m, e = 0) {
@@ -293,6 +293,42 @@ function ell(M, c, rx, ry, rz, seed, col, m, rows = 8, cols = 12, lump = 0.18, f
   for (let k = 0; k < P.length; k++) { const n = norm(N[k]); vtx(M, P[k], n[1] === 0 && n[0] === 0 && n[2] === 0 ? [0, 1, 0] : n, col.map((x) => x * (0.9 + 0.2 * R())), m, 0); }
   for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) { const a = base + i * (cols + 1) + j, b = a + cols + 1; M.i.push(a, b, a + 1, a + 1, b, b + 1); }
 }
+// a leaf card: a quad whose shape the shader cuts out (shape 0 leaf, 1 grass blade, 2 fern frond).
+// The corner number rides in the extra slot (corner + 4 * shape), and the normal is whatever the
+// caller gives, usually the direction out of the clump, so a clump of cards shades like a soft ball.
+function card(M, c, r, u, w, h, n, col, shape = 0, m = 12) {
+  const p = (a, b) => [c[0] + r[0] * a * w + u[0] * b * h, c[1] + r[1] * a * w + u[1] * b * h, c[2] + r[2] * a * w + u[2] * b * h];
+  const e = shape * 4, i = vtx(M, p(-0.5, 0), n, col, m, e), j = vtx(M, p(0.5, 0), n, col, m, e + 1), k = vtx(M, p(0.5, 1), n, col, m, e + 2), l = vtx(M, p(-0.5, 1), n, col, m, e + 3);
+  M.i.push(i, j, k, i, k, l);
+}
+const rdir = (R) => { const z = R() * 2 - 1, a = R() * Math.PI * 2, s = Math.sqrt(1 - z * z); return [s * Math.cos(a), z, s * Math.sin(a)]; };
+// a clump of leaves: a dark core with leaf cards all over it, lit like one rounded mass
+function leafClump(M, c, rx, ry, rz, seed, col, n) {
+  const R = rng(seed);
+  ell(M, c, rx * 0.68, ry * 0.68, rz * 0.68, seed, col.map((x) => x * 0.35), 3, 5, 8, 0.25);
+  for (let i = 0; i < n; i++) {
+    let d = rdir(R); d = norm([d[0], d[1] * 0.8 + 0.25, d[2]]);
+    const k = 0.78 + 0.35 * R(), pos = [c[0] + d[0] * rx * k, c[1] + d[1] * ry * k, c[2] + d[2] * rz * k];
+    const t0 = norm(cross(d, Math.abs(d[1]) < 0.95 ? [0, 1, 0] : [1, 0, 0])), t1 = cross(d, t0), a = R() * Math.PI * 2;
+    const r = [t0[0] * Math.cos(a) + t1[0] * Math.sin(a), t0[1] * Math.cos(a) + t1[1] * Math.sin(a), t0[2] * Math.cos(a) + t1[2] * Math.sin(a)];
+    const u = norm([d[0] * 0.5 + (t1[0] * Math.cos(a) - t0[0] * Math.sin(a)), d[1] * 0.5 + (t1[1] * Math.cos(a) - t0[1] * Math.sin(a)) + 0.3, d[2] * 0.5 + (t1[2] * Math.cos(a) - t0[2] * Math.sin(a))]);
+    const sz = ((0.32 + 0.3 * R()) * Math.min(rx, ry) * 0.55 + 0.18) * 1.35;
+    const tint = R(), cc = col.map((x, j) => x * (0.75 + 0.5 * tint) + (j === 0 ? 0.08 : j === 1 ? 0.05 : 0) * tint * tint);
+    card(M, [pos[0] - u[0] * sz * 0.4, pos[1] - u[1] * sz * 0.4, pos[2] - u[2] * sz * 0.4], r, u, sz * 0.6, sz, d, cc, 0);
+  }
+}
+// moss: a low fuzzy cushion
+function mossPad(M, c, rx, rz, seed, col) { ell(M, c, rx, 0.18 + rx * 0.12, rz, seed, col || C.moss, 13, 5, 9, 0.35, 0.35); }
+// a cluster of mushrooms, biggest in the middle
+function shrooms(M, x, y, z, n, s, seed) {
+  const R = rng(seed);
+  for (let i = 0; i < n; i++) {
+    const a = R() * Math.PI * 2, d = R() * s * 1.6 * (i ? 1 : 0), k = (i ? 0.45 + 0.45 * R() : 1) * s, h = k * (0.9 + 0.8 * R());
+    const px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d * 0.7, lean = (R() - 0.5) * 0.4;
+    tube(M, [[px, y - 0.05, pz], [px + lean * h * 0.5, y + h * 0.6, pz], [px + lean * h, y + h, pz]], [k * 0.16, k * 0.13, k * 0.11], 5, C.stem, 9, 0);
+    ell(M, [px + lean * h, y + h + k * 0.05, pz], k * 0.55, k * 0.3, k * 0.55, seed * 7 + i, C.cap.map((v) => v * (0.85 + 0.3 * R())), 11, 4, 8, 0.08, 0.55);
+  }
+}
 const colTopG = (x) => (x < 0 ? 12 : x >= W ? 9 : TOP[x]);
 const backTopG = (x) => Math.min(colTopG(x - 1), colTopG(x), colTopG(x + 1)) - 1.3;
 // the ground's height: the tile tops, with rounded upper corners and filleted lower corners,
@@ -320,7 +356,7 @@ function heightGrid(M, xs, zs, hf, col, m) {
   }
   for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) { const a = base + j * nx + i, b = a + nx; M.i.push(a, b, a + 1, a + 1, b, b + 1); }
 }
-const SHAFTS = [[4, -3.5], [13, -4.5], [26.5, -3], [37, -5], [49, -4], [57.5, -3.5], [68, -4.5], [76, -3]];
+const SHAFTS = [[1, -3.5], [4, -2.5], [9, -4.5], [13, -3.5], [19, -3], [22.5, -4.5], [26.5, -3], [31, -2.5], [37, -5], [41, -3.5], [45, -4], [49, -3], [53, -4.5], [57.5, -3.5], [62, -4], [68, -4.5], [72, -3], [76, -3.5]];
 const TREES_BACK = [[2.2, -4.4, 1.0], [10.5, -4.6, 0.85], [17.5, -4.3, 1.15], [29, -4.5, 1.05], [45.5, -4.4, 0.95], [53.5, -4.6, 1.2], [63, -4.4, 0.9], [79.5, -4.5, 1.0]];
 function buildWorld(q) {
   const M = Mesh(), R = rng(7);
@@ -375,16 +411,18 @@ function buildWorld(q) {
       for (let u = 0; u <= 4; u++) { const t = u / 4; rp.push([x + Math.cos(an) * (0.3 + t * 1.3) * s, base + 0.5 * s * (1 - t) - 0.15, z + Math.sin(an) * (0.3 + t * 1.0) * s]); rr.push(0.22 * s * (1 - t * 0.8)); }
       tube(M, rp, rr, 5, C.bark, 10, 0); }
     const top = pts[pts.length - 1];
+    if (opt.canopy !== false) { for (let k = 0; k < 3; k++) { const an = Rt() * Math.PI * 2; mossPad(M, [x + Math.cos(an) * 0.7 * s, base + 0.1, z + Math.sin(an) * 0.6 * s], 0.5 * s, 0.4 * s, seed + k * 31); }
+      if (Rt() < 0.7) shrooms(M, x + 0.6 * s, base + 0.05, z + 0.5, 3 + Math.floor(Rt() * 4), 0.22 * s, seed + 77); }
     // branches
     const nb = opt.branches === undefined ? 3 : opt.branches;
     for (let k = 0; k < nb; k++) { const t0 = 0.55 + k * 0.12, i0 = Math.round(t0 * 14), p0 = pts[i0], dir = (k % 2 ? 1 : -1), bp = [], br = [];
       for (let u = 0; u <= 5; u++) { const t = u / 5; bp.push([p0[0] + dir * t * 2.6 * s, p0[1] + t * 1.6 * s - t * t * 0.5, p0[2] + (Rt() - 0.5) * 0.4]); br.push(rads[i0] * 0.45 * (1 - t * 0.7)); }
       tube(M, bp, br, 6, C.bark, 10, 0);
-      if (opt.canopy !== false) ell(M, bp[5], 1.4 * s, 1.2 * s, 1.3 * s, seed * 7 + k, k % 2 ? C.leaf : C.leafWarm, 3, lo ? 7 : 10, lo ? 10 : 14, 0.2); }
+      if (opt.canopy !== false) leafClump(M, bp[5], 1.4 * s, 1.2 * s, 1.3 * s, seed * 7 + k, k % 2 ? C.leaf : C.leafWarm, Math.round((lo ? 55 : 130) * (opt.cards || 1))); }
     if (opt.canopy !== false) {
-      const n = opt.clumps || 11;
+      const n = opt.clumps || 10;
       for (let k = 0; k < n; k++) { const an = Rt() * Math.PI * 2, d = Rt() * 2.4 * s;
-        ell(M, [top[0] + Math.cos(an) * d, top[1] - 0.4 * s + Rt() * 2.2 * s, top[2] + Math.sin(an) * d * 0.6], (1.3 + Rt() * 0.9) * s, (1.15 + Rt() * 0.6) * s, (1.3 + Rt() * 0.8) * s, seed * 13 + k, [C.leaf, C.leafDeep, C.leafWarm][k % 3], 3, lo ? 7 : 11, lo ? 10 : 16, 0.2); }
+        leafClump(M, [top[0] + Math.cos(an) * d, top[1] - 0.4 * s + Rt() * 2.2 * s, top[2] + Math.sin(an) * d * 0.6], (1.3 + Rt() * 0.9) * s, (1.15 + Rt() * 0.6) * s, (1.3 + Rt() * 0.8) * s, seed * 13 + k, [C.leaf, C.leafDeep, C.leafWarm][k % 3], Math.round((lo ? 70 : 170) * (opt.cards || 1))); }
       // vines hanging from the crown
       for (let k = 0; k < (opt.vines || 4); k++) { const vx = top[0] + (Rt() - 0.5) * 3 * s, vz = top[2] + (Rt() - 0.5) * 1.2, len = 1.5 + Rt() * 3, vp = [], vr = [];
         for (let u = 0; u <= 6; u++) { const t = u / 6; vp.push([vx + Math.sin(t * 2 + k) * 0.2, top[1] - 0.8 * s - t * len, vz]); vr.push(0.035); }
@@ -395,7 +433,7 @@ function buildWorld(q) {
   // back row of big trees on the back of the walkway: the row that slides past behind Clawd
   for (const [x, z, s] of TREES_BACK) tree(x, z, groundH(x, z) - 0.2, s, Math.round(x * 10), { h: 10 });
   // a second row further back on the terrace, and a third in the haze
-  for (let x = -8; x < W + 10; x += 9.5) { const z = -10.5 - h1(x) * 3; tree(x + h1(x * 3) * 3, z, bh(x, z) - 0.2, 1.1 + h1(x * 5) * 0.4, 300 + Math.round(x), { h: 11, vines: 2 }); }
+  for (let x = -8; x < W + 10; x += 9.5) { const z = -10.5 - h1(x) * 3; tree(x + h1(x * 3) * 3, z, bh(x, z) - 0.2, 1.1 + h1(x * 5) * 0.4, 300 + Math.round(x), { h: 11, vines: 2, cards: 0.8 }); }
   // far land: ridges with rounded tree crowns, going back into the haze
   const ridgeY = (x, base, amp, seed) => base + amp * (0.55 + 0.45 * fbm1(x * 0.035, seed)) + 0.6 * fbm1(x * 0.3, seed + 5);
   const ridge = (z, base, amp, seed, col, step = 1.5) => {
@@ -415,10 +453,22 @@ function buildWorld(q) {
     const x = R() * W, z = R() < 0.6 ? lerp(ZB + 0.4, -1.5, R()) : lerp(0.9, ZF - 0.3, R()), s = 0.25 + R() * 0.45;
     ell(M, [x, groundH(x, z) + s * 0.25, z], s * 1.3, s * 0.7, s, 1000 + i, C.rock, 0, 5, 8, 0.2);
   }
-  for (let i = 0; i < (lo ? 25 : 60); i++) {
-    const x = R() * W, z = R() < 0.65 ? lerp(ZB + 0.4, -1.2, R()) : lerp(0.8, ZF - 0.25, R()), s = 0.08 + R() * 0.12, y = groundH(x, z);
-    box(M, x - s * 0.18, y - 0.05, z - s * 0.18, x + s * 0.18, y + s * 1.1, z + s * 0.18, C.stem, 9, 0);
-    ell(M, [x, y + s * 1.15, z], s * 0.9, s * 0.45, s * 0.9, 1500 + i, C.cap, 11, 4, 7, 0.1, 0.5);
+  // orange mushroom clusters, mostly at the back of the walkway and along the front lip
+  for (let i = 0; i < (lo ? 14 : 32); i++) {
+    const x = R() * W, z = R() < 0.6 ? lerp(ZB + 0.5, -1.6, R()) : lerp(0.8, ZF - 0.35, R());
+    shrooms(M, x, groundH(x, z), z, 3 + Math.floor(R() * 5), 0.18 + R() * 0.18, 1500 + i);
+  }
+  // moss cushions: on the front lip, at the back edge, on the floating rocks and on the log bridges
+  for (let x = -10; x < W + 10; x += lo ? 1.6 : 0.9) { const z = ZF - 0.35 - R() * 0.3; mossPad(M, [x + R() * 0.6, groundH(x, z) - 0.05, z], 0.35 + R() * 0.4, 0.22 + R() * 0.15, 3000 + Math.round(x * 10)); }
+  for (let x = -10; x < W + 10; x += lo ? 2.2 : 1.3) { const z = ZB + 0.3 + R() * 0.9; mossPad(M, [x + R() * 0.6, groundH(x, z) - 0.05, z], 0.45 + R() * 0.5, 0.35 + R() * 0.3, 3500 + Math.round(x * 10), C.mossDeep); }
+  for (const sl of SLABS) { for (let k = 0; k < 6; k++) { const x = sl.x0 + 0.3 + R() * (sl.x1 - sl.x0 - 0.6), z = -1.2 + R() * 2; mossPad(M, [x, sl.y1 - 0.05, z], 0.4 + R() * 0.3, 0.3 + R() * 0.2, 4000 + sl.x0 * 10 + k); }
+    shrooms(M, sl.x1 - 0.5, sl.y1 - 0.02, -0.9, 4, 0.16, 4100 + sl.x0); }
+  for (const p of PLANKS) for (let x = p.x0; x < p.x1; x += 0.8) mossPad(M, [x + R() * 0.4, p.y - 0.06, -0.55 + R() * 0.2], 0.22 + R() * 0.15, 0.16, 4200 + Math.round(x * 10));
+  // ferns: fronds fanning out at the back of the walkway
+  for (let i = 0; i < (lo ? 20 : 45); i++) {
+    const x = R() * W, z = lerp(ZB + 0.4, -2.0, R()), y = groundH(x, z), nf = 5 + Math.floor(R() * 4), sz = 0.6 + R() * 0.6;
+    for (let k = 0; k < nf; k++) { const a = (k / (nf - 1) - 0.5) * 2.4 + (R() - 0.5) * 0.3, rr = [Math.cos(a), 0, Math.sin(a) * 0.3], uu = norm([Math.sin(a) * 0.9, 0.75, 0.25]);
+      card(M, [x, y, z], norm(cross(uu, [0, 0, 1])), uu, sz * 0.38, sz * (0.9 + 0.3 * R()), [0, 1, 0.3], C.fern.map((v) => v * (0.8 + 0.4 * R())), 2); }
   }
   // grass blades: thick tufts, longer at the back and front edges, leaning over the front lip
   const blades = lo ? 2600 : 7000;
@@ -447,8 +497,19 @@ function buildWorld(q) {
   for (let z = ZB; z < ZF + 0.5; z += 1.1) ell(M, [85.2, 9.6, z], 1.5, 1.6, 1.2, 1900 + Math.round(z * 10), C.leafDeep, 3, 6, 9, 0.3);
   // foreground: dark trunks between the camera and Clawd, and leafy bushes along the bottom edge
   for (const x of [6, 24.5, 44, 64.5, 81]) tree(x, 5, -6, 1.3, 2000 + x, { h: 26, canopy: false, branches: 0, dark: true });
-  for (let i = 0; i < (lo ? 16 : 30); i++) { const x = -8 + i * (W + 16) / (lo ? 16 : 30) + R() * 2, y = groundH(Math.max(0, Math.min(W - 1, x)), ZF) - 1.2 - R() * 1.2;
-    ell(M, [x, y, 3.6 + R() * 1.6], 1.4 + R() * 1.0, 1.0 + R() * 0.6, 1.0, 2100 + i, i % 2 ? C.leafDeep : C.leaf, 3, 6, 9, 0.35); }
+  const fgBase = (x) => colTopG(Math.max(0, Math.min(W - 1, Math.floor(x)))) - 3.7;
+  for (let i = 0; i < (lo ? 16 : 30); i++) { const x = -8 + i * (W + 16) / (lo ? 16 : 30) + R() * 2, y = fgBase(x) + 0.8 + R() * 0.8;
+    ell(M, [x, y, 4.0 + R() * 1.6], 1.4 + R() * 1.0, 1.0 + R() * 0.6, 1.0, 2100 + i, C.leafDeep, 3, 6, 9, 0.35); }
+  for (let i = 0; i < (lo ? 600 : 1800); i++) {   // tall blades and fronds
+    const x = -10 + R() * (W + 20), z = 3.4 + R() * 2.6, y = fgBase(x) + R() * 0.8, fern = R() < 0.3;
+    const h = fern ? 1.6 + R() * 1.8 : 1.4 + R() * 3.0, lean = (R() - 0.5) * 0.9, uu = norm([lean, 1, 0.1]);
+    card(M, [x, y, z], [1, 0, 0], uu, fern ? 0.55 + R() * 0.3 : 0.12 + R() * 0.12, h, [0, 0.3, 1], C.leafDeep, fern ? 2 : 1);
+  }
+  for (let i = 0; i < (lo ? 10 : 24); i++) {     // arching roots
+    const x = -8 + R() * (W + 16), z = 3.6 + R() * 1.8, y = fgBase(x) + 0.4, span = 1.5 + R() * 2.5, hgt = 0.8 + R() * 1.4, pts = [], rads = [];
+    for (let u = 0; u <= 8; u++) { const t = u / 8; pts.push([x + t * span, y + Math.sin(t * Math.PI) * hgt, z + Math.sin(t * 5 + i) * 0.2]); rads.push(0.12 * (1 - Math.abs(t - 0.5))); }
+    tube(M, pts, rads, 5, C.barkDark, 10, 0);
+  }
   return { world: packMesh(M) };
 }
 
@@ -490,13 +551,14 @@ function glowMesh(g, a, camR, camU, lk) {
   for (const w of g.wisps) {
     if (w.got >= 0) continue;
     const y = w.y + Math.sin(t * 2 + w.x) * 0.12;
-    spr([w.x, y, 0.1], 1.3, wispCol, 0.75, 0); spr([w.x, y, 0.12], 0.24, wispCore, 1.6, 1);
+    spr([w.x, y, 0.1], 1.1, wispCol, 0.45, 0); spr([w.x, y, 0.12], 0.18, wispCore, 0.95, 1);
     for (let k = 0; k < 4; k++) { const an = t * 1.6 + k * 1.6 + w.x; spr([w.x + Math.cos(an) * 0.5, y + Math.sin(an * 1.3) * 0.35, 0.1 + Math.sin(an) * 0.3], 0.07, wispCore, 1.3, 1); }
   }
   // Clawd's glow and a short trail of light behind him
   const cx = lerp(P.px, P.x, a) + TU.w / 2, cy = lerp(P.py, P.y, a) + 0.38;
-  spr([cx, cy, 0.4], 2.4, [1.0, 0.6, 0.38], 0.32 + 0.25 * lk, 0);
-  spr([cx, cy, 0.42], 0.75, [1.0, 0.8, 0.6], 0.35, 0);
+  spr([cx, cy, 0.4], 2.8, [1.0, 0.6, 0.38], 0.4 + 0.25 * lk, 0);
+  spr([cx, cy, 0.42], 0.9, [1.0, 0.85, 0.7], 0.6, 0);
+  spr([cx, cy + 0.05, 0.45], 0.32, [1, 0.97, 0.92], 1.6, 1);
   for (let k = 0; k < g.trail.length; k++) { const [x, y, age] = g.trail[k], f = Math.max(0, 1 - (t - age) / 0.45); if (f <= 0) continue;
     spr([x, y + 0.3, 0.3], 0.28 * f + 0.05, [1.0, 0.72, 0.45], 0.55 * f, 0); }
   // cottage windows
@@ -517,12 +579,15 @@ function glowMesh(g, a, camR, camU, lk) {
   for (const [sx, sz] of SHAFTS) {
     if (Math.abs(sx - g.cam.x) > 22) continue;
     const top = [sx - 2.2, 17, sz], bot = [sx + 2.6, TOP[Math.max(0, Math.min(W - 1, Math.round(sx + 2.6)))] - 0.2, sz + 1.5];
-    const k = (0.16 + 0.06 * Math.sin(t * 0.5 + sx)) * (1 - 0.35 * lk), w = 1.0 + 0.4 * h1(sx);
+    const k = (0.32 + 0.12 * Math.sin(t * 0.5 + sx * 1.7)) * (1 - 0.55 * lk) * (0.6 + 0.8 * h1(sx * 2.3)), w = 0.7 + 0.9 * h1(sx);
     const d = sub(bot, top), side = norm(cross(d, [0, 0, 1])).map((v) => v * w);
     const i0 = vtx(M, [top[0] - side[0] * 0.6, top[1] - side[1] * 0.6, top[2]], [-1, -1, 0], shaftCol, k, 2), i1 = vtx(M, [top[0] + side[0] * 0.6, top[1] + side[1] * 0.6, top[2]], [1, -1, 0], shaftCol, k, 2);
     const i2 = vtx(M, [bot[0] + side[0] * 1.4, bot[1] + side[1] * 1.4, bot[2]], [1, 1, 0], shaftCol, k, 2), i3 = vtx(M, [bot[0] - side[0] * 1.4, bot[1] - side[1] * 1.4, bot[2]], [-1, 1, 0], shaftCol, k, 2);
     M.i.push(i0, i1, i2, i0, i2, i3);
   }
+  for (let i = 0; i < 60 * (1 - lk); i++) { const [sx, sz] = SHAFTS[i % SHAFTS.length]; if (Math.abs(sx - g.cam.x) > 20) continue;
+    const f = (h1(i * 4.1) + t * 0.03 * (0.5 + h1(i))) % 1, px = sx - 2.2 + f * 4.8 + Math.sin(t + i) * 0.2, py = 17 - f * 12;
+    spr([px, py, sz + f * 1.5], 0.04, [1, 0.85, 0.6], 0.9 * (1 - lk) * (0.5 + 0.5 * Math.sin(t * 2 + i)), 1); }
   // bursts: wisp pick-ups, double-jump puffs, landing dust
   for (const b of g.bursts) {
     const age = t - b.t;
@@ -538,15 +603,15 @@ function glowMesh(g, a, camR, camU, lk) {
 // ---------------------------------------------------------------------------
 const LOOKS = {
   dusk: {
-    sunCol: [1.45, 0.98, 0.58], fill: [0.42, 0.30, 0.34], sky: [0.50, 0.44, 0.58], gnd: [0.30, 0.22, 0.16], shade: [0.10, 0.07, 0.10], rim: [1.0, 0.66, 0.38],
-    fog: [0.88, 0.54, 0.40], fogHi: [0.58, 0.44, 0.62], fogNF: [18, 95], glowFog: [1.0, 0.62, 0.36],
+    sunCol: [1.6, 1.02, 0.55], fill: [0.30, 0.20, 0.24], sky: [0.40, 0.34, 0.48], gnd: [0.22, 0.15, 0.12], shade: [0.10, 0.07, 0.10], rim: [1.0, 0.66, 0.38],
+    fog: [0.88, 0.54, 0.40], fogHi: [0.58, 0.44, 0.62], fogNF: [14, 72], glowFog: [1.0, 0.62, 0.36],
     skyTop: [0.24, 0.18, 0.42], skyHor: [0.98, 0.60, 0.36], skyLow: [0.85, 0.48, 0.40], cloud: [1.0, 0.62, 0.55], sunSky: [-0.3, 0.07, -1], glow: [1.0, 0.58, 0.26], disc: [1.25, 1.05, 0.75], stars: 0.15,
     grassA: [0.30, 0.40, 0.12], grassB: [0.70, 0.76, 0.26], leafK: [1.0, 0.95, 0.85], pool: 0.88, lightK: 1.0, capGlow: 0.0,
     gain: [1.03, 1.0, 0.96], lift: [0.035, 0.02, 0.04], vig: [0.62, 0.52, 0.62], sat: 1.12, bloom: 0.9,
   },
   blue: {
-    sunCol: [0.55, 0.78, 1.35], fill: [0.12, 0.22, 0.42], sky: [0.20, 0.32, 0.62], gnd: [0.06, 0.12, 0.16], shade: [0.02, 0.05, 0.10], rim: [0.45, 0.75, 1.1],
-    fog: [0.16, 0.32, 0.78], fogHi: [0.08, 0.16, 0.48], fogNF: [16, 90], glowFog: [0.26, 0.48, 0.98],
+    sunCol: [0.6, 0.85, 1.45], fill: [0.08, 0.15, 0.32], sky: [0.16, 0.26, 0.54], gnd: [0.04, 0.09, 0.13], shade: [0.02, 0.05, 0.10], rim: [0.45, 0.75, 1.1],
+    fog: [0.16, 0.32, 0.78], fogHi: [0.08, 0.16, 0.48], fogNF: [12, 70], glowFog: [0.26, 0.48, 0.98],
     skyTop: [0.03, 0.06, 0.24], skyHor: [0.12, 0.28, 0.74], skyLow: [0.10, 0.22, 0.56], cloud: [0.24, 0.40, 0.82], sunSky: [0.32, 0.16, -1], glow: [0.3, 0.48, 0.95], disc: [0.9, 0.97, 1.1], stars: 1.0,
     grassA: [0.05, 0.22, 0.16], grassB: [0.16, 0.62, 0.42], leafK: [0.55, 0.85, 0.85], pool: 0.8, lightK: 1.9, capGlow: 1.0,
     gain: [0.92, 1.0, 1.08], lift: [0.01, 0.02, 0.05], vig: [0.45, 0.52, 0.72], sat: 1.15, bloom: 1.25,
@@ -571,9 +636,9 @@ function frame(g, lookKey, Wpx, Hpx, a) {
   const snapX = o[0] - Math.round(o[0] / tx) * tx, snapY = o[1] - Math.round(o[1] / tx) * tx;
   const LP = ortho(-ext + snapX, ext + snapX, -ext * 0.8 + snapY, ext * 0.8 + snapY, 1, 140), LVP = mul4(LP, LV0);
   const cx = lerp(P.px, P.x, a) + TU.w / 2, cy = lerp(P.py, P.y, a) + 0.4;
-  let pls = [[cx, cy + 0.6, 0.9, 6.0, 1.15 * L.lightK, 0.68 * L.lightK, 0.42 * L.lightK]];
+  let pls = [[cx, cy + 0.6, 0.9, 6.5, 1.5 * L.lightK, 0.9 * L.lightK, 0.55 * L.lightK]];
   const wl = mixv([1.1, 0.82, 0.5], [0.55, 0.95, 1.2], lk);
-  for (const w of g.wisps) if (w.got < 0) pls.push([w.x, w.y, 0.4, 4.2, wl[0] * L.lightK, wl[1] * L.lightK, wl[2] * L.lightK]);
+  for (const w of g.wisps) if (w.got < 0) pls.push([w.x, w.y, 0.4, 3.2, wl[0] * 0.6 * L.lightK, wl[1] * 0.6 * L.lightK, wl[2] * 0.6 * L.lightK]);
   pls.push([73.5, 8.2, -1.8, 4.5, 1.2 * (0.4 + 0.6 * lk), 0.8 * (0.4 + 0.6 * lk), 0.4 * (0.4 + 0.6 * lk)]);
   pls = pls.map((p) => [Math.abs(p[0] - cam.x), p]).sort((u, v) => u[0] - v[0]).slice(0, 8).map((u) => u[1]);
   const PL = [], PC = [];
@@ -610,10 +675,16 @@ const HEAD = '#version 300 es\nprecision highp float;\n';
 const FULL = HEAD + `out vec2 vUV; void main() { vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); vUV = p; gl_Position = vec4(p * 2. - 1., 0., 1.); }`;
 const SH = {
   shadow: {
-    vs: HEAD + `layout(location = 0) in vec3 aP;
-uniform mat4 uLVP;
-void main() { gl_Position = uLVP * vec4(aP, 1.); }`,
-    fs: HEAD + `out vec4 oC; void main() { oC = vec4(1.); }`,
+    vs: HEAD + `layout(location = 0) in vec3 aP; layout(location = 3) in vec2 aM;
+uniform mat4 uLVP; out vec2 vUV; out vec2 vM;
+void main() { float ck = mod(aM.y, 4.); vUV = vec2((ck > .5 && ck < 2.5) ? 1. : 0., ck > 1.5 ? 1. : 0.); vM = aM; gl_Position = uLVP * vec4(aP, 1.); }`,
+    fs: HEAD + `in vec2 vUV; in vec2 vM; out vec4 oC;
+void main() {
+  if (vM.x > 11.5 && vM.x < 12.5) { float shape = floor(vM.y / 4.), w;
+    if (shape < .5) w = .5 * pow(sin(3.14159 * vUV.y), .75); else if (shape < 1.5) w = .5 * pow(1. - vUV.y, 1.3); else w = .3 * (1. - vUV.y);
+    if (abs(vUV.x - .5) > w) discard; }
+  oC = vec4(1.);
+}`,
   },
   sky: {
     vs: FULL,
@@ -629,6 +700,7 @@ void main() {
   float sd = max(dot(d, uSunSky), 0.);
   c += uGlow * (pow(sd, 60.) * .55 + pow(sd, 8.) * .3 + pow(sd, 2.) * .08);
   c = mix(c, uDisc, smoothstep(.9975, .9982, sd));
+  float lum = dot(c, vec3(.299, .587, .114)); c *= min(1., .82 / max(lum, .001));   // Clawd stays the brightest point
   vec2 sp = vec2(az, e) * 140.; vec2 id = floor(sp);
   float st = step(.986, hash(id)) * smoothstep(-.02, .12, e) * (.55 + .45 * sin(uTime * 2. + hash(id + 3.) * 40.));
   st *= smoothstep(.35, .0, length(fract(sp) - .5));
@@ -639,17 +711,27 @@ void main() {
   world: {
     vs: HEAD + `layout(location = 0) in vec3 aP; layout(location = 1) in vec3 aN; layout(location = 2) in vec3 aC; layout(location = 3) in vec2 aM;
 uniform mat4 uVP, uLVP; uniform float uTime;
-out vec3 vW; out vec3 vN; out vec3 vC; out vec2 vM; out vec4 vL;
+out vec3 vW; out vec3 vN; out vec3 vC; out vec2 vM; out vec4 vL; out vec2 vUV;
 void main() {
   vec3 p = aP;
+  float ck = mod(aM.y, 4.); vUV = vec2((ck > .5 && ck < 2.5) ? 1. : 0., ck > 1.5 ? 1. : 0.);
+  if (aM.x > 11.5 && aM.x < 12.5) { float s = sin(uTime * 1.2 + p.x * .6 + p.y * .4); p.x += s * .05 * vUV.y; }
   if (aM.x > 4.5 && aM.x < 5.5) { float s = sin(uTime * 1.5 + p.x * .7 + p.z * .5) * .6 + sin(uTime * 3.1 + p.x * 2.1) * .2; p.x += s * .11 * aM.y; p.z += s * .03 * aM.y; }
   if (aM.x > 2.5 && aM.x < 3.5) { float s = sin(uTime * .9 + p.x * .35 + p.y * .25); p.x += s * .06 * (aM.y > .5 ? 3. : 1.); }
   vW = p; vN = aN; vC = aC; vM = aM;
   vL = uLVP * vec4(p + aN * .06, 1.);
   gl_Position = uVP * vec4(p, 1.);
 }`,
-    fs: HEAD + NOISE + `in vec3 vW; in vec3 vN; in vec3 vC; in vec2 vM; in vec4 vL; out vec4 oC;
+    fs: HEAD + NOISE + `in vec3 vW; in vec3 vN; in vec3 vC; in vec2 vM; in vec4 vL; in vec2 vUV; out vec4 oC;
 uniform sampler2D uShadow;
+// the cut-out shapes of the cards: 0 a leaf, 1 a grass blade, 2 a fern frond
+bool cutOut(vec2 uv, float shape) {
+  float w;
+  if (shape < .5) w = .5 * pow(sin(3.14159 * uv.y), .75) * (1. - .15 * uv.y);
+  else if (shape < 1.5) w = .5 * pow(1. - uv.y, 1.3);
+  else { float lobe = abs(sin(uv.y * 26.)); w = (.08 + .42 * (1. - uv.y) * (.35 + .65 * lobe)) * smoothstep(0., .08, uv.y); }
+  return abs(uv.x - .5) > w;
+}
 uniform vec3 uSunDir, uSunCol, uFill, uSkyCol, uGndCol, uShade, uRim, uFogCol, uFogHi, uGlowFog, uCam, uGrassA, uGrassB, uLeafK, uSunSky;
 uniform vec2 uFog; uniform vec4 uPool; uniform float uTexel, uTime, uCapGlow;
 uniform vec4 uPL[8]; uniform vec4 uPC[8];
@@ -663,6 +745,7 @@ float shadowAt() {
 }
 void main() {
   vec3 n = normalize(vN); float mat = vM.x; vec3 alb = vC; float ao = 1., wrap = 0., spec = 0., trans = 0.;
+  if (mat > 11.5 && mat < 12.5 && cutOut(vUV, floor(vM.y / 4.))) discard;
   vec3 V = normalize(uCam - vW);
   if (mat < .5) {                       // mossy rock: moss on whatever faces up
     alb *= mix(.75, 1.12, fbm(vW.xy * 2.3 + vW.z));
@@ -713,9 +796,20 @@ void main() {
     alb = mix(alb, uGrassA, smoothstep(.55, .8, fbm(vW.xy * 2.)) * .6);
   } else if (mat > 8.5 && mat < 9.5) {  // plaster, stems
     alb *= mix(.86, 1.06, fbm(vW.xy * 2.5));
-  } else if (mat > 9.5 && mat < 10.5) { // bark: long ridges up the trunk, moss on the sunny side
-    float ridge = noise(vec2((vW.x + vW.z) * 5., vW.y * .5)) * .7 + noise(vec2((vW.x - vW.z) * 11., vW.y * 1.4)) * .3;
-    alb *= mix(.55, 1.15, ridge);
+  } else if (mat > 11.5 && mat < 12.5) { // leaf cards, grass and fern cards: veins, darker at the base, light through them
+    float shape = floor(vM.y / 4.);
+    alb *= mix(.55, 1.15, vUV.y) * (1. - .25 * smoothstep(.04, 0., abs(vUV.x - .5)) * step(shape, .5));
+    alb *= uLeafK; wrap = .6; trans = 1.;
+  } else if (mat > 12.5 && mat < 13.5) { // moss: fuzzy, bright where the light catches its rim
+    float fz = noise(vW.xz * 28. + vW.y * 9.) * .6 + noise(vW.xz * 70.) * .4;
+    alb = mix(uGrassA, uGrassB * 1.15, fz) * (alb / vec3(.62, .74, .2));
+    wrap = .6; trans = .7; spec = .05;
+  } else if (mat > 9.5 && mat < 10.5) { // bark: deep fissures up the trunk, moss on the sunny side
+    vec2 bu = vec2(atan(n.z, n.x) * 2.2, vW.y * .28);
+    float fis = 1. - abs(noise(bu * vec2(3., 1.)) * 2. - 1.);
+    float ridge = pow(fis, 2.2) * .75 + noise(bu * vec2(9., 4.)) * .25;
+    alb *= mix(.32, 1.2, ridge);
+    ao *= mix(.6, 1., fis);
     alb = mix(alb, uGrassA * 1.2, smoothstep(.15, .7, dot(n, vec3(-.4, .5, -.2)) + (fbm(vW.xy * 2.) - .5)) * .55);
   }
   float sh = shadowAt();
@@ -744,10 +838,11 @@ void main() {
   float rim = pow(1. - max(dot(n, V), 0.), 2.5) * (.4 + .6 * max(dot(n, vec3(L.x, 0., L.z) * -1. + vec3(0., .3, 0.)), 0.) + .3);
   col += uRim * rim * (mat > 3.5 && mat < 4.5 ? .5 : .22) * (.4 + .6 * sh) * ao;
   if (mat > 5.5 && mat < 6.5) col = alb * vM.y;
-  if (mat > 10.5) col += alb * uCapGlow * .9;      // mushroom caps glow at night
+  if (mat > 10.5 && mat < 11.5) col += alb * uCapGlow * .9;      // mushroom caps glow at night
+  if (mat > 3.5 && mat < 4.5) col += alb * .55;
   // foreground: dark and soft (the depth blur does the rest), not black
   float fg = smoothstep(2.6, 3.6, vW.z);
-  col = mix(col, uShade * (.55 + rim * .9) + alb * uShade * 1.5, fg * .9);
+  col = mix(col, uShade * (.35 + rim * .7), fg * .96);
   // coloured haze with distance, brightest toward the light
   float dist = length(uCam - vW);
   float f = smoothstep(uFog.x, uFog.y, dist);

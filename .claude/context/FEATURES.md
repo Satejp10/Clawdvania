@@ -138,6 +138,13 @@ trail behind Clawd and fireflies. Painted dusk, then blue hour near home. Video,
 `side-by-side.mp4` (against the room trial) are in `review/grove-25d/`. Ori is only the
 reference; none of its art or footage is used here.
 
+**Detail pass, 2026-12-23, in review as a draft PR:** at the owner's ask, the canopy blobs became
+leaf clusters (leaf cards cut out by the shader), bark got deep fissures, and moss cushions,
+orange mushroom clusters, ferns and a near-black foreground of grass, fronds and roots were added.
+One strong light per look: sun shafts with drifting dust at dusk, a cold glow at blue hour, with
+Clawd always the brightest point. The dusk to blue hour walk is unchanged.
+`review/grove-detail/before-after.mp4` shows the change.
+
 ### A WebGL pass on the look and the animation
 
 *Proposed 2026-11-18 (Box, `overhaul-direction-2026-11-18.md`) and held back until the Canvas 2D
