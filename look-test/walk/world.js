@@ -5,8 +5,9 @@
 //   rooms[key]        a level in CLAWDVANIA_LEVELS, played as a room; its fields override the level's own
 //                     (house: null takes the cottage out of a room that isn't the hub, startHas: {} means he
 //                      only has what he has found, endWhen: null and door: undefined mean the room never ends)
-//   exits             [{ id, x0, x1, y0, y1, to: [room, entry], door, rest, label }]: walking into the box leaves
-//                     the room; door: true needs Down; rest: true is the cottage door (go in, rest, save)
+//   exits             [{ id, x0, x1, y0, y1, to: [room, entry], door, rest, needs, label, lockedLabel }]: walking into
+//                     the box leaves the room; door: true needs Down; rest: true is the cottage door (go in, rest, save);
+//                     needs: an ability that must be found first (lockedLabel says so at the door)
 //   entries           { id: [x, y, face] }: where he arrives (x is his centre); every room also gets 'bench'
 //   map               where the room sits on the world map, in tiles: { x, y } is the room's x = 0, y = 0
 //   night             the hub's look once he has rested there (the walk home happens at dusk once)
@@ -24,7 +25,10 @@ const W = {
       door: undefined, endWhen: null, next: null,
       exits: [
         { id: 'door', door: true, rest: true, x0: 287.4, x1: 290.4, label: 'go in and rest' },
-        { id: 'gate', door: true, x0: 294.6, x1: 297.4, to: ['mirror-lake', 'west'], label: 'the back path, down to the Hollow' },
+        // the back path drops off a sheer bank into the Hollow, and nothing climbs back out of it without the Old Oak's
+        // leaf (act 3 is built around the glide), so the gate stays shut until he has it: the Old Oak comes first
+        { id: 'gate', door: true, x0: 294.6, x1: 297.4, to: ['mirror-lake', 'west'], needs: 'glide', label: 'the back path, down to the Hollow',
+          lockedLabel: 'The back path drops into the Hollow. Clawd needs something to float down on.' },
         { id: 'east', x0: 299.3, x1: 400, to: ['old-oak', 'west'], label: 'east, to the Old Oak' },
       ],
       entries: { start: [6.6, 4, 1], door: [288.2, 10, 1], gate: [296, 10, -1], east: [298.2, 10, -1] },

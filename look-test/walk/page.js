@@ -401,7 +401,8 @@
     S.tick(game, dt);
     draw(game, acc / E.DT);
     countEl.textContent = game.count;
-    if (inWorld) { const ex = game.mode === 'play' ? E.exitAt(game.p, true) : null; hintEl.style.opacity = ex ? 1 : 0; if (ex) hintEl.textContent = '▼ ' + ex.label; }
+    if (inWorld) { const ex = game.mode === 'play' ? E.exitAt(game.p, true) : null, shut = ex && ex.needs && !game.has[ex.needs];
+      hintEl.style.opacity = ex ? 1 : 0; if (ex) hintEl.textContent = shut ? ex.lockedLabel || 'Shut for now.' : '▼ ' + ex.label; }
     titleEl.classList.toggle('on', game.mode === 'title');
     if (game.mode === 'end' && game.endT > 3.1 && !endShown) {
       endShown = true; const m = Math.floor(game.playT / 60), s = Math.round(game.playT % 60);

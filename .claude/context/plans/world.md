@@ -143,9 +143,34 @@ calls marked *default* are mine and can change in one line.
 Each act's ending card offers the next. Each level is checked by `check-walk25d.js` (reach, soft-locks,
 the key before the lock, the lever from the far side, home after) and has a scripted video run.
 
+**One world, joined at the cottage** (2026-12-23 evening, draft PR on `claude/world-hub`). The main page now plays
+the three acts as rooms of one world (`look-test/walk/world.js`); `?level=<key>` still plays one act on its own.
+
+```
+ [act 1: meadow ... grove ... ravine ... path ... overlook, COTTAGE] --east edge--> [the Old Oak's garden, oak, gorge, cliff ...]
+                                                     |  back gate (Down; needs the glide)
+                                                     v
+                                     [the back garden, the Hollow, Mirror Lake ...]
+```
+
+- The hub is act 1's cottage. Its door (Down) is the rest point: he goes in, the game saves, the wisps he
+  carries go into the house, and he comes out at blue hour (the walk home is at dusk only the first time,
+  when he walks in by himself as act 1 ends). The benches in each garden are rest points too.
+- East past the cottage is the Old Oak's room (its own cottage taken out); its west edge leads home. The
+  drawbridge shortcut now saves the long way back west across the far bank.
+- The back gate beside the cottage leads down the back path to the Hollow's room. It stays shut until he
+  has the glide: the world search found that a player who drops into the Hollow without it has no way back
+  (act 3 was built around the glide), so the Old Oak comes first. A hint at the gate says so.
+- Wisps found stay found (per room), keys and opened shortcuts are kept (the same save the acts use), and
+  the game continues where he last rested.
+- Checked by `check-walk25d.js`'s world section: from the start, in every state of keys and gates a player
+  can reach (21 room states), the cottage door, both keys, both levers, every exit and all 44 wisps are
+  reachable; home is reachable from every place in every state; and no place past the gorge or the hanging
+  wall is reached before its key.
+
 **Placeholder or rough:**
-- Each act starts fresh: no save carries wisps, abilities or opened shortcuts between acts (act 3
-  simply starts with the glide). Shortcuts are only worth something once a save exists.
+- In the world, the old act gardens are the "east garden" and the "back garden": their cottages are gone
+  and their own ending rules are off. Each act on its own still starts at its cottage as before.
 - Art made of boxes and blobs where the level draws its own pieces: act 2's cliff and cave, act 3's
   hanging wall and lake (the water is a surface behind Clawd's line plus a glow, no real underwater look),
   the oak's crown. The engine's ground, trees, grass and light are the finished part.
@@ -159,7 +184,7 @@ the key before the lock, the lever from the far side, home after) and has a scri
 **The three things to fix next** (worked on 2026-12-23, round 4, draft PR on top of #43):
 1. A save: done for this browser (`localStorage`): abilities carry into every act, opened shortcuts
    stay open in their act, each act keeps its best run; the Acts menu (Tab) jumps to any act and can
-   forget the save. Not yet: one continuous world joined at the cottage (each act is still its own page).
+   forget the save. One continuous world joined at the cottage: done 2026-12-23 evening (above).
 2. A real-browser pass: the page shows average and worst frame times, and the Acts menu copies a
    report (level, detail, size, frame times, GPU, browser) to paste back. First report, 2026-12-23
    14:56 UTC, from the owner: act 1, Full detail, 1700 by 956, Brave on Windows (Chrome 159 engine):

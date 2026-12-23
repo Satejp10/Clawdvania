@@ -85,8 +85,9 @@ const waterAt = (x, y) => { for (const w of WATER) if (x >= w.x0 && x < w.x1 && 
 //            and the walk 'ends' for a rest) instead of leaving
 //   entries: { id: [x, y, face] }   where he arrives (x is his centre)
 const EXITS = LV.exits || [], ENTRIES = LV.entries || {};
-const exitAt = (P, doors) => { const cx = P.x + 14 / 32, cy = P.y + 10 / 32;
-  for (const e of EXITS) if (cx >= e.x0 && cx < e.x1 && cy >= (e.y0 ?? -1e9) && cy < (e.y1 ?? 1e9) && (doors === undefined || !!e.door === doors)) return e; return null; };
+//            needs: 'glide' keeps an exit shut until he has that ability (the page shows its lockedLabel instead)
+const exitAt = (P, doors, has) => { const cx = P.x + 14 / 32, cy = P.y + 10 / 32;
+  for (const e of EXITS) if (cx >= e.x0 && cx < e.x1 && cy >= (e.y0 ?? -1e9) && cy < (e.y1 ?? 1e9) && (doors === undefined || !!e.door === doors) && (!has || !e.needs || has[e.needs])) return e; return null; };
 let OPEN = {};                                               // the opened gates of the game being stepped (set in step())
 const KILL_Y = LV.killY ?? Math.min(...TOP) - 4;                         // fall below this and he's put back where he last stood
 // regions: each has an id, an x range and its own feel (undergrowth, trees, grass, flowers, sound)
@@ -174,7 +175,7 @@ function step(g, inp) {
   if (P.lock > 0) { P.lock -= DT; dir = 0; }
   if (inp.jumpPressed) P.buffer = TU.buffer;
   // Down: drop through a log bridge, or sit on the bench
-  const doorHere = g.mode === 'play' && P.grounded ? exitAt(P, true) : null;
+  const doorHere = g.mode === 'play' && P.grounded ? exitAt(P, true, g.has) : null;
   if (doorHere && (inp.downPressed || g.autoDoors || (doorHere.rest && g.autoRest))) leave(g, doorHere);
   else if (inp.downPressed && g.mode === 'play') {
     if (onBench(P)) { A.sitting = true; g.events.push({ k: 'sit' }); }
@@ -268,7 +269,7 @@ function step(g, inp) {
   }
   // the door ends the walk (a level can say otherwise, e.g. "back at the door with the gate open")
   if (g.mode === 'play' && P.grounded && (LV.endWhen ? LV.endWhen(g, P, TU) : P.x + TU.w / 2 > DOOR_X)) { g.mode = 'end'; g.endT = 0; g.events.push({ k: 'end' }); }
-  if (g.mode === 'play' && EXITS.length) { const e = exitAt(P, false); if (e) leave(g, e); }
+  if (g.mode === 'play' && EXITS.length) { const e = exitAt(P, false, g.has); if (e) leave(g, e); }
   animate(g, dir);
   // camera: a lead in the facing direction; rises about half as much as a jump (more once he's well above his footing),
   // dives with him into the ravine, pulls back at the bench, pushes in at the door, wide on the title card
