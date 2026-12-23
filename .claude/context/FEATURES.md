@@ -233,6 +233,17 @@ v0.5 moves to `v05.html`; `webgl.html` and `looks.html` now redirect there, and
 save stays (same site, same browser storage). The 2D checks (`verify.js`, `mouse-check.js`, the
 poster-pass `check.js`) default to `v05.html`; `check-walk25d.js` checks `index.html`.
 
+### Rough pieces finished: the lake, the cave mouths, swimming, sounds
+
+*Asked 2026-12-23 (the 24-hour plan, milestone 3): finish the rough pieces WORLD-STATUS lists.*
+
+**Built 2026-12-23, draft PR (branch `claude/rough-art`), not merged yet.** Mirror Lake: reeds and bulrushes
+along every shore, foam where water meets land, lily pads with pale glowing flowers, glints that come and go,
+a moon path, and a soft water line in front of Clawd. The Old Oak's cave: rock teeth hanging at both mouths,
+mossy boulders framing them, a darker throat and teal drips. Swimming: his body tips into the swim and bobs,
+and his claws do a breast stroke on each press. Sound: a rush of air while gliding, lapping near water, a
+muffle under it, bubbles on a stroke. Before and after videos in `review/rough-art/`.
+
 ### A WebGL pass on the look and the animation
 
 *Proposed 2026-11-18 (Box, `overhaul-direction-2026-11-18.md`) and held back until the Canvas 2D
