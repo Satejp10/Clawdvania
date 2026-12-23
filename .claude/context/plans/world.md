@@ -151,8 +151,8 @@ the key before the lock, the lever from the far side, home after) and has a scri
   the oak's crown. The engine's ground, trees, grass and light are the finished part.
 - Swimming has no animation of its own (he uses his air pose) and no breath or current; water and
   the glide leaf have no sound beyond a splash and a stroke.
-- Nobody has played it in a real browser: the cloud browser here has no WebGL2, and no other browser
-  may be installed here. Frame times are only known for Mesa's software renderer.
+- Only act 1 has been played in a real browser (see item 2 below); the cloud browser here has no
+  WebGL2. Since 2026-12-23 (draft PR #46) the 2.5D walk is the main page, `index.html`.
 - The plan's other act 2 branch (the lighthouse cliffs), wisp light and Mirror Lake's own region are
   not built; the Old Oak's zipline to the overlook isn't either.
 
@@ -160,9 +160,12 @@ the key before the lock, the lever from the far side, home after) and has a scri
 1. A save: done for this browser (`localStorage`): abilities carry into every act, opened shortcuts
    stay open in their act, each act keeps its best run; the Acts menu (Tab) jumps to any act and can
    forget the save. Not yet: one continuous world joined at the cottage (each act is still its own page).
-2. A real-browser pass: still needs a person's browser. To make that pass quick, the page now shows
-   average and worst frame times, and the Acts menu copies a report (level, detail, size, frame times,
-   GPU, browser) to paste back.
+2. A real-browser pass: the page shows average and worst frame times, and the Acts menu copies a
+   report (level, detail, size, frame times, GPU, browser) to paste back. First report, 2026-12-23
+   14:56 UTC, from the owner: act 1, Full detail, 1700 by 956, Brave on Windows (Chrome 159 engine):
+   4.2 ms a frame on average, 4.3 ms at 95%, 8.4 ms at worst, so smooth and likely held to his
+   screen's refresh rate (the page measures time between frames, not GPU time; Brave hides the GPU's
+   name). Acts 2 and 3, the sound and phones are still unreported.
 3. Art for the level-drawn pieces: an engine cliff and cave kit (`rockMass`: strata, boulders, a mossy
    lip, roots) now draws act 2's cliff and act 3's wall; under water the look turns (a close
    green-blue haze, dimmer key light, a cooler grade), bubbles rise from Clawd and his legs paddle.

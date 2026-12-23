@@ -8,29 +8,31 @@
 
 ### ▶ [**Play it in your browser**](https://satejp10.github.io/Clawdvania/)
 
-No install, no build step, nothing to download: the current version is one HTML file.
+No install, no build step, nothing to download: it runs in the browser from plain HTML and JavaScript.
 
-[![Clawdvania — the title screen, dusk over the autumn hills](docs/screenshot.png)](https://satejp10.github.io/Clawdvania/)
+[![Clawdvania in 2.5D — Clawd in the dusk meadow, under two leafy trees and a light shaft](docs/walk-25d.jpg)](https://satejp10.github.io/Clawdvania/)
 
-### ▶ [**Try the 2.5D trial**](https://satejp10.github.io/Clawdvania/look-test/walk-25d.html): three acts
+Clawd the crab walks home at dusk, in 2.5D with real 3D light, in the spirit of *Ori*, and in three acts after the level design of *Dark Souls* and *Hollow Knight*: each act gives Clawd a new ability that opens a new way, and a shortcut back home.
 
-[![Clawdvania in 2.5D — Clawd in the dusk meadow, under two leafy trees and a light shaft](docs/walk-25d.jpg)](https://satejp10.github.io/Clawdvania/look-test/walk-25d.html)
+- **[Act 1: the walk home](https://satejp10.github.io/Clawdvania/)**: the meadow, the grove, an optional ravine, a lantern path into blue hour, the bench and the cottage.
+- **[Act 2: the Old Oak](https://satejp10.github.io/Clawdvania/?level=old-oak)**: climb the oak for the leaf glide, cross the gorge, and lower the drawbridge home.
+- **[Act 3: the Hollow and Mirror Lake](https://satejp10.github.io/Clawdvania/?level=mirror-lake)**: glide to an island to learn to swim, swim under the rock wall, and drop the root ladder home.
 
-The same walk home rebuilt in 2.5D with real 3D light, in the spirit of *Ori*, and grown into three acts after the level design of *Dark Souls* and *Hollow Knight*: each act gives Clawd a new ability that opens a new way, and a shortcut back home.
+Arrows or A and D move, Space jumps (again in the air for the double jump), hold into a wall to cling, Down drops through a bridge. Press **Tab** for the Acts menu: jump to any act; your abilities and opened shortcuts are kept in the browser. Built for a computer for now, and still untested on phones. The code is in [`look-test/walk/`](look-test/walk/), and [`ENGINE.md`](look-test/walk/ENGINE.md) says how to add a level, an ability, a look or an animation.
 
-- **[Act 1: the walk home](https://satejp10.github.io/Clawdvania/look-test/walk-25d.html)**: the meadow, the grove, an optional ravine, a lantern path into blue hour, the bench and the cottage.
-- **[Act 2: the Old Oak](https://satejp10.github.io/Clawdvania/look-test/walk-25d.html?level=old-oak)**: climb the oak for the leaf glide, cross the gorge, and lower the drawbridge home.
-- **[Act 3: the Hollow and Mirror Lake](https://satejp10.github.io/Clawdvania/look-test/walk-25d.html?level=mirror-lake)**: glide to an island to learn to swim, swim under the rock wall, and drop the root ladder home.
+## The 2D version (v0.5)
 
-Press **Tab** for the Acts menu (jump to any act; your abilities and opened shortcuts are kept in the browser). It's a trial beside the main game: built for a computer for now, and still unplayed on phones.
+▶ [**Play v0.5**](https://satejp10.github.io/Clawdvania/v05.html), the game as it was before the 2.5D walk took the main page.
+
+[![Clawdvania v0.5 — the title screen, dusk over the autumn hills](docs/screenshot.png)](https://satejp10.github.io/Clawdvania/v05.html)
 
 **A five-minute walk home at dusk**, starring **Clawd**, the orange pixel-crab. Cross the autumn hills as the light fades, gather the wisps that drift along the way (they'll orbit you and light your path), rest on the bench at the overlook, and make it to the cottage before dark. Inspired by the quiet moments of *Ori* and *Hollow Knight*. There's no combat: the walk is all atmosphere.
 
-**How it's built today:** one self-contained `index.html`, vanilla JS drawing the world with WebGL2 (real light from the wisps and Clawd's glow, bloom and tone mapping) and the text with Canvas 2D, with no engine, build step or asset files. The world is entirely procedural. Open the file in a browser and play. The earlier Canvas 2D version, v0.3, is kept at [`v03.html`](https://satejp10.github.io/Clawdvania/v03.html) for browsers without WebGL2. Since v0.5 the walk changes look as you go: painted dusk on the hills, blue hour near the cottage and thick oil down in the ravine (press **L** to switch by hand). v0.4, with its single look, is kept at [`v04.html`](https://satejp10.github.io/Clawdvania/v04.html).
+**How it's built:** one self-contained `v05.html`, vanilla JS drawing the world with WebGL2 (real light from the wisps and Clawd's glow, bloom and tone mapping) and the text with Canvas 2D, with no engine, build step or asset files. The world is entirely procedural. Open the file in a browser and play. The earlier Canvas 2D version, v0.3, is kept at [`v03.html`](https://satejp10.github.io/Clawdvania/v03.html) for browsers without WebGL2. Since v0.5 the walk changes look as you go: painted dusk on the hills, blue hour near the cottage and thick oil down in the ravine (press **L** to switch by hand). v0.4, with its single look, is kept at [`v04.html`](https://satejp10.github.io/Clawdvania/v04.html).
 
 **Look:** a painterly *Autumn Dusk* atmosphere (an indigo sky with an amber glow on the horizon where the sun has just set, three ranges of parallax hills and trees, the lit cottage waiting on the far hill from the very first screen, drifting leaves, soft turf) rendered smooth at the screen's own resolution, up to 2× (HiDPI/`devicePixelRatio`-aware, so it's sharp, not pixelated). Clawd himself stays crisp pixel art as a deliberate contrast, drawn at a whole number of screen pixels per sprite pixel so his pixels stay even as he moves.
 
-## Controls
+### Controls
 
 | Key | Action |
 |---|---|
@@ -67,17 +69,17 @@ walk, and after the ending a click starts it again. Restart (R) and mute (M) are
 
 **Mobile:** on-screen arrows + jump button appear automatically on touch devices (variable jump height works there too). The game plays in landscape — portrait shows a rotate prompt.
 
-## Feel
+### Feel
 
-All movement constants live in the `TUNING` object at the top of `index.html`: run acceleration, jump apex/time, asymmetric gravity, variable jump height, **100ms coyote time**, **120ms jump buffer**, camera lerp/deadzone/lookahead. The cling has its own block — slide speed, kick-off push, a **130ms** input lock after a kick-off so you actually clear the wall, and **90ms of wall coyote** so sliding past the end of a wall doesn't cost you the jump. The double jump is two more: how many air jumps you get between wall/ground touches, and how strong the second beat is against the first. Fixed-timestep simulation at 60Hz.
+All movement constants live in the `TUNING` object at the top of `v05.html`: run acceleration, jump apex/time, asymmetric gravity, variable jump height, **100ms coyote time**, **120ms jump buffer**, camera lerp/deadzone/lookahead. The cling has its own block — slide speed, kick-off push, a **130ms** input lock after a kick-off so you actually clear the wall, and **90ms of wall coyote** so sliding past the end of a wall doesn't cost you the jump. The double jump is two more: how many air jumps you get between wall/ground touches, and how strong the second beat is against the first. Fixed-timestep simulation at 60Hz.
 
 The gaps in the ground are **ditches, not pits**: the first two bottom out in earth two tiles down, so step in and hop out, or cling your way up the side. The third opens into a ravine with ledges to climb back out by, and nothing down there can trap you.
 
 ## Status
 
-**Version 0.4** (the WebGL version, live since 2026-12-14), shown in the bottom-right corner of the game.
+**Version 0.6** (2026-12-23): the 2.5D walk in three acts is the main page. **v0.5** (the 2D WebGL game in three looks) is kept at `v05.html`, v0.4 at `v04.html` and v0.3 (Canvas 2D) at `v03.html`.
 
-The walk home is complete: title, wisps, an optional ravine, deepening dusk, bench vista, an ending where Clawd steps inside and the walk can start over, and fully synthesized audio (wind, footsteps, pentatonic chimes, an ending swell), all in one file with zero assets. Feel-tuning continues; whatever comes after the walk comes later.
+The 2D walk home is complete: title, wisps, an optional ravine, deepening dusk, bench vista, an ending where Clawd steps inside and the walk can start over, and fully synthesized audio (wind, footsteps, pentatonic chimes, an ending swell), all in one file with zero assets. Feel-tuning continues; whatever comes after the walk comes later.
 
 ## License
 

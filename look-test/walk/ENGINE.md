@@ -1,6 +1,6 @@
 # The 2.5D engine: how to add things
 
-The trial page `look-test/walk-25d.html` runs one **engine** (`walk/engine.js`) on one **level**
+The main page `index.html` (the game since v0.6; `look-test/walk-25d.html` redirects to it) runs one **engine** (`walk/engine.js`) on one **level**
 (`walk/levels/*.js`), with the **page** (`walk/page.js`) around it. The engine knows nothing about a
 particular place; a level is data plus a few hooks. The tools (`walk-search.js`, `check-walk25d.js`,
 `render-walk25d.js`, `render-walk25d.py`) load the same files, so checks and videos run the real code.
@@ -29,7 +29,7 @@ Clawd's z + 1.6 thins to a screen door around him, so keep level faces at z <= 1
    `quad`, `card`, `leafClump`, `mossPad`, `shrooms`, `heightGrid`, and the cliff and cave kit
    `rockMass(M, x0, x1, y0, y1, z0, z1, seed, lo, { roots })`. Extra point lights go in
    `lights(ctx)`, extra glow sprites in `glow(spr, ctx)`.
-4. Load it in `walk-25d.html` with a `<script>` after the engine, open `walk-25d.html?level=<key>`.
+4. Load it in `index.html` with a `<script src="look-test/walk/levels/<key>.js">` after the engine, open `index.html?level=<key>`.
 5. Prove it: add the key to the keys loop in `check-walk25d.js` if it has keys or gates (otherwise
    copy the act 1 reach and soft-lock block), and run `ONLY=<key> node look-test/check-walk25d.js`.
 6. Give it a scripted run for videos: `route: [['wisp', i], ['ability', a], ['gate', id], ['door']]`,

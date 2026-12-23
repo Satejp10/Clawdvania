@@ -573,3 +573,11 @@ Entry format:
 - checked: `check-walk25d.js` with 13 page addresses (fake localStorage, Tab presses; a key and an opened gate come back in a new game and reach the store), act 1 reach, soft-lock, handicap and route, both keyed levels in three world states.
 - not checked: a real browser (none here); the save across a real reload.
 - open: the owner's review of #42 to #44; README links after #42 merges; one continuous world joined at the cottage.
+
+## 2026-12-23 — The 2.5D walk becomes the main page (v0.6); branch list
+
+- asked (the owner, 14:56 UTC, relayed): "make the 2.5 main branch/landing page version. and do branch cleanup pls". Just before, his first real-browser report: act 1, Full detail, 1700 by 956, Brave on Windows (Chrome 159 engine), 4.2 ms average, 4.3 ms at 95%, 8.4 ms worst. Brave hides the GPU's name.
+- did: draft PR #46. `index.html` is now the 2.5D page (scripts from `look-test/walk/`, link previews from `docs/walk-25d.jpg`, links to v0.5 and v0.3 in the note); v0.5 moved to `v05.html` (git mv, its link-preview address updated); `look-test/walk-25d.html` redirects to the main page with its query; `webgl.html` and `looks.html` redirect to `v05.html`. The no-WebGL2 notice links to v0.3. The 2D checks default to `v05.html`; `check-walk25d.js` reads `index.html` and finds its scripts from the page's folder. README, CLAUDE.md's facts, FEATURES, ENGINE.md and WORLD-STATUS updated.
+- branches: 23 on GitHub. 22 are fully merged into main. `claude/walk-25d-q2` holds one commit main lacks, the merge of #43 into it, but merging it into main changes nothing (same tree), since #45 brought that work in. Deleting branches waits on the owner's yes.
+- checked: `verify.js` (on `v05.html`) PASS, `mouse-check.js` PASS, `check-walk25d.js` on the new `index.html`.
+- not checked: the new main page in a real browser (none here runs WebGL2).

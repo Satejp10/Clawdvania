@@ -3,7 +3,7 @@
 /*
  * Clawdvania movement checker. Pure Node: nothing to install, no browser.
  *
- *   node tools/verify.js                        check ./index.html
+ *   node tools/verify.js                        check ./v05.html (the 2D game; index.html is 2.5D since v0.6)
  *   node tools/verify.js some/other.html        check another build
  *   node tools/verify.js --baseline old.html    also check the walk plays exactly as in old.html
  *   node tools/verify.js --deep                 also run the dense search inside the hollow
@@ -766,12 +766,12 @@ function main() {
     if (args[i] === "--baseline") baseline = args[++i];
     else if (args[i] === "--deep") deep = true;
     else if (args[i] === "--help" || args[i] === "-h") {
-      console.log("usage: node tools/verify.js [index.html] [--baseline old.html] [--deep]");
+      console.log("usage: node tools/verify.js [v05.html] [--baseline old.html] [--deep]");
       return 0;
     } else if (args[i].startsWith("--")) { console.error("unknown option " + args[i]); return 1; }
     else file = args[i];
   }
-  file = path.resolve(file || path.join(__dirname, "..", "index.html"));
+  file = path.resolve(file || path.join(__dirname, "..", "v05.html"));
   if (!fs.existsSync(file)) { console.error("no such file: " + file); return 1; }
   if (baseline) {
     baseline = path.resolve(baseline);

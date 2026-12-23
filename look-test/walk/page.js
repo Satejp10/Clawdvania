@@ -43,7 +43,7 @@
   function say(html, secs) { toast.innerHTML = html; toast.style.opacity = 1; toastT = secs; }
   addEventListener('error', (e) => { busy.style.display = 'flex'; busy.textContent = 'The trial stopped with an error: ' + (e.message || e.error) + '. A screenshot of this helps.'; });
   const gl = cv.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: false });
-  if (!gl) { busy.textContent = 'This browser has no WebGL2, so the trial cannot run here.'; return; }
+  if (!gl) { busy.innerHTML = 'This browser has no WebGL2, so Clawdvania cannot run here. <a href="v03.html" style="color:#ffcf8a">Play v0.3 instead</a>.'; return; }
   const qs = new URLSearchParams(location.search);
   const askedLook = (qs.get('look') || '').toLowerCase();
   let look = E.LOOK_KEYS.indexOf(askedLook) > 0 ? askedLook : 'auto';

@@ -5,7 +5,7 @@
  * headless Chromium and drives it synchronously: requestAnimationFrame is stubbed out, so
  * the render loop can't interleave and every result is repeatable.
  *
- *   node .claude/context/plans/poster-pass/check.js [index.html] [outdir]
+ *   node .claude/context/plans/poster-pass/check.js [v05.html] [outdir]   (the 2D game; index.html is 2.5D since v0.6)
  *
  * What it checks (exit code 0 when all pass):
  *   ending    at the door Clawd stops and ignores input; a key before WALK_AGAIN_T does
@@ -34,7 +34,7 @@ const { chromium } = require("playwright");
 const path = require("path");
 const fs = require("fs");
 
-const file = path.resolve(process.argv[2] || "index.html");
+const file = path.resolve(process.argv[2] || "v05.html");
 const outDir = path.resolve(process.argv[3] || "poster-pass-shots");
 fs.mkdirSync(outDir, { recursive: true });
 

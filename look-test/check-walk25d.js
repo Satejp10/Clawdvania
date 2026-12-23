@@ -1,4 +1,4 @@
-// Checks for the 2.5D walk (look-test/walk-25d.html), in plain Node with nothing to install:
+// Checks for the 2.5D walk (index.html, the main page), in plain Node with nothing to install:
 //
 //   page      runs the whole page script with a fake page, WebGL2 and Web Audio for several addresses,
 //             through the title card, a few seconds of keys and mouse, a restart and the sound switch
@@ -12,14 +12,14 @@
 //   node look-test/check-walk25d.js            (about a minute)
 'use strict';
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
-const PAGE = process.env.PAGE || 'walk-25d.html';
+const PAGE = process.env.PAGE || '../index.html';
 let failed = 0;
 const report = (ok, name, msg) => { if (!ok) failed++; console.log((ok ? 'PASS ' : 'FAIL ') + name.padEnd(20) + msg); };
 
 if (process.argv[2] === 'page') {
   // ---- one run of the page script, for the address in argv[3] ----
   const h = fs.readFileSync(path.join(__dirname, PAGE), 'utf8');
-  const s = [...h.matchAll(/<script src="([^"]+)"><\/script>/g)].map((m) => fs.readFileSync(path.join(__dirname, m[1]), 'utf8')).join('\n;\n');
+  const s = [...h.matchAll(/<script src="([^"]+)"><\/script>/g)].map((m) => fs.readFileSync(path.join(path.dirname(path.join(__dirname, PAGE)), m[1]), 'utf8')).join('\n;\n');
   const listeners = {};
   const el = () => ({ style: {}, dataset: {}, classList: { toggle() {}, add() {}, remove() {} }, addEventListener() {}, querySelector: () => el(), appendChild() {}, parentNode: null, getBoundingClientRect: () => ({ left: 0, top: 0, width: 1280, height: 720 }), textContent: '', value: '' });
   const els = {}; const document = { getElementById: (id) => (els[id] = els[id] || el()), querySelectorAll: () => [], querySelector: () => el(), createElement: () => el(), body: el() };
