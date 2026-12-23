@@ -105,6 +105,13 @@ L.decorate = function (B) {
     { const pts = []; for (let k = 0; k <= 24; k++) { const t = k / 24; pts.push([162.5 + Math.sin(t * 6) * 1.2 + (t - 0.5) * 2, lerp(ZB - 0.2, ZF + 0.1, t)]); }
       for (let k = 0; k < pts.length - 1; k++) { const [x0, z0] = pts[k], [x1, z1] = pts[k + 1], w = 0.45;
         quad(M, [x0 - w, groundH(x0 - w, z0) + 0.04, z0], [x0 + w, groundH(x0 + w, z0) + 0.04, z0], [x1 + w, groundH(x1 + w, z1) + 0.04, z1], [x1 - w, groundH(x1 - w, z1) + 0.04, z1], [0, 1, 0], [0.5, 0.6, 0.8], 14, 0); } }
+    // the back gate beside the cottage, where the back path goes down to the Hollow (an exit when it's played as part of the world)
+    { const gx = 296, gz = -2.2, gy = 10;
+      for (const dx of [-1.05, 1.05]) tube(M, [[gx + dx, gy - 0.3, gz], [gx + dx, gy + 2.5, gz]], [0.13, 0.11], 6, C.wood, 2, 0);
+      { const pts = [], rads = []; for (let k = 0; k <= 10; k++) { const t = k / 10; pts.push([gx - 1.05 + 2.1 * t, gy + 2.45 + Math.sin(t * Math.PI) * 0.55, gz]); rads.push(0.09); } tube(M, pts, rads, 5, C.wood, 2, 0); }
+      for (const y of [0.45, 1.25]) box(M, gx - 0.95, gy + y, gz - 0.06, gx + 0.95, gy + y + 0.12, gz + 0.06, C.wood, 2, 0);
+      for (let k = 0; k < 7; k++) box(M, gx - 0.85 + k * 0.28, gy, gz - 0.04, gx - 0.75 + k * 0.28, gy + 1.55, gz + 0.04, C.wood.map((v) => v * 0.85), 2, 0);
+      for (let k = 0; k < 6; k++) ell(M, [gx - 1.3 + k * 0.52, gy + 2.6 + Math.sin(k) * 0.3, gz - 0.25], 0.45, 0.3, 0.35, 7900 + k, C.leafDeep || C.mossDeep, 3, 5, 8, 0.3); }
     // vines hanging under the bridge
     for (let x = RAV[0] + 0.5; x < RAV[1]; x += 0.7) { if (x > 158.8 && x < 161) continue; const len = 0.6 + R() * 2.4, z = -0.45 + (R() - 0.5) * 0.9, pts = [], rads = [];
       for (let u = 0; u <= 5; u++) { const t = u / 5; pts.push([x + Math.sin(t * 3 + x) * 0.1, 6.55 - t * len, z]); rads.push(0.03); } tube(M, pts, rads, 3, C.leafDeep, 3, 1); }

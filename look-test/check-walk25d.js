@@ -81,6 +81,28 @@ if (process.argv[2] === 'page') {
     if (!/bridge/.test(store['clawdvania.walk25d.save.v1'] || '')) throw new Error('save: nothing written to localStorage');
     console.log('save: the glide and the bridge come back in a new game');
   }
+  // the world: walking off the east end of the walk home leads into the Old Oak's room, and back west leads home;
+  // Down at the back gate leads to the Hollow; a wisp found in a room stays found when he comes back
+  if (pg && pg.inWorld && !/room=/.test(process.argv[3] || '')) {
+    const flush = () => { for (let k = 0; k < 5; k++) { while (timeouts.length) timeouts.shift()(); tick(2); } };
+    const put = (x, y) => { const g = pg.game, P = g.p; g.mode = 'play'; P.x = P.px = P.safeX = x - 7 / 16; P.y = P.py = P.safeY = y; P.vx = P.vy = 0; P.grounded = true; };
+    const walk = (code, n) => { fire('keydown', { code }); tick(n); fire('keyup', { code }); flush(); };
+    if (pg.room !== 'walk-home') throw new Error('world: starts in ' + pg.room);
+    put(298, 10); walk('ArrowRight', 40);
+    if (pg.room !== 'old-oak') throw new Error('world: east of the cottage led to ' + pg.room);
+    put(16, 6.0); pg.game.p.grounded = false; tick(2);
+    if (!(pg.save.data.world.wisps['old-oak'] || []).includes(0)) throw new Error('world: the wisp in the garden was not saved');
+    put(1.5, 4); walk('ArrowLeft', 40);
+    if (pg.room !== 'walk-home') throw new Error('world: west of the Old Oak led to ' + pg.room);
+    put(296, 10); fire('keydown', { code: 'ArrowDown' }); tick(3); flush();
+    if (pg.room !== 'mirror-lake') throw new Error('world: Down at the back gate led to ' + pg.room);
+    put(1.5, 4); walk('ArrowLeft', 40);
+    if (pg.room !== 'walk-home') throw new Error('world: west of the Hollow led to ' + pg.room);
+    put(298, 10); walk('ArrowRight', 40);
+    if (!(pg.game.wisps[0].gone || pg.game.wisps[0].got >= 0)) throw new Error('world: the garden wisp came back');
+    if (pg.game.count < 1) throw new Error('world: the count forgot the wisp');
+    console.log('world: east to the Old Oak, home, the back gate to the Hollow, home, and the wisp stays found');
+  }
   console.log('played ~5 s; busy:', els.busy.style.display, 'sounds started:', sounds, 'uniform calls:', Object.values(stats).reduce((a, b) => a + b, 0));
   process.exit(0);
 }
@@ -88,11 +110,11 @@ if (process.argv[2] === 'page') {
 // ---- page, for several addresses ----
 {
   let bad = 0, last = '';
-  for (const search of ['', '?q=low', '?look=dusk', '?look=BLUE', '?look=auto&q=low', '?look=', '?look=x', '?mute=1', '?level=test-room', '?level=old-oak', '?level=mirror-lake', '?level=mirror-lake&has=glide,swim&open=all', '?fresh=1']) {
+  for (const search of ['', '?room=old-oak&has=glide', '?room=mirror-lake&entry=west', '?q=low', '?look=dusk', '?look=BLUE', '?look=auto&q=low', '?look=', '?look=x', '?mute=1', '?level=test-room', '?level=old-oak', '?level=mirror-lake', '?level=mirror-lake&has=glide,swim&open=all', '?fresh=1']) {
     try { last = execFileSync(process.execPath, [__filename, 'page', search], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim().split('\n').pop(); }
     catch (e) { bad++; console.log('   page ' + JSON.stringify(search) + ': ' + ((e.stderr || '').split('\n').find((l) => /Error/.test(l)) || e.message)); }
   }
-  report(!bad, 'page', bad ? bad + ' of 13 addresses failed' : '13 addresses; ' + last);
+  report(!bad, 'page', bad ? bad + ' of 15 addresses failed' : '15 addresses; ' + last);
 }
 
 // ---- reach and soft-lock, at full strength and handicapped ----
