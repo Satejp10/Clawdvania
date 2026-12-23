@@ -197,6 +197,17 @@ cave under it to a lever that lowers the **drawbridge** home. The engine gained 
 data (pickups, gates with levers, pits, an end condition, messages, the next level). `check-walk25d.js`
 proves the glide is needed, the lever is reachable from the far side and nothing soft-locks.
 
+### Act 3: the Hollow and Mirror Lake (swim and a root ladder)
+
+*Asked 2026-12-23, through the coordinator: act 3 from `plans/world.md` with a loop-back shortcut,
+the walk home ungated, and a world status in the plan.*
+
+**Built 2026-12-23, draft PR #43, not agreed yet** (`look-test/walk-25d.html?level=mirror-lake`,
+offered on act 2's ending card): from the cottage with the glide, drop into the Hollow, glide to an
+island in Mirror Lake for **swim** (jump presses stroke up; without it deep water puts him back),
+swim under a hanging wall, climb the far shore to a high path back west, and kick down a **root
+ladder** at its end. WORLD-STATUS in `plans/world.md` sums up all three acts.
+
 ### A WebGL pass on the look and the animation
 
 *Proposed 2026-11-18 (Box, `overhaul-direction-2026-11-18.md`) and held back until the Canvas 2D

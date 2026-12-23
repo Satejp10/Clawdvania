@@ -455,10 +455,11 @@ function buildWorld(q) {
   const zs = []; for (let z = ZB; z <= ZF - 0.6; z += lo ? 0.5 : 0.35) zs.push(z); for (let k = 0; k <= 6; k++) zs.push(ZF - 0.6 + 0.6 * Math.sin(k / 6 * Math.PI / 2));
   heightGrid(M, xs, zs, groundH, C.grass, 1);
   // the walkway's front: a dark earth bank down from the rounded lip, with roots
+  const BANK_LOW = Math.min(-16, KILL_Y - 12);   // deep enough to close off the lowest ground (a valley floor, a lake bed)
   const fxs = xs.filter((_, i) => i % 2 === 0);
   for (let i = 0; i < fxs.length - 1; i++) {
     const x0 = fxs[i], x1 = fxs[i + 1], b0 = 0.18 * fbm1(x0 * 0.9, 6), b1 = 0.18 * fbm1(x1 * 0.9, 6);
-    quad(M, [x0, -16, ZF + b0], [x1, -16, ZF + b1], [x1, groundH(x1, ZF), ZF + b1], [x0, groundH(x0, ZF), ZF + b0], [0, 0, 1], C.earth, 0, 100 + groundH((x0 + x1) / 2, ZF));
+    quad(M, [x0, BANK_LOW, ZF + b0], [x1, BANK_LOW, ZF + b1], [x1, groundH(x1, ZF), ZF + b1], [x0, groundH(x0, ZF), ZF + b0], [0, 0, 1], C.earth, 0, 100 + groundH((x0 + x1) / 2, ZF));
   }
   for (let i = 0; i < (lo ? 110 : 250); i++) {
     const x = -10 + R() * (W + 20), y0 = groundH(x, ZF) - 0.2, len = 0.6 + R() * 1.8, pts = [], rads = [];
