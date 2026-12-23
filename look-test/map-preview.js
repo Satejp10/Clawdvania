@@ -5,7 +5,7 @@
 const fs = require('fs'), path = require('path');
 const dir = path.join(__dirname, 'walk');
 const root = {};
-const src = ['levels/walk-home.js', 'levels/old-oak.js', 'levels/mirror-lake.js', 'levels/lighthouse.js', 'world.js', 'map.js'].map((f) => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n;\n');
+const src = ['levels/walk-home.js', 'levels/old-oak.js', 'levels/mirror-lake.js', 'levels/lighthouse.js', 'levels/undertow.js', 'world.js', 'map.js'].map((f) => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n;\n');
 new Function('window', src)(root);
 const W = +(process.env.W || 1600), H = +(process.env.H || 900), SS = 2;
 const ops = [];

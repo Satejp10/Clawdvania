@@ -61,6 +61,8 @@ root.CLAWDVANIA_SOUND = function (opts) {
         for (let k = 0; k < 3; k++) { const o = tone(180 + Math.random() * 140, 0.025, 0.004, 0.09, 'sine', t0 + 0.05 + k * 0.07); o.frequency.exponentialRampToValueAtTime(420 + Math.random() * 200, t0 + 0.13 + k * 0.07); }   // bubbles
         break; }
       case 'splash': noise(0.12, 0.004, 0.5, 900, 0.6); noise(0.06, 0.02, 0.8, 2600, 0.8); break;
+      case 'dash': { const n = noise(0.10, 0.006, 0.26, 900, 0.7); n.bf.frequency.exponentialRampToValueAtTime(5200, t0 + 0.12); tone(hz(31), 0.03, 0.004, 0.22); tone(hz(38), 0.018, 0.02, 0.35); break; }
+      case 'veil': if (e.open) { [0, 3, 7, 10].forEach((s, i) => tone(hz(24 + s), 0.03, 0.01, 1.2, 'triangle', t0 + i * 0.05)); noise(0.06, 0.02, 0.7, 2200, 0.5); } else { const o = tone(110, 0.05, 0.05, 0.7, 'triangle'); o.frequency.exponentialRampToValueAtTime(82, t0 + 0.6); } break;
       case 'glide': { const n = noise(0.035, 0.08, 0.6, 500, 0.6, 'lowpass'); n.bf.frequency.exponentialRampToValueAtTime(1500, t0 + 0.5); break; }
       case 'ability': [0, 7, 12, 19, 24].forEach((s, i) => { tone(hz(19 + s), 0.04, 0.02, 2.4, 'triangle', t0 + i * 0.09); tone(hz(31 + s), 0.015, 0.02, 1.6, 'sine', t0 + i * 0.09); }); break;
       case 'gate': { const n = noise(0.14, 0.02, 1.6, 180, 0.7, 'lowpass'); n.bf.frequency.exponentialRampToValueAtTime(90, t0 + 1.4); const o = tone(70, 0.12, 0.05, 1.5, 'triangle'); o.frequency.exponentialRampToValueAtTime(42, t0 + 1.3); noise(0.2, 0.002, 0.35, 260, 0.8, 'lowpass', t0 + 1.25); [0, 7, 12].forEach((s, i) => tone(hz(12 + s), 0.03, 0.1, 2.4, 'triangle', t0 + 1.4 + i * 0.15)); break; }

@@ -1,5 +1,5 @@
 // Clawdvania 2.5D: input. Keys, mouse, the on-screen buttons and a gamepad all end up in one object that the page hands
-// to the engine's step() (walk/engine.js): { left, right, jumpHeld, jumpPressed, downPressed, downHeld, mouseDir, start }.
+// to the engine's step() (walk/engine.js): { left, right, jumpHeld, jumpPressed, dashPressed, downPressed, downHeld, mouseDir, start }.
 //
 //   const I = CLAWDVANIA_INPUT({ stage, view, wake, command, paused, atRest, steer });
 //     wake()            the first key or click (starts the sound and the walk)
@@ -10,12 +10,12 @@
 //   I.state             the object for step();  I.poll() once a frame (the gamepad and the mouse);  I.used() after a step
 //   I.release()         lets go of everything (the window lost the focus, the tab was hidden)
 (function (root) {
-const KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'jump', KeyW: 'jump', Space: 'jump', ArrowDown: 'down', KeyS: 'down' };
+const KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'jump', KeyW: 'jump', Space: 'jump', ArrowDown: 'down', KeyS: 'down', KeyX: 'dash', KeyC: 'dash', KeyK: 'dash', ShiftLeft: 'dash', ShiftRight: 'dash' };
 const COMMANDS = { KeyR: 'restart', KeyL: 'look', KeyM: 'mute', KeyQ: 'map', Tab: 'menu', Escape: 'close', KeyN: 'next', KeyF: 'fullscreen' };
-// the standard gamepad: A jumps, B or down on the pad is Down, Y or Back opens the map, Start the menu
-const PAD = { 0: 'jump', 1: 'down', 13: 'down', 14: 'left', 15: 'right' }, PAD_COMMANDS = { 3: 'map', 8: 'map', 9: 'menu' };
+// the standard gamepad: A jumps, X or a right shoulder button dashes, B or down on the pad is Down, Y or Back opens the map, Start the menu
+const PAD = { 0: 'jump', 1: 'down', 2: 'dash', 5: 'dash', 7: 'dash', 13: 'down', 14: 'left', 15: 'right' }, PAD_COMMANDS = { 3: 'map', 8: 'map', 9: 'menu' };
 root.CLAWDVANIA_INPUT = function (o) {
-  const state = { left: false, right: false, jumpHeld: false, jumpPressed: false, downPressed: false, downHeld: false, mouseDir: 0, start: false };
+  const state = { left: false, right: false, jumpHeld: false, jumpPressed: false, dashPressed: false, downPressed: false, downHeld: false, mouseDir: 0, start: false };
   // what is held down now, by where it comes from ('ArrowLeft', 'touch:left', 'pad:14' ...): letting go of D doesn't
   // stop him while Right is still down
   const held = new Map();
@@ -27,9 +27,10 @@ root.CLAWDVANIA_INPUT = function (o) {
     o.wake(); state.start = true;
     if (act === 'jump') state.jumpPressed = true;
     if (act === 'down') state.downPressed = true;
+    if (act === 'dash') state.dashPressed = true;
   }
   function letGo(src) { if (held.delete(src)) sync(); }
-  function release() { held.clear(); sync(); mouse.down = mouse.walk = mouse.jump = false; mouse.armed = true; state.mouseDir = 0; }
+  function release() { held.clear(); sync(); mouse.down = mouse.walk = mouse.jump = mouse.dash = false; mouse.armed = true; state.mouseDir = 0; }
 
   addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;           // Ctrl+R, Ctrl+L and the rest belong to the browser
@@ -43,8 +44,8 @@ root.CLAWDVANIA_INPUT = function (o) {
   });
   addEventListener('keyup', (e) => letGo(e.code));
 
-  // mouse: hold the left button to walk toward the pointer, stopping under it; the right (or middle) button jumps
-  const mouse = { sx: 0, sy: 0, down: false, armed: true, walk: false, jump: false };
+  // mouse: hold the left button to walk toward the pointer, stopping under it; the right button jumps, the middle one dashes
+  const mouse = { sx: 0, sy: 0, down: false, armed: true, walk: false, jump: false, dash: false };
   const onUI = (t) => !!(t && t.closest && (t.closest('.bar') || t.closest('.tbtn') || t.closest('#acts') || t.closest('#map') || t.closest('a')));
   function onMouse(e) {
     if (e.pointerType !== 'mouse') return;
@@ -54,11 +55,14 @@ root.CLAWDVANIA_INPUT = function (o) {
     else if (!mouse.down && (onUI(e.target) || o.paused())) mouse.armed = false;
     if (b !== 0 && !mouse.down && mouse.armed && o.atRest()) { o.wake(); state.start = true; o.command('click'); mouse.armed = false; }   // that click only starts the walk
     mouse.down = b !== 0;
-    const jump = mouse.armed && (b & 6) !== 0;
+    const jump = mouse.armed && (b & 2) !== 0, dash = mouse.armed && (b & 4) !== 0;
     mouse.walk = mouse.armed && (b & 1) !== 0;
     if (jump && !mouse.jump) press('mouse', 'jump');
     if (!jump && mouse.jump) letGo('mouse');
     mouse.jump = jump;
+    if (dash && !mouse.dash) press('mouse:dash', 'dash');
+    if (!dash && mouse.dash) letGo('mouse:dash');
+    mouse.dash = dash;
   }
   for (const t of ['pointerdown', 'pointermove', 'pointerup']) addEventListener(t, onMouse, true);
   addEventListener('pointercancel', (e) => { if (e.pointerType === 'mouse') release(); }, true);
@@ -89,7 +93,7 @@ root.CLAWDVANIA_INPUT = function (o) {
   // a press counts for one step. A tap shorter than a frame still counts as held for that step, so it makes a hop, not a
   // full jump: step() cuts a jump short when it sees the button let go
   const forStep = () => (state.jumpPressed && !state.jumpHeld ? Object.assign({}, state, { jumpHeld: true }) : state);
-  function used() { state.jumpPressed = state.downPressed = state.start = false; }
+  function used() { state.jumpPressed = state.dashPressed = state.downPressed = state.start = false; }
   return { state, poll, forStep, used, release, touchButton, get walking() { return mouse.walk; } };
 };
 })(typeof window !== 'undefined' ? window : globalThis);

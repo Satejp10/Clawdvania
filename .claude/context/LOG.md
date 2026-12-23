@@ -632,3 +632,9 @@ Entry format:
 - changed: `render-walk25d.py` can't draw the walk's glow any more (it knows one post pass); `eye.js` draws the walk now. The script still draws the older pages.
 - checked: `check-real-page.js` all passed (15 addresses, 18 room changes, 62 MB on the card, Clawd hidden in 0 of 114 looks and faint in 1); `ONLY=lighthouse` and `ONLY=mirror-lake` all passed.
 - not checked: how much the water and the mirror cost on a real graphics card (the play report will say).
+
+## 2026-12-23 — The loop: the Undertow and the wisp dash (next stretch, milestone 4)
+
+- did: `walk/levels/undertow.js` (act 5). Engine: the dash (`dashSpeed`, `dashTime`, `dashRest` in the tuning; `inp.dashPressed`), `veils`, `cave: true` (no sky, trees or far land; more light from all round), an exit's `gate`, gates that stand in two rooms under one id, `caveWall()`, `crystals()`, a `grate`; point lights are picked by distance both ways; bushes in front sit as low as the lowest ground close by, so they no longer hide a pit beside high ground (every room). `walk-search.js` has six dash moves.
+- checked: `ONLY=undertow` all passed (16 of 16 wisps, nothing past the veil without the dash); `ONLY=world` all passed: 157,003 places in 21 room states, 74 of 74 wisps, all keys and levers, every exit used, home from everywhere. `check-real-page.js dash` (new): the veil stops him and says so, 4.3 tiles with the run after it, once in the air, the grate from both sides. Clawd hidden in 1 of 40 looks along the run, faint in none.
+- not checked: how the dash feels, by a person.

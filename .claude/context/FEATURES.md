@@ -413,3 +413,16 @@ be and how it's built.
 - The glow round bright things is a proper blur now. It used to be made of faint copies of whatever was bright, which showed as
   streaks and doubles near the moon, the ghost paths and Clawd.
 
+**4. The loop: the Undertow and the wisp dash (built 2026-12-23).** A fifth room, `walk/levels/undertow.js`, act 5:
+
+- The caves under the valley, from Mirror Lake's far shore to the sea cave under the lighthouse. The valley is a ring now, where
+  every branch used to be a dead end. It needs both later keys: swimming for a drowned passage, the wisp light for a ghost path
+  over a dark lake with glow worms on its roof.
+- **The wisp dash** (X, C or Shift; X or a right shoulder button on a gamepad; the middle mouse button): a straight burst of 3 to
+  4 tiles, once in the air until he touches ground, a wall or water. It waits in a side hall past the dark.
+- **Veils**: curtains of dark that stop him and part for the dash. The first bars the way out of the hall where he finds it.
+- A climb of 44 tiles up a shaft beside a waterfall, with a bench at its foot, to an iron grate. Its bolt is on the caves' side;
+  drawn back, the grate is open from the lighthouse too.
+- 16 wisps (74 in the valley). The map, the Acts menu and the play report know the room.
+- *Default:* the dash cannot hurt anything and nothing here fights. Combat is still the owner's to decide.
+

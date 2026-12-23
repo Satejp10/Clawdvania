@@ -132,8 +132,8 @@ if (process.argv[2] === 'page') {
 {
   try { const out = JSON.parse(execFileSync(process.execPath, [path.join(__dirname, 'map-preview.js'), '--all'], { encoding: 'utf8', maxBuffer: 1 << 28 }));
     const texts = out.ops.filter((o) => o.k === 'text').map((o) => o.t), shapes = out.ops.length;
-    const rooms = ['The walk home', 'The Old Oak', 'The Hollow and Mirror Lake', 'The lighthouse cliffs'].filter((r) => !texts.some((t) => t.startsWith(r)));
-    report(!rooms.length && shapes > 500, 'map', rooms.length ? 'rooms missing on the map: ' + rooms.join(', ') : `${shapes} shapes for four rooms, every room named`); }
+    const rooms = ['The walk home', 'The Old Oak', 'The Hollow and Mirror Lake', 'The lighthouse cliffs', 'The Undertow'].filter((r) => !texts.some((t) => t.startsWith(r)));
+    report(!rooms.length && shapes > 500, 'map', rooms.length ? 'rooms missing on the map: ' + rooms.join(', ') : `${shapes} shapes for five rooms, every room named`); }
   catch (e) { report(false, 'map', (e.stderr || e.message || '').split('\n').find((l) => /Error/.test(l)) || e.message); }
 }
 
@@ -173,7 +173,7 @@ function softlock(r, goal) {
   return r.nodes.filter((n, i) => live.has(i) && !ok.has(i));
 }
 const fmt = (ns) => ns.slice(0, 5).map((n) => n.P.x.toFixed(1) + ',' + n.P.y.toFixed(2)).join(' ');
-for (const key of ['old-oak', 'mirror-lake', 'lighthouse']) {
+for (const key of ['old-oak', 'mirror-lake', 'lighthouse', 'undertow']) {
   if (process.env.ONLY && process.env.ONLY !== key) continue;
   const E = S.loadEngine(key), LV = E.LV, t0 = Date.now();
   const at = (x, y) => { const P = E.newGame('play').p; P.x = P.px = P.safeX = x - E.TU.w / 2; P.y = P.py = P.safeY = y; return P; };
@@ -229,7 +229,7 @@ async function world() {
 }
 // ---- the camera: along every act's scripted run he stays well inside the picture, and on a long way down there's ground in view ----
 function camera() {
-  const routes = { 'walk-home': 'walk-25d', 'old-oak': 'act2', 'mirror-lake': 'act3', lighthouse: 'act4' }, out = []; let bad = 0;
+  const routes = { 'walk-home': 'walk-25d', 'old-oak': 'act2', 'mirror-lake': 'act3', lighthouse: 'act4', undertow: 'act5' }, out = []; let bad = 0;
   for (const level in routes) { const f = path.join(__dirname, '..', '.claude/context/review', routes[level], 'route.json'); if (!fs.existsSync(f)) continue;
     const E = S.loadEngine(level), g = E.newGame('title'); let lo = 1, hi = 0;
     for (const inp of JSON.parse(fs.readFileSync(f, 'utf8'))) { E.step(g, Object.assign({}, S.NOIN, inp)); if (g.mode !== 'play') continue; const V = E.view(g, 1280, 720, 1).VP, x = g.p.x + E.TU.w / 2, y = g.p.y + 0.35, sy = 1 - ((V[1] * x + V[5] * y + V[13]) / (V[3] * x + V[7] * y + V[15]) + 1) / 2; lo = Math.min(lo, sy); hi = Math.max(hi, sy); }

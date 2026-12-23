@@ -7,7 +7,7 @@
 //                      only has what he has found, endWhen: null and door: undefined mean the room never ends)
 //   exits             [{ id, x0, x1, y0, y1, to: [room, entry], door, rest, needs, label, lockedLabel }]: walking into
 //                     the box leaves the room; door: true needs Down; rest: true is the cottage door (go in, rest, save);
-//                     needs: an ability that must be found first (lockedLabel says so at the door)
+//                     needs: an ability that must be found first, gate: a gate that must be open (lockedLabel says so at the door)
 //   entries           { id: [x, y, face] }: where he arrives (x is his centre); every room also gets 'bench'
 //   map               where the room sits on the world map, in tiles: { x, y } is the room's x = 0, y = 0
 //   night             the hub's look once he has rested there (the walk home happens at dusk once)
@@ -46,16 +46,30 @@ const W = {
     'mirror-lake': {
       label: 'The Hollow and Mirror Lake',
       house: null, endWhen: null, next: null, startHas: {},
-      exits: [{ id: 'west', x0: -50, x1: 0.75, to: ['walk-home', 'gate'], label: 'up the back path, home' }],
-      entries: { west: [1.7, 4, 1] },
+      exits: [{ id: 'west', x0: -50, x1: 0.75, to: ['walk-home', 'gate'], label: 'up the back path, home' },
+        { id: 'east', x0: 159.3, x1: 200, to: ['undertow', 'west'], label: 'east, into the caves' }],
+      entries: { west: [1.7, 4, 1], east: [158.2, -16, -1] },
       map: { x: 286, y: -30 },
     },
     'lighthouse': {
       label: 'The lighthouse cliffs',
       endWhen: null, next: null, startHas: {},
-      exits: [{ id: 'west', x0: -50, x1: 0.75, to: ['old-oak', 'east'], label: 'west, to the Old Oak' }],
-      entries: { west: [1.7, 4, 1] },
+      exits: [{ id: 'west', x0: -50, x1: 0.75, to: ['old-oak', 'east'], label: 'west, to the Old Oak' },
+        // the sea cave's grate: its bolt is on the caves' side, at the top of the Undertow's climb
+        { id: 'grotto', door: true, x0: 114.4, x1: 117.4, y0: -1.5, y1: 2, to: ['undertow', 'top'], gate: 'grate', label: 'down into the caves',
+          lockedLabel: 'An iron grate, bolted from the other side.' }],
+      entries: { west: [1.7, 4, 1], grotto: [115.9, -1, -1] },
       map: { x: 440, y: 6 },
+    },
+    // under the valley: it joins the two far branches, so the valley is a ring
+    'undertow': {
+      label: 'The Undertow',
+      endWhen: null, next: null, startHas: {},
+      exits: [{ id: 'west', x0: -50, x1: 0.75, to: ['mirror-lake', 'east'], label: 'west, to Mirror Lake' },
+        { id: 'top', door: true, x0: 106.9, x1: 109.9, y0: 34, y1: 38, to: ['lighthouse', 'grotto'], gate: 'grate', label: 'up to the sea cave',
+          lockedLabel: 'An iron grate. The bolt is on this side.' }],
+      entries: { west: [1.7, -16, 1], top: [108.4, 35, 1] },
+      map: { x: 446, y: -30 },
     },
   },
 };

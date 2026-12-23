@@ -65,7 +65,8 @@
   function remember(e, g) {
     const d = Save.data;
     if (e.k === 'ability') { (d.has = d.has || {})[e.a] = true; Save.write(); }
-    if (e.k === 'gate') { d.opened = d.opened || {}; (d.opened[LEVEL] = d.opened[LEVEL] || {})[e.id] = true; Save.write(); }
+    if (e.k === 'gate') {                                    // a gate that stands in two rooms opens in both
+      d.opened = d.opened || {}; for (const k in levels) if (k === LEVEL || (levels[k].gates || []).some((gt) => gt.id === e.id)) (d.opened[k] = d.opened[k] || {})[e.id] = true; Save.write(); }
     if (inWorld) {
       const w = W();
       if (e.k === 'wisp' && e.i >= 0) { (w.wisps[LEVEL] = w.wisps[LEVEL] || []).push(e.i); w.carried.push([LEVEL, e.i]); Save.write(); }
@@ -85,10 +86,10 @@
   else if (LV.subtitle) titleEl.querySelector('.sub').textContent = LV.subtitle;
   if (!inWorld && LV.endTitle) endEl.querySelector('h1').textContent = LV.endTitle;
   if (!inWorld && LV.next) { const a = document.createElement('p'); a.className = 'hint'; a.innerHTML = '<a href="?level=' + encodeURIComponent(LV.next.key) + '" style="color:inherit;pointer-events:auto">' + LV.next.label + '</a> (or press N)'; endEl.appendChild(a); }
-  const toast = el('div', 'position:absolute;left:50%;top:14%;transform:translateX(-50%);padding:10px 18px;border-radius:10px;background:rgba(10,14,30,.62);color:#fff3dc;font:15px/1.4 system-ui,sans-serif;text-align:center;opacity:0;transition:opacity .6s;pointer-events:none;max-width:80%;z-index:6');
+  const toast = el('div', 'position:absolute;left:50%;top:14%;transform:translateX(-50%);padding:10px 18px;border-radius:10px;background:rgba(10,14,30,.62);color:#fff3dc;font:15px/1.4 system-ui,sans-serif;text-align:center;opacity:0;transition:opacity .6s;pointer-events:none;max-width:80%;z-index:6'); toast.id = 'toast';
   toast.dataset.pill = '0.16'; let toastT = 0;
   function say(html, secs) { toast.innerHTML = html; toast.style.opacity = 1; toastT = secs; }
-  const hintEl = el('div', 'position:absolute;left:50%;bottom:9%;transform:translateX(-50%);padding:6px 14px;border-radius:9px;background:rgba(10,14,30,.55);color:#fff3dc;font:14px/1.3 system-ui,sans-serif;opacity:0;transition:opacity .4s;pointer-events:none;white-space:nowrap');
+  const hintEl = el('div', 'position:absolute;left:50%;bottom:9%;transform:translateX(-50%);padding:6px 14px;border-radius:9px;background:rgba(10,14,30,.55);color:#fff3dc;font:14px/1.3 system-ui,sans-serif;opacity:0;transition:opacity .4s;pointer-events:none;white-space:nowrap'); hintEl.id = 'hint';
   hintEl.dataset.pill = '0.9'; hintEl.style.opacity = 0;
   const problems = [];                                       // errors, for the play report
   addEventListener('error', (e) => { const m = String(e.message || e.error); problems.push(m); busy('Clawdvania stopped with an error: ' + m + '. A screenshot of this helps.'); });
@@ -203,7 +204,7 @@
       return arrived ? 0 : Math.sign(dx);
     },
   });
-  for (const [id, act] of [['tLeft', 'left'], ['tRight', 'right'], ['tJump', 'jump'], ['tDown', 'down']]) I.touchButton($(id), act);
+  for (const [id, act] of [['tLeft', 'left'], ['tRight', 'right'], ['tJump', 'jump'], ['tDown', 'down'], ['tDash', 'dash']]) I.touchButton($(id), act);
   if (matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window) $('touch').classList.add('on');
   // the bar's buttons give the focus back, so Space and the arrows go on playing rather than pressing the button again
   const bar = document.querySelector('.bar');
@@ -231,7 +232,7 @@
     if (mapOpen()) drawMap(now);
     while (acc >= E.DT) {
       E.step(game, I.forStep()); I.used(); acc -= E.DT;
-      for (const e of game.events) { S.event(e, game); remember(e, game); noteEvent(e, game); if (e.k === 'exit') goThrough(game.exit); const m = LV.messages && LV.messages[e.k === 'ability' ? 'ability:' + e.a : e.k === 'gate' ? 'gate:' + e.id : '']; if (m) say(m, 5); }
+      for (const e of game.events) { S.event(e, game); remember(e, game); noteEvent(e, game); if (e.k === 'exit') goThrough(game.exit); const m = e.k === 'veil' ? !e.open && !game.has.dash && 'A curtain of dark. It gives a little, then holds.' : LV.messages && LV.messages[e.k === 'ability' ? 'ability:' + e.a : e.k === 'gate' ? 'gate:' + e.id : '']; if (m) say(m, 5); }
       if (acc >= E.DT) I.poll();
     }
     trackSeen(dt);
@@ -239,8 +240,8 @@
     S.tick(game, dt, E);
     draw(game, acc / E.DT);
     if (!D.feed()) prefetch();                               // the next room, a piece a frame
-    countEl.textContent = game.count;
-    if (inWorld) { const ex = game.mode === 'play' ? E.exitAt(game.p, true) : null, shut = ex && ex.needs && !game.has[ex.needs];
+    countEl.textContent = game.count; $('tDash').style.visibility = game.has.dash ? 'visible' : 'hidden';
+    if (inWorld) { const ex = game.mode === 'play' ? E.exitAt(game.p, true) : null, shut = ex && ((ex.needs && !game.has[ex.needs]) || (ex.gate && !game.opened[ex.gate]));
       hintEl.style.opacity = ex ? 1 : 0; if (ex) hintEl.textContent = shut ? ex.lockedLabel || 'Shut for now.' : '▼ ' + ex.label; }
     titleEl.classList.toggle('on', game.mode === 'title');
     if (game.mode === 'end' && game.endT > 3.1 && !endShown) {
@@ -297,7 +298,7 @@
   function worldRow() {
     if (!WORLD) return '';
     const w = W(), d = Save.data, rooms = Object.keys(WORLD.rooms), keys = Object.keys(d.has || {});
-    const opened = []; for (const k of rooms) for (const id of Object.keys((d.opened || {})[k] || {})) opened.push(id);
+    const opened = []; for (const k of rooms) for (const id of Object.keys((d.opened || {})[k] || {})) if (!opened.includes(id)) opened.push(id);
     return '<a href="' + worldLink() + '" style="' + cardCss(inWorld) + '">'
       + '<b>The valley: every act joined at the cottage</b>' + (inWorld ? ' (playing, in ' + WORLD.rooms[LEVEL].label + ')' : '')
       + '<br><span style="color:#b9aac9">' + worldCount() + ' of ' + worldWisps() + ' wisps found; keys: ' + (keys.length ? keys.join(', ') : 'none yet') + '; shortcuts: ' + (opened.length ? opened.join(', ') : 'none yet')

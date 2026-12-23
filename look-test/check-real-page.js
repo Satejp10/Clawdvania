@@ -18,7 +18,7 @@ function put(pg, x, y) { const g = G(pg), P = g.p; if (g.mode === 'title') { pg.
 // whether the picture has something on it, and Clawd's coral where he should be
 function picture(pg) { const p = pg.pixels(); let lit = 0, coral = 0; const n = p.w * p.h; for (let i = 0; i < p.data.length; i += 4) { const r = p.data[i], g = p.data[i + 1], b = p.data[i + 2]; if (r + g + b > 60) lit++; if (r > 150 && r > g * 1.2 && r > b * 1.15) coral++; } return { lit: lit / n, coral }; }
 
-const ADDRESSES = ['', '?room=old-oak&has=glide', '?room=mirror-lake&entry=west', '?q=low', '?look=dusk', '?look=BLUE', '?look=x', '?mute=1', '?level=test-room', '?level=old-oak', '?level=mirror-lake&has=glide,swim&open=all', '?level=lighthouse', '?room=lighthouse&has=glide,light', '?fresh=1', '?worker=0&q=low'];
+const ADDRESSES = ['', '?room=old-oak&has=glide', '?room=mirror-lake&entry=west', '?q=low', '?look=dusk', '?look=BLUE', '?look=x', '?mute=1', '?level=test-room', '?level=old-oak', '?level=mirror-lake&has=glide,swim&open=all', '?level=lighthouse', '?room=lighthouse&has=glide,light', '?fresh=1', '?worker=0&q=low', '?room=undertow&has=glide,swim,light', '?level=undertow&has=dash&open=all'];
 for (const half of [0, 1, 2]) T['address' + half] = () => {
   const mine = ADDRESSES.filter((_, i) => i % 3 === half);
   for (const search of mine) { const pg = open({ search }); pg.settle(); pg.key('ArrowRight'); pg.run(7, 180); pg.tap('Space', 2); pg.run(3, 100); pg.keyup('ArrowRight'); pg.run(1);
@@ -45,12 +45,12 @@ T.keys = () => {
 T.rooms = () => {
   const pg = open({ workerMs: 400, search: '?q=low&fresh=1' }); pg.settle(); pg.tap('KeyD'); const seen = []; pg.blind = true;
   const go = (room, entry) => { const t0 = pg.t; pg.page().goThrough({ to: [room, entry] }); let n = 0; do { pg.frame(); n++; need(n < 600, 'never got to ' + room); } while (pg.page().room !== room || pg.page().busy()); return pg.t - t0; };
-  pg.run(30, 100); for (const [r, e] of [['old-oak', 'west'], ['lighthouse', 'west'], ['old-oak', 'east'], ['walk-home', 'east'], ['mirror-lake', 'west'], ['walk-home', 'gate']]) { seen.push(go(r, e)); pg.run(12, 100); }
+  pg.run(30, 100); for (const [r, e] of [['old-oak', 'west'], ['lighthouse', 'west'], ['undertow', 'top'], ['mirror-lake', 'east'], ['walk-home', 'gate'], ['old-oak', 'west'], ['walk-home', 'east']]) { seen.push(go(r, e)); pg.run(12, 100); }
   const m0 = JSON.stringify(Object.assign({}, pg.live, { bytes: 0 })), b0 = pg.live.bytes;
-  for (let k = 0; k < 2; k++) for (const [r, e] of [['old-oak', 'west'], ['lighthouse', 'west'], ['old-oak', 'east'], ['walk-home', 'east'], ['mirror-lake', 'west'], ['walk-home', 'gate']]) { seen.push(go(r, e)); pg.run(4, 100); }
+  for (let k = 0; k < 2; k++) for (const [r, e] of [['old-oak', 'west'], ['lighthouse', 'west'], ['undertow', 'top'], ['mirror-lake', 'east'], ['walk-home', 'gate'], ['old-oak', 'west'], ['walk-home', 'east']]) { seen.push(go(r, e)); pg.run(4, 100); }
   need(JSON.stringify(Object.assign({}, pg.live, { bytes: 0 })) === m0 && Math.abs(pg.live.bytes - b0) < 2e6, 'the graphics card holds more after every round: ' + m0 + ' then ' + JSON.stringify(pg.live));
   need(Math.max(...seen) < 420, 'a room change took ' + Math.max(...seen).toFixed(0) + ' ms: the next room was not ready'); clean(pg); pg.close();
-  return `18 room changes, ${Math.min(...seen).toFixed(0)} to ${Math.max(...seen).toFixed(0)} ms of black each (the fade itself), ${(b0 / 1e6).toFixed(0)} MB on the card and no more after two more rounds`;
+  return `${seen.length} room changes, ${Math.min(...seen).toFixed(0)} to ${Math.max(...seen).toFixed(0)} ms of black each (the fade itself), ${(b0 / 1e6).toFixed(0)} MB on the card and no more after two more rounds`;
 };
 T.save = () => {
   const store = () => { const o = {}, ls = pg.win.localStorage; for (let i = 0; i < ls.length; i++) o[ls.key(i)] = ls.getItem(ls.key(i)); return o; };
@@ -69,6 +69,20 @@ T.falls = () => {
   put(pg, 38.5, 4); const c0 = G(pg).cam.y; pg.key('ArrowDown'); pg.run(80); const down = c0 - G(pg).cam.y; pg.keyup('ArrowDown'); need(down > 2.5, 'holding Down does not look over the edge'); clean(pg); pg.close();
   return `back in ${(t / 60).toFixed(1)} s, ${(40 - x).toFixed(1)} tiles clear of the edge; holding Down looks ${down.toFixed(1)} tiles further down`;
 };
+// the wisp dash: nothing before he has it, 3 to 4 tiles with it, once in the air, through a veil that stops him otherwise; the grate
+T.dash = () => {
+  const pg = open({ search: '?room=undertow&has=glide,swim,light&q=low&fresh=1' }), out = []; pg.settle(); pg.blind = true; const x = () => G(pg).p.x + 7 / 16, P = () => G(pg).p;
+  put(pg, 90, -6); G(pg).p.x = 88; let a = x(); pg.tap('KeyX'); pg.run(20); need(Math.abs(x() - a) < 0.05, 'he dashed without the dash');
+  put(pg, 96.5, -6); pg.key('ArrowRight'); pg.run(60); need(x() < 99, 'he walked through the veil'); need(/curtain/.test(pg.doc.getElementById('toast').textContent), 'nothing was said at the veil'); pg.keyup('ArrowRight'); out.push('a veil stops him, and says so');
+  pg.tap('KeyA'); G(pg).has.dash = { t: 0 }; put(pg, 87, -6); G(pg).p.face = 1; a = x(); pg.tap('KeyX'); pg.run(30); const far = x() - a; need(far > 3 && far < 4.6, 'a dash went ' + far.toFixed(1) + ' tiles'); out.push('a dash is ' + far.toFixed(1) + ' tiles');
+  put(pg, 97, -6); G(pg).p.face = 1; pg.tap('ShiftLeft'); pg.run(30); need(x() > 100, 'the dash did not go through the veil: x ' + x().toFixed(1)); out.push('through a veil');
+  put(pg, 118, -9); G(pg).p.face = 1; pg.key('Space'); pg.run(12); pg.tap('KeyC'); pg.run(4); const one = P().dashAt; need(one > 0, 'no dash in the air'); pg.run(12); need(!P().grounded, 'he landed too soon for the test'); pg.tap('KeyC'); pg.run(3); need(P().dashAt === one, 'he dashed twice in one jump'); pg.keyup('Space'); pg.run(60); out.push('once in the air');
+  // the grate: shut until the bolt, then a way through both rooms
+  put(pg, 108.4, 35); pg.tap('ArrowDown'); pg.run(3); need(pg.page().room === 'undertow' && G(pg).mode === 'play', 'the grate let him through with the bolt shut'); need(/bolt/.test(pg.doc.getElementById('hint').textContent), 'nothing said at the grate');
+  put(pg, 111.5, 35); pg.run(3); need(G(pg).opened.grate, 'the bolt did not move'); put(pg, 108.4, 35); pg.tap('ArrowDown'); for (let i = 0; i < 200 && pg.page().room !== 'lighthouse'; i++) pg.frame(); need(pg.page().room === 'lighthouse', 'the grate did not lead to the lighthouse'); pg.run(30); need(G(pg).opened.grate, 'the grate is shut on the other side'); need(Math.abs(x() - 115.9) < 0.6, 'he is not in the sea cave: x ' + x().toFixed(1));
+  pg.tap('ArrowDown'); for (let i = 0; i < 200 && pg.page().room !== 'undertow'; i++) pg.frame(); need(pg.page().room === 'undertow', 'the grate did not lead back down'); out.push('the grate opens from one side and joins both');
+  clean(pg); pg.close(); return out.join('; ');
+};
 T.recover = async () => {
   const pg = open({ search: '?q=low&fresh=1' }), wait = () => new Promise((f) => setTimeout(f, 30)); pg.settle(); pg.tap('KeyD'); pg.run(4); need(picture(pg).lit > 0.15, 'nearly black before anything happened');
   const x = pg.gl.getExtension('WEBGL_lose_context'); x.loseContext(); await wait(); need(pg.gl.isContextLost(), 'the context was not lost'); pg.checkGL = false; pg.run(3); need(pg.doc.getElementById('busy').style.display === 'flex', 'nothing said that the picture was gone');
@@ -80,7 +94,7 @@ T.recover = async () => {
 };
 
 // what a player sees: along each act's scripted run, Clawd stays well inside the picture, isn't hidden, and stands out
-for (const level of ['walk-home', 'old-oak', 'mirror-lake', 'lighthouse']) T['sight:' + level] = () => {
+for (const level of ['walk-home', 'old-oak', 'mirror-lake', 'lighthouse', 'undertow']) T['sight:' + level] = () => {
   const m = require('./eye.js').measure(level, { level, W: 384, H: 216 }, 90);
   need(m.lo > 0.12 && m.hi < 0.88, 'he leaves the picture: ' + m.text); need(m.hid <= m.looks * 0.05, 'he is hidden: ' + m.text); need(m.faint <= m.looks * 0.1, 'he does not stand out: ' + m.text); return m.text;
 };

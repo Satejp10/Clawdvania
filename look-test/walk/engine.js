@@ -85,13 +85,18 @@ const waterAt = (x, y) => { for (const w of WATER) if (x >= w.x0 && x < w.x1 && 
 //            and the walk 'ends' for a rest) instead of leaving
 //   entries: { id: [x, y, face] }   where he arrives (x is his centre)
 const EXITS = LV.exits || [], ENTRIES = LV.entries || {};
-//            needs: 'glide' keeps an exit shut until he has that ability (the page shows its lockedLabel instead)
+//            needs: 'glide' keeps an exit shut until he has that ability, gate: 'grate' until that gate is open (the page shows
+//            its lockedLabel instead). A gate can stand in two rooms under one id: opened in one, it's open in both
 const exitAt = (P, doors, has) => { const cx = P.x + 14 / 32, cy = P.y + 10 / 32;
-  for (const e of EXITS) if (cx >= e.x0 && cx < e.x1 && cy >= (e.y0 ?? -1e9) && cy < (e.y1 ?? 1e9) && (doors === undefined || !!e.door === doors) && (!has || !e.needs || has[e.needs])) return e; return null; };
+  for (const e of EXITS) if (cx >= e.x0 && cx < e.x1 && cy >= (e.y0 ?? -1e9) && cy < (e.y1 ?? 1e9) && (doors === undefined || !!e.door === doors) && (!has || ((!e.needs || has[e.needs]) && (!e.gate || OPEN[e.gate])))) return e; return null; };
 let OPEN = {};                                               // the opened gates of the game being stepped (set in step())
 // ghost paths: a slab or plank with needs: 'light' is there only once he has that ability (and drawn by the engine,
 // faint before, glowing after); HAS is the abilities of the game being stepped (set in step())
 let HAS = {};
+// veils: curtains of dark that only the wisp dash goes through: [{ x0, x1, y0, y1 }], solid otherwise. Keep two free tiles on
+// each side. DASHING is whether the game being stepped is in a dash (set in step())
+const VEILS = LV.veils || []; let DASHING = false;
+const inVeil = (x, y, w, h) => { for (const v of VEILS) if (x + w > v.x0 && x < v.x1 && y + h > v.y0 && y < v.y1) return v; return null; };
 const KILL_Y = LV.killY ?? Math.min(...TOP) - 4;                         // fall below this and he's put back where he last stood
 // regions: each has an id, an x range and its own feel (undergrowth, trees, grass, flowers, sound)
 const REGIONS = LV.regions;
@@ -109,6 +114,7 @@ function solidAt(cx, cy) {
   if (cy < GY0) return true;
   if (cy < GY1 && GRID[(cy - GY0) * W + cx]) return true;
   for (const s of GHOSTS) if (HAS[s.needs] && cx >= s.x0 && cx < s.x1 && cy >= s.y0 && cy < s.y1) return true;
+  if (!DASHING) for (const v of VEILS) if (cx >= v.x0 && cx < v.x1 && cy >= v.y0 && cy < v.y1) return true;
   for (const gt of GATES) for (const r of (OPEN[gt.id] ? gt.open : gt.closed) || []) if (cx >= r[0] && cx < r[1] && cy >= r[2] && cy < r[3]) return true;
   return false;
 }
@@ -122,6 +128,7 @@ const TU = {
   apex: 3.25, tApex: 0.32, fallMult: 1.7, jumpCut: 0.4, maxFall: 300 / 16,
   wallSlide: 40 / 16, wallJumpMult: 0.98, wallJumpVx: 155 / 16, wallLock: 0.13, wallCoyote: 0.09,
   airJumps: 1, airJumpMult: 0.86, coyote: 0.10, buffer: 0.12, w: 14 / 16, h: 10 / 16,
+  dashSpeed: 23, dashTime: 0.15, dashRest: 0.26,   // the wisp dash: straight ahead, once in the air until he touches ground, a wall or water
   glideFall: 2.0,   // with the leaf glide: hold jump after the double jump and he falls this slowly (tiles/s)
 };
 const GRAV = 2 * TU.apex / (TU.tApex * TU.tApex), JUMPV = 2 * TU.apex / TU.tApex, DT = 1 / 60;
@@ -131,7 +138,7 @@ function newGame(mode, at) {
   const g = {
     t: 0, count: 0, mode: mode || 'title', endT: 0, playT: 0, events: [],
     has: Object.assign({}, LV.startHas), opened: {},          // abilities he carries and gates he has opened: { id: { t } }
-    p: { x: START[0], y: START[1], px: START[0], py: START[1], vx: 0, vy: 0, grounded: true, face: 1, coyote: 0, buffer: 0, air: TU.airJumps,
+    p: { x: START[0], y: START[1], px: START[0], py: START[1], vx: 0, vy: 0, grounded: true, face: 1, coyote: 0, buffer: 0, air: TU.airJumps, dashT: 0, dashes: 1, dashRest: 0, dashBuf: 0, dashDir: 1,
       wall: 0, wallT: 0, lock: 0, phase: 0, land: 0, safeX: START[0], safeY: START[1], squash: 0, drop: 0, fallV: 0 },
     // Clawd's animation state, stepped with the simulation (see animate())
     a: { yaw: 0.55, legPh: 0, stride: 0, blink: 2.5, blinkT: 0, glance: 0, glanceT: 4, flip: -1, takeoff: -1, land: 0, landV: 0, sq: 0, sqV: 0,
@@ -145,8 +152,10 @@ function newGame(mode, at) {
     Object.assign(g.cam, { x: at.x + 1.6 * P.face, px: at.x + 1.6 * P.face, y: at.y + 1.6, py: at.y + 1.6, zoom: 1, pzoom: 1, lift: 0, plift: 0 }); g.a.yaw = P.face > 0 ? 0.55 : Math.PI - 0.55; }
   return g;
 }
+// how far down he is, 0..1: the light and the haze turn; all the way in a cave (a level with cave: true)
+const diveAt = (y) => (LV.cave ? 1 : sstep(3.5, -3.5, y));
 // puts the camera somewhere at once (a cut, not a move)
-function cameraTo(g, x, y) { const C = g.cam; x = clamp(x, 6.5, W - 6.5); Object.assign(C, { x, px: x, y, py: y, zoom: 1, pzoom: 1, lift: 0, plift: 0 }); C.dive = C.pdive = sstep(3.5, -3.5, g.p.y); C.wet = C.pwet = 0; }
+function cameraTo(g, x, y) { const C = g.cam; x = clamp(x, 6.5, W - 6.5); Object.assign(C, { x, px: x, y, py: y, zoom: 1, pzoom: 1, lift: 0, plift: 0 }); C.dive = C.pdive = diveAt(g.p.y); C.wet = C.pwet = 0; }
 // leaving the room (the page loads the next one) or, at the cottage door, going in to rest (the walk's 'end')
 function leave(g, e) {
   g.exit = e;
@@ -163,12 +172,12 @@ const onPlank = (P) => P.grounded && PLANKS.some((pl) => (!pl.needs || HAS[pl.ne
 const footing = (x, y) => { const cx = Math.floor(x), cy = Math.round(y); return Math.abs(cy - y) < 0.02 && (solidAt(cx, cy - 1) || !!plankAt(cx, cy - 1)) && !solidAt(cx, cy); };
 const BLINK = 0.6;                                           // seconds: the picture dips, he is put back, the picture returns
 function step(g, inp) {
-  const P = g.p, A = g.a; g.t += DT; OPEN = g.opened; HAS = g.has;
+  const P = g.p, A = g.a; g.t += DT; OPEN = g.opened; HAS = g.has; DASHING = P.dashT > 0;
   P.px = P.x; P.py = P.y; g.cam.px = g.cam.x; g.cam.py = g.cam.y; g.cam.pzoom = g.cam.zoom; g.cam.pdive = g.cam.dive; g.cam.plift = g.cam.lift; g.cam.pwet = g.cam.wet || 0;
   g.events.length = 0;
   if (g.blink > 0) {                                           // put back after a fall: nothing moves, and keys count again once the picture is back
     const was = g.blink; g.blink = Math.max(0, was - DT);
-    if (was > BLINK / 2 && g.blink <= BLINK / 2) { P.x = P.px = P.safeX; P.y = P.py = P.safeY; P.vx = P.vy = 0; P.grounded = true; P.wet = null; P.swimming = P.gliding = false; P.wall = 0; P.air = TU.airJumps; P.buffer = P.coyote = 0; P.footY = P.y; g.trail.length = 0; if (!g.bare) { cameraTo(g, P.x + TU.w / 2 + P.face * 1.6, P.y + 1.6); g.a.air = g.a.glide = 0; } }
+    if (was > BLINK / 2 && g.blink <= BLINK / 2) { P.x = P.px = P.safeX; P.y = P.py = P.safeY; P.vx = P.vy = 0; P.grounded = true; P.wet = null; P.swimming = P.gliding = false; P.wall = 0; P.air = TU.airJumps; P.buffer = P.coyote = 0; P.dashT = P.dashBuf = 0; P.dashes = 1; DASHING = false; P.footY = P.y; g.trail.length = 0; if (!g.bare) { cameraTo(g, P.x + TU.w / 2 + P.face * 1.6, P.y + 1.6); g.a.air = g.a.glide = 0; } }
     if (!g.bare) animate(g, 0);
     return;
   }
@@ -193,6 +202,14 @@ function step(g, inp) {
   }
   if (P.lock > 0) { P.lock -= DT; dir = 0; }
   if (inp.jumpPressed) P.buffer = TU.buffer;
+  // the wisp dash: a straight burst the way he's going (off a wall: away from it), and through veils
+  P.dashRest = Math.max(0, P.dashRest - DT); P.dashBuf = inp.dashPressed && g.has.dash ? TU.buffer : P.dashBuf - DT;
+  if (P.grounded || P.wall || P.swimming) P.dashes = 1;
+  if (P.dashBuf > 0 && P.dashT <= 0 && P.dashRest <= 0 && P.dashes > 0 && g.mode === 'play') {
+    P.dashDir = P.wall && !P.grounded ? -P.wall : dir || P.face; P.face = P.dashDir; P.dashT = TU.dashTime; P.dashBuf = 0; P.dashes--; P.wall = 0; P.wallT = 0; P.lock = 0; P.dashAt = g.t; DASHING = true;
+    g.bursts.push({ x: P.x + TU.w / 2, y: P.y + 0.35, t: g.t, kind: 'dash', dir: P.dashDir }); g.events.push({ k: 'dash' });
+  }
+  const dashing = P.dashT > 0;
   // Down: drop through a log bridge, or sit on the bench
   const doorHere = g.mode === 'play' && P.grounded ? exitAt(P, true, g.has) : null;
   if (doorHere && (inp.downPressed || g.autoDoors || (doorHere.rest && g.autoRest))) leave(g, doorHere);
@@ -220,18 +237,19 @@ function step(g, inp) {
   else { const f = (P.grounded ? TU.groundFriction : TU.airFriction) * DT; P.vx = Math.abs(P.vx) <= f ? 0 : P.vx - Math.sign(P.vx) * f; }
   if (g.mode === 'end') P.vx = clamp(P.vx, -2.2, 2.2);      // he walks the last steps
   if (swim) P.vx = clamp(P.vx, -TU.runMax * 0.6, TU.runMax * 0.6);
+  if (dashing) P.vx = P.dashDir * TU.dashSpeed;
   // wall cling: airborne, falling, holding into a wall
   const touchL = overlaps(P.x - 0.06, P.y + 0.05, 0.06, TU.h - 0.1), touchR = overlaps(P.x + TU.w, P.y + 0.05, 0.06, TU.h - 0.1);
   const into = (dir < 0 && touchL) ? -1 : (dir > 0 && touchR) ? 1 : 0;
-  if (!P.grounded && into && P.vy <= 0 && !swim) { P.wall = into; P.wallT = TU.wallCoyote; P.air = TU.airJumps; } else { P.wallT -= DT; if (P.wallT <= 0) P.wall = 0; }
+  if (!P.grounded && into && P.vy <= 0 && !swim && !dashing) { P.wall = into; P.wallT = TU.wallCoyote; P.air = TU.airJumps; } else { P.wallT -= DT; if (P.wallT <= 0) P.wall = 0; }
   // jumps
-  P.coyote = P.grounded ? TU.coyote : P.coyote - DT;
-  if (P.buffer > 0) {
+  P.coyote = P.grounded ? TU.coyote : P.coyote - (dashing ? 0 : DT);
+  if (P.buffer > 0 && !dashing) {
     if (P.coyote > 0) { P.vy = JUMPV; P.coyote = 0; P.buffer = 0; P.grounded = false; P.squash = 1; A.takeoff = g.t; g.events.push({ k: 'jump' }); }
     else if (P.wall && P.wallT > 0) { P.vy = JUMPV * TU.wallJumpMult; P.vx = -P.wall * TU.wallJumpVx; P.face = -P.wall; P.lock = TU.wallLock; P.wall = 0; P.wallT = 0; P.buffer = 0; A.takeoff = g.t; g.events.push({ k: 'kick' }); }
     else if (P.air > 0) { P.vy = JUMPV * TU.airJumpMult; P.air--; P.buffer = 0; P.squash = 1; A.flip = g.t; g.bursts.push({ x: P.x + TU.w / 2, y: P.y, t: g.t, kind: 'puff' }); g.events.push({ k: 'djump' }); }
   }
-  P.buffer -= DT;
+  if (!dashing) P.buffer -= DT;                                // a jump pressed during a dash comes right after it
   if (!inp.jumpHeld && P.held && P.vy > 0) P.vy *= TU.jumpCut;   // let go early: a shorter hop
   P.held = !!inp.jumpHeld;
   // gravity
@@ -246,11 +264,20 @@ function step(g, inp) {
   if (glide && !P.gliding) g.events.push({ k: 'glide' });
   P.gliding = glide;
   if (P.vy < -TU.maxFall) P.vy = -TU.maxFall;
+  if (dashing) P.vy = 0;
   // move x
   P.x += P.vx * DT;
   if (overlaps(P.x, P.y, TU.w, TU.h)) {
     if (P.vx > 0) P.x = Math.floor(P.x + TU.w) - TU.w - 1e-4; else if (P.vx < 0) P.x = Math.floor(P.x) + 1 + 1e-4;
-    P.vx = 0;
+    P.vx = 0; if (dashing) { if (inVeil(P.x, P.y, TU.w, TU.h)) P.dashDir = -P.dashDir; else P.dashT = 0; }   // a wall ends a dash; inside a veil he comes back out
+  }
+  if (dashing) {
+    const v = inVeil(P.x, P.y, TU.w, TU.h); P.dashT -= DT;
+    if (v) { if (!g.veils || g.t - (g.veils[VEILS.indexOf(v)] ?? -9) > 0.6) g.events.push({ k: 'veil', open: true }); (g.veils = g.veils || {})[VEILS.indexOf(v)] = g.t; if (P.dashT <= 0) P.dashT = 1e-3; }   // never left standing inside one
+    if (P.dashT <= 0) { P.dashT = 0; P.vx = clamp(P.vx, -TU.runMax, TU.runMax); P.dashRest = TU.dashRest; }
+    DASHING = P.dashT > 0;
+  } else if (VEILS.length && !g.bare && dir) {                  // pushing against one
+    const v = inVeil(P.x + dir * 0.1, P.y + 0.05, TU.w, TU.h - 0.1); if (v && !(g.t - g.veilTouch < 6)) { g.veilTouch = g.t; g.events.push({ k: 'veil', open: false }); }
   }
   // move y (with one-way planks, which Down drops through)
   const oldY = P.y, vyIn = P.vy; P.y += P.vy * DT; const wasGrounded = P.grounded; P.grounded = false;
@@ -316,7 +343,7 @@ function step(g, inp) {
   const zoomT = g.mode === 'title' ? 1.75 : A.sitting ? 1.9 : g.mode === 'end' ? 0.82 : 1 + 0.16 * sstep(3, 12, falling ? below : 0);   // a long way down: a wider view
   C.zoom += (zoomT - C.zoom) * (A.sitting ? 0.012 : g.mode === 'end' ? 0.01 : 0.03);
   C.lift += ((g.mode === 'title' ? 2.5 : A.sitting ? 3.2 : 0) - C.lift) * 0.02;
-  C.dive += (sstep(3.5, -3.5, P.y) - C.dive) * 0.04;
+  C.dive += (diveAt(P.y) - C.dive) * 0.04;
   C.wet = (C.wet || 0) + ((P.swimming && P.wet && P.y + TU.h < P.wet.top ? 1 : 0) - (C.wet || 0)) * 0.08;   // under water: the look turns
 }
 
@@ -387,7 +414,7 @@ function rockMass(M, x0, x1, y0, y1, z0, z1, seed, lo, opts = {}) {
     const d = lerp(0.12 + 0.42 * step + 0.22 * seam + 0.3 * lump, 0.05 * step + 0.05 * seam, soft) * (1 - 0.6 * far);
     return { p: [p[0] - n[0] * d, p[1] - Math.max(n[1], 0) * d * (soft || 0.35) - Math.min(n[1], 0) * d, p[2] - n[2] * d], tone: (0.58 + 0.34 * step) * (1 - 0.35 * seam) };
   };
-  const cell = lo ? 0.75 : 0.36, face = (o, u, v, nu, nv) => {
+  const cell = (opts.cell || 0.36) * (lo ? 2 : 1), face = (o, u, v, nu, nv) => {
     const base = M.v.length / VS, P = [], N = [], T = [];
     for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const s = i / nu, t = j / nv, r = push([0, 1, 2].map((k) => o[k] + u[k] * s + v[k] * t)); P.push(r.p); N.push([0, 0, 0]); T.push(r.tone); }
     const at = (i, j) => j * (nu + 1) + i, I = [];
@@ -413,6 +440,24 @@ function rockMass(M, x0, x1, y0, y1, z0, z1, seed, lo, opts = {}) {
     for (let u = 0; u <= 6; u++) { const t = u / 6; pts.push([x + Math.sin(t * 3 + k) * 0.15, y0 - 0.05 - t * len, z]); rads.push(0.045 * (1 - t * 0.6)); }
     tube(M, pts, rads, 4, C.barkDark, 10, 0);
   }
+}
+// the back of a cave: one wide sheet of layered rock, deeper between its ribs
+function caveWall(M, x0, x1, y0, y1, z, seed, lo, col) {
+  const cw = lo ? 1.3 : 0.75, nx = Math.max(2, Math.round((x1 - x0) / cw)), ny = Math.max(2, Math.round((y1 - y0) / cw)), base = M.v.length / VS, P = [], N = [], T = []; col = col || C.rock;
+  for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) { const x = lerp(x0, x1, i / nx), y = lerp(y0, y1, j / ny), w = (y + 0.9 * fbm1(x * 0.14, seed) + 0.25 * fbm1(x * 0.8, seed + 3)) / 1.6, l = Math.floor(w), f = w - l, st = h1(l * 1.7 + seed), seam = 1 - sstep(0, 0.2, Math.min(f, 1 - f));
+    const rib = fbm1(x * 0.23 + Math.sin(y * 0.18 + seed) * 0.5, seed + 11), d = 1.1 * rib + 0.55 * st - 0.35 * seam + 0.5 * fbm1(x * 0.7 + y * 0.5, seed + 17);
+    P.push([x + 0.2 * fbm1(y * 0.9 + x, seed + 5), y, z + d]); N.push([0, 0, 0]); T.push((0.55 + 0.3 * st) * (1 - 0.35 * seam) * (0.75 + 0.35 * rib)); }
+  const I = []; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const p = j * (nx + 1) + i, q = p + nx + 1; for (const tr of [[p, p + 1, q + 1], [p, q + 1, q]]) { const nn = cross(sub(P[tr[1]], P[tr[0]]), sub(P[tr[2]], P[tr[0]])); for (const k of tr) { for (let c = 0; c < 3; c++) N[k][c] += nn[c]; I.push(k); } } }
+  P.forEach((p, k) => vtx(M, p, norm(N[k]), col.map((c) => c * T[k]), 0, 1)); for (const k of I) M.i.push(base + k);
+}
+// a cluster of n crystals growing from [x, y, z] along up (a unit vector), the longest s tiles long; they glow (k)
+function crystals(M, x, y, z, up, s, n, seed, col, k = 0.55) {
+  const R = rng(seed), sd = norm(cross(up, [0, 0, 1])), fw = norm(cross(sd, up));
+  for (let i = 0; i < n; i++) { const a = R() * 6.283, t = i ? 0.25 + R() * 0.45 : 0.08, d = norm([0, 1, 2].map((c) => up[c] + (sd[c] * Math.cos(a) + fw[c] * Math.sin(a)) * t)), len = s * (i ? 0.35 + 0.5 * R() : 1), r = len * (0.10 + 0.05 * R());
+    const u = norm(cross(d, [0.3, 0.2, 1])), v = cross(d, u), o = [x + (R() - 0.5) * s * 0.4, y, z + (R() - 0.5) * s * 0.3], ring = (h, rr) => Array.from({ length: 6 }, (_, j) => { const b = j / 6 * 6.283; return [0, 1, 2].map((c) => o[c] + d[c] * h + (u[c] * Math.cos(b) + v[c] * Math.sin(b)) * rr); });
+    const A = ring(-0.1, r), B = ring(len * 0.78, r * 0.86), tip = [0, 1, 2].map((c) => o[c] + d[c] * len);
+    for (let j = 0; j < 6; j++) { const j2 = (j + 1) % 6, b = (j + 0.5) / 6 * 6.283, nn = [0, 1, 2].map((c) => u[c] * Math.cos(b) + v[c] * Math.sin(b)), sh = 0.45 + 0.55 * Math.abs(Math.cos(b * 1.5 + i));
+      quad(M, A[j], A[j2], B[j2], B[j], nn, col.map((c) => c * sh * 0.8), 6, k); tri(M, B[j], B[j2], tip, col.map((c) => Math.min(1, c * (sh * 0.7 + 0.5))), 6, k, nn); } }
 }
 // a crag: a free-standing rock from y0 up to y1, layered like the cliffs and narrower as it rises (down, for y1 < y0)
 function crag(M, x, z, y0, y1, r, seed, lo, opts = {}) {
@@ -617,7 +662,7 @@ function buildWorld(q) {
   }
   // the back terrace, a step down behind the walkway, for the back rows to stand on; at the overlook it falls away into a valley
   const bxs = []; for (let x = -14; x <= W + 14; x += 0.5) bxs.push(x);
-  const bzs = []; for (let z = -17; z <= ZB + 0.01; z += 0.8) bzs.push(z);
+  const bzs = []; for (let z = LV.cave ? ZB - 1.6 : -17; z <= ZB + 0.01; z += 0.8) bzs.push(z);
   const bh = (x, z) => { const c = Math.floor(x), f = x - c, a = backTopG(c), b = backTopG(c + 1);
     return lerp(a, b, sstep(0, 1, f)) + 0.6 * fbm1(x * 0.3 + z * 0.5, 9) - sstep(ZB - 0.8, ZB, z) * 0.6 - vistaK(x) * sstep(ZB - 1, -13, z) * 15; };
   heightGrid(M, bxs, bzs, bh, C.grass.map((c) => c * 0.8), 1);
@@ -638,7 +683,7 @@ function buildWorld(q) {
       tube(M, pts, rads, 8, C.bark, 10, 0); }
   }
   // the level's own pieces (bridges' ropes, a valley, a ravine's walls ...), built with the same tools
-  if (LV.decorate) LV.decorate({ M, R, lo, C, W, ZB, ZF, TOP, bh, groundH, colTopG, box, tube, ell, quad, tri, card, mossPad, shrooms, bigShroom, heightGrid, leafClump, rockMass, crag, waterSheet, cottage: cottageMesh, rng, vtx, h1, fbm1, lerp, sstep, clamp, norm, cross, sub });
+  if (LV.decorate) LV.decorate({ M, R, lo, C, W, ZB, ZF, TOP, bh, groundH, colTopG, box, tube, ell, quad, tri, card, mossPad, shrooms, bigShroom, heightGrid, leafClump, rockMass, crag, caveWall, crystals, waterSheet, cottage: cottageMesh, rng, vtx, h1, fbm1, lerp, sstep, clamp, norm, cross, sub });
   // trees: a bent, tapering trunk with a flared root base, a few branches and a cloud of leaf clumps
   const tree = (x, z, base, s, seed, opt = {}) => {
     const Rt = rng(seed), h = (opt.h || 9) * s, r = 0.55 * s, pts = [], rads = [];
@@ -675,7 +720,7 @@ function buildWorld(q) {
   for (const [x, z, s] of TREES_BACK) {
     const style = regionAt(x).trees; tree(x, z, groundH(x, z) - 0.2, s, Math.round(x * 10), style === 'lone' ? { h: 8, clumps: 14, vines: 1 } : style === 'cool' ? { h: 9, cool: true, vines: 2, clumps: 8 } : { h: 10 }); }
   // a second row further back on the terrace (none where the valley opens at the overlook), and a third in the haze
-  for (let x = -8; x < W + 10; x += 9.5) { const xx = x + h1(x * 3) * 3, z = -10.5 - h1(x) * 3;
+  if (!LV.cave) for (let x = -8; x < W + 10; x += 9.5) { const xx = x + h1(x * 3) * 3, z = -10.5 - h1(x) * 3;
     if (vistaK(xx) > 0.2 || (regionAt(xx).trees === 'lone' && h1(x * 7) > 0.45)) continue;
     tree(xx, z, bh(xx, z) - 0.2, 1.1 + h1(x * 5) * 0.4, 300 + Math.round(x), { h: 11, vines: 2, cards: 0.8, cool: regionAt(xx).trees === 'cool' }); }
   // far land: ridges with rounded tree crowns, going back into the haze
@@ -689,9 +734,11 @@ function buildWorld(q) {
       prev = [x, y];
     }
   };
+  if (!LV.cave) {
   ridge(-24, -1, 4, 21, C.far1); ridge(-42, -3, 9, 22, C.far2, 2.5); ridge(-75, -5, 16, 23, C.far3, 4);
   for (let x = -40; x < W + 50; x += (lo ? 3.2 : 2.1) * (0.6 + h1(x * 1.7) * 0.9)) { if (vistaK(x) > 0.3) continue; const y = ridgeY(x, -1, 4, 21); ell(M, [x, y + 0.6 + h1(x * 3.1) * 1.6, -24 - h1(x * 4.3) * 2], 1.2 + h1(x) * 1.4, 1.4 + h1(x * 2) * 1.8, 1.2, 800 + Math.round(x * 3), C.far1, 7, 7, 10, 0.2); }
   for (let x = -60; x < W + 70; x += (lo ? 5 : 3.4) * (0.6 + 0.8 * h1(x * 2.3))) { if (LV.openSea && vistaK(x) > 0.1) continue; const y = ridgeY(x, -3, 9, 22); ell(M, [x, y + 0.6 + h1(x * 4.1) * 1.8, -42.5 - h1(x * 1.3) * 2], 1.8 + h1(x * 3.3) * 1.6, 1.8 + h1(x) * 2.6, 1.5, 900 + Math.round(x * 3), C.far2, 7, 6, 9, 0.22); }
+  }
   // mossy rocks and mushrooms along the walkway
   for (let i = 0; i < (lo ? 60 : 120); i++) {
     const x = R() * W, z = R() < 0.6 ? lerp(ZB + 0.4, -1.5, R()) : lerp(0.9, ZF - 0.3, R()), s = 0.25 + R() * 0.45;
@@ -777,7 +824,7 @@ function buildWorld(q) {
   // hedge at the end of the walk
   for (let z = ZB; z < ZF + 0.5; z += 1.1) ell(M, [W + 1.2, colTopG(W - 1) + 2.6, z], 1.5, 1.6, 1.2, 1900 + Math.round(z * 10), C.leafDeep, 3, 6, 9, 0.3);
   // foreground: dark trunks between the camera and Clawd, and leafy bushes along the bottom edge
-  for (let x = 6; x < W; x += 19 + h1(x) * 4) { if ((regionAt(x).trees === 'lone' && h1(x * 3) > 0.4) || (LV.clearForeground || []).some(([a, b]) => x > a && x < b)) continue; tree(x, 5, colTopG(Math.min(W - 1, Math.floor(x))) - 10, 1.3, 2000 + Math.round(x), { h: 26, canopy: false, branches: 0, dark: true }); }
+  if (!LV.cave) for (let x = 6; x < W; x += 19 + h1(x) * 4) { if ((regionAt(x).trees === 'lone' && h1(x * 3) > 0.4) || (LV.clearForeground || []).some(([a, b]) => x > a && x < b)) continue; tree(x, 5, colTopG(Math.min(W - 1, Math.floor(x))) - 10, 1.3, 2000 + Math.round(x), { h: 26, canopy: false, branches: 0, dark: true }); }
   // an overhead canopy between the camera and Clawd, framing the top of the view in wooded regions (Ori's dark leafy frame)
   for (let x = -6; x < W + 6; x += 3.2 + R() * 3) {
     const reg = regionAt(x); if (!reg.canopy || R() > reg.canopy) continue;
@@ -787,7 +834,8 @@ function buildWorld(q) {
     if (R() < 0.6) { const pts = [], rads = []; for (let u = 0; u <= 6; u++) { const t = u / 6; pts.push([x - 3 + t * 6, y + 0.9 + Math.sin(t * Math.PI) * 0.4, z - 0.3]); rads.push(0.12 * (1 - Math.abs(t - 0.5))); } tube(M, pts, rads, 5, C.barkDark, 10, 0); }
     for (let k = 0; k < 3; k++) { const vx = x + (R() - 0.5) * 3, len = 1 + R() * 2.5, vp = [], vr = []; for (let u = 0; u <= 5; u++) { const t = u / 5; vp.push([vx + Math.sin(t * 2 + k) * 0.15, y - 0.6 - t * len, z]); vr.push(0.03); } tube(M, vp, vr, 3, C.leafDeep, 3, 1); }
   }
-  const fgBase = (x) => colTopG(Math.max(0, Math.min(W - 1, Math.floor(x)))) - 3.7;
+  // the bushes in front sit as low as the lowest ground close by, so a bush on high ground doesn't hide a step or a pit beside it
+  const FGB = TOP.map((_, x) => { let m = 1e9; for (let k = -4; k <= 4; k++) m = Math.min(m, TOP[clamp(x + k, 0, W - 1)]); return Math.max(m, TOP[x] - 7); }), fgBase = (x) => FGB[clamp(Math.floor(x), 0, W - 1)] - 3.7;
   for (let i = 0; i < (lo ? 90 : 170); i++) { const x = -8 + i * (W + 16) / (lo ? 90 : 170) + R() * 2, y = fgBase(x) + 0.8 + R() * 1.2;
     ell(M, [x, y, 4.0 + R() * 1.6], 1.4 + R() * 1.0, 1.0 + R() * 0.6, 1.0, 2100 + i, C.leafDeep, 3, 6, 9, 0.35); }
   for (let i = 0; i < (lo ? 2800 : 8400); i++) {   // tall blades and fronds
@@ -816,6 +864,7 @@ function animate(g, dir) {
   A.cling += ((P.wall && !P.grounded ? 1 : 0) - A.cling) * 0.3;
   A.sit += ((A.sitting ? 1 : 0) - A.sit) * 0.07;
   A.glide += ((P.gliding ? 1 : 0) - A.glide) * 0.2;
+  A.dash = (A.dash || 0) + ((P.dashT > 0 ? 1 : 0) - (A.dash || 0)) * (P.dashT > 0 ? 0.55 : 0.16);
   A.swim = (A.swim || 0) + ((P.swimming && !P.grounded ? 1 : 0) - (A.swim || 0)) * 0.15;
   // which way he faces: a three-quarter view toward where he's going; his back to you on the bench and at the door
   let yawT = P.face * 0.55;
@@ -919,6 +968,10 @@ function propsMesh(M, g, a) {
         tube(M, [[r[0] - 0.1, y, -0.6], [cx, y - 0.12, -0.6], [r[1] + 0.1, y, -0.6]], [0.22, 0.28, 0.22], 6, C.bark, 10, 0); });
       if (n && u > 0) { const bot = lerp(top, rs[n - 1][2], clamp(u * 1.08, 0, 1));
         for (const sx of [rs[0][0] - 0.05, rs[0][1] + 0.05]) tube(M, [[sx, top, -0.7], [sx + 0.1, (top + bot) / 2, -0.75], [sx, bot, -0.7]], [0.09, 0.08, 0.06], 5, C.barkDark, 10, 0); }
+    } else if (gt.kind === 'grate') {   // an iron grate in an arch: its bars go up into the rock; one stands in each room it joins
+      const ex = EXITS.find((x) => x.gate === gt.id), gx = ex ? (ex.x0 + ex.x1) / 2 : gt.at ? gt.at[0] : null, gy = ex ? Math.round(ex.y0 + (ex.y0 < 0 ? 0.5 : 1)) : gt.at ? gt.at[1] : 0; if (gx === null) continue;
+      for (let k = -3; k <= 3; k++) { const h = 1.55 + Math.sqrt(Math.max(0, 1 - (k / 3.4) ** 2)) * 1.1, lift = u * h; if (h - lift > 0.05) box(M, gx + k * 0.36 - 0.045, gy + lift, -2.55, gx + k * 0.36 + 0.045, gy + h, -2.46, [0.2, 0.21, 0.25], 0, 0); }
+      for (const y of [0.5, 1.4]) if (y + u * 3 < 2.4) box(M, gx - 1.2, gy + y + u * 2.6, -2.5, gx + 1.2, gy + y + 0.09 + u * 2.6, -2.42, [0.2, 0.21, 0.25], 0, 0);
     } else for (const r of gt.closed || []) {   // a root gate: sinks into the ground
       for (let x = r[0]; x < r[1]; x += 0.5) tube(M, [[x + 0.25, r[2] - 0.2 - u * (r[3] - r[2]), -1.6], [x + 0.25 + Math.sin(x * 3) * 0.15, r[2] + (r[3] - r[2]) * 0.55 - u * (r[3] - r[2]), -1.4], [x + 0.25, r[3] - u * (r[3] - r[2]), -1.6]], [0.28, 0.22, 0.08], 6, C.barkDark, 10, 0);
     }
@@ -931,10 +984,14 @@ function propsMesh(M, g, a) {
       rbox(M, [lx + ld[0] * 0.92, base[1] + 0.35 + ld[1] * 0.92, -0.9], 0.2, 0.2, 0.2, rotZ(-la), C.cap, 6, 0);
     }
   }
+  // veils: a few sheets of drifting dark, thinning out at the sides; they part where he goes through (material 17 in the shader)
+  VEILS.forEach((v, i) => { const since = t - ((g.veils || {})[i] ?? -99), k = since < 0.06 ? since / 0.06 : 1 - sstep(0.35, 1.5, since), mid = (v.x0 + v.x1) / 2, w = (v.x1 - v.x0) / 2 + 1.1;
+    for (let j = 0; j < 7; j++) { const z = -4.4 + j * 0.62, o = Math.sin(j * 2.1) * 0.3, id = i * 7 + j, y0 = v.y0 - 0.1, y1 = v.y1 + 0.2, b = [[mid - w + o, y0, z], [mid + w + o, y0, z], [mid + w + o, y1, z], [mid - w + o, y1, z]].map((p, q) => vtx(M, p, [0, 0, 1], [k, q === 1 || q === 2 ? 1 : 0, j / 6], 17, id + (q > 1 ? 0.9 : 0))); M.i.push(b[0], b[1], b[2], b[0], b[2], b[3]); } });
   for (const pk of PICKUPS) if (!g.has[pk.ability]) {   // the ability waits on a mossy stump, turning slowly
     const yb = Math.floor(pk.y - 0.6), sp = t * 0.8, bob = Math.sin(t * 1.7) * 0.08;
     tube(M, [[pk.x, yb - 0.1, -0.6], [pk.x, yb + 0.25, -0.6]], [0.42, 0.36], 8, C.bark, 10, 0);
     if (pk.ability === 'glide') card(M, [pk.x, pk.y - 0.35 + bob, -0.4], [Math.cos(sp), 0, Math.sin(sp)], [0, 1, 0], 0.8, 1.3, [Math.sin(sp), 0, -Math.cos(sp)], C.leafWarm.map((v) => v * 1.5), 0, 12);
+    if (pk.ability === 'dash') box(M, pk.x - 0.12, pk.y - 0.2 + bob, -0.5, pk.x + 0.12, pk.y + 0.04 + bob, -0.26, [1, 0.86, 0.95], 6, 1.2);
     if (pk.ability === 'light') box(M, pk.x - 0.16, pk.y - 0.26 + bob, -0.56, pk.x + 0.16, pk.y + 0.06 + bob, -0.24, [1, 0.95, 0.75], 6, 1.2);   // the lamp's spark (it glows by its sprites too)
   }
   // ghost paths: once he has the light, a thin bright tread to stand on; the rest of each one is light (glowMesh)
@@ -966,6 +1023,7 @@ function clawdMesh(g, a) {
   let sq = A.sq + (since >= 0 && since < 0.06 ? -0.22 * Math.sin(since / 0.06 * Math.PI) : 0) + air * clamp(kv, -0.3, 1) * 0.1;
   sq += Math.sin(t * (nap ? 1.4 : 2.3)) * (nap ? 0.03 : 0.012) * (1 - air);           // breathing
   sq -= nap * 0.12;                                                                     // curled up for his nap
+  sq -= 0.42 * (A.dash || 0);                                                           // drawn out long and low in a dash
   const bw = 0.92 * s * (1 - sq * 0.5), bh = 0.5 * s * (1 + sq), bd = 0.62 * s * (1 - sq * 0.3);
   const legH = 0.17 * s * (1 - nap * 0.6);
   // the body's height: bobbing with the scuttle, on the bench seat when sitting
@@ -977,7 +1035,7 @@ function clawdMesh(g, a) {
   const flip = flipU < 1 ? -P.face * 2 * Math.PI * easeIO(flipU) : 0;
   // swimming: the body tips forward toward where he swims (more as he moves), bobs, and dips into each stroke
   const swimLean = sw * (-P.face * (0.22 + 0.22 * clamp(Math.abs(P.vx) / (TU.runMax * 0.6), 0, 1)) + P.face * 0.18 * stroke);
-  const lean = -P.face * (A.run * 0.16 * (1 - air) + air * clamp(P.vx / TU.runMax, -1, 1) * P.face * 0.1) * (1 - sw) + (P.wall ? P.wall * 0.18 * A.cling : 0) + swimLean;
+  const lean = -P.face * (A.run * 0.16 * (1 - air) + air * clamp(P.vx / TU.runMax, -1, 1) * P.face * 0.1) * (1 - sw) + (P.wall ? P.wall * 0.18 * A.cling : 0) + swimLean - P.dashDir * 0.12 * (A.dash || 0);
   const R = mulR(rotZ(lean + flip), rotY(A.yaw));
   const ctr = [x, by, z0];
   const at = (lx, ly, lz) => { const d = appR(R, [lx, ly, lz]); return [ctr[0] + d[0], ctr[1] + d[1], ctr[2] + d[2]]; };
@@ -1080,6 +1138,11 @@ function glowMesh(g, a, camR, camU, lk) {
   spr([cx, cy + 0.05, cz - 0.6], 1.05, [1.0, 0.82, 0.62], (0.32 + 0.43 * lk) * fd, 0);
   for (let k = 0; k < g.trail.length; k++) { const [x, y, age] = g.trail[k], f = Math.max(0, 1 - (t - age) / 0.45); if (f <= 0) continue;
     spr([x, y + 0.3, 0.3], 0.28 * f + 0.05, [1.0, 0.72, 0.45], 0.55 * f, 0); }
+  // the wisp dash: a comet's tail of his own light
+  const dk = g.a.dash || 0, dd = P.dashDir || 1;
+  if (dk > 0.02) { bar([cx - dd * (0.6 + 3.4 * dk), cy, cz - 0.25], [cx + dd * 0.9, cy, cz - 0.25], 0.12, 0.75, [1, 0.66, 0.36], 0.85 * dk * fd); bar([cx - dd * (0.4 + 2.4 * dk), cy + 0.02, cz - 0.2], [cx + dd * 0.7, cy + 0.02, cz - 0.2], 0.05, 0.34, [1, 0.93, 0.8], 1.0 * dk * fd); spr([cx + dd * 0.3, cy, cz - 0.5], 1.5, [1, 0.8, 0.6], 0.5 * dk * fd, 0); }
+  // motes along the veils
+  VEILS.forEach((v, i) => { const mid = (v.x0 + v.x1) / 2; if (Math.abs(mid - camX) > 26) return; for (let j = 0; j < 10; j++) { const u = (t * (0.07 + 0.05 * h1(j + i)) + h1(j * 3.7 + i)) % 1; spr([mid + (h1(j * 1.9 + i) - 0.5) * 2.4 + Math.sin(t + j) * 0.15, v.y0 + u * (v.y1 - v.y0), 0.2], 0.05, [0.72, 0.5, 1], 0.9 * Math.sin(u * Math.PI), 1); } spr([mid, (v.y0 + v.y1) / 2, -1], (v.y1 - v.y0) * 0.5, [0.4, 0.2, 0.9], 0.10, 0); });
   // the wisps he has gathered circle him; at the end they drift to the cottage windows
   const got = g.wisps.filter((w) => w.got >= 0 && !w.gone).concat(g.carried || []).sort((u, v) => u.got - v.got);
   got.forEach((w, k) => {
@@ -1108,6 +1171,7 @@ function glowMesh(g, a, camR, camU, lk) {
     }
     if (k < 0.98) for (let i = 0; i < len * 2.2; i++) { const x = p.x0 + 0.2 + h1(i * 5.3 + p.x0) * (len - 0.4), tw = Math.max(0, Math.sin(t * (0.6 + 0.5 * h1(i)) + i * 2.1)); spr([x, y - 0.1 + 0.12 * Math.sin(t * 0.8 + i), -0.3], 0.10 + 0.06 * h1(i * 2.7), [0.45, 1, 0.92], 0.55 * tw * tw * (1 - k), 1); if (i % 3 === 0) spr([x, y - 0.1, -0.35], 0.5, col, 0.10 * tw * (1 - k), 0); }
   }
+  for (const pk of PICKUPS) if (pk.ability === 'dash' && !g.has.dash && Math.abs(pk.x - camX) < 26) for (let k = 0; k < 14; k++) { const an = t * 3.2 - k * 0.2; spr([pk.x + Math.cos(an) * 0.75, pk.y - 0.08 + Math.sin(an) * 0.28, -0.4 + Math.sin(an) * 0.5], 0.14 * (1 - k / 15), [1, 0.8, 0.95], 1.1 * (1 - k / 15), 1); }
   for (const pk of PICKUPS) if (!g.has[pk.ability] && Math.abs(pk.x - camX) < 26) { spr([pk.x, pk.y, -0.2], 1.8, [1, 0.85, 0.45], 0.45 + 0.1 * Math.sin(t * 2), 0); spr([pk.x, pk.y, -0.1], 0.25, [1, 0.95, 0.8], 0.9, 1); }
   for (const gt of GATES) if (gt.lever && !g.opened[gt.id] && Math.abs(gt.lever[0] - camX) < 26) spr([gt.lever[0] + 0.4 * (gt.dir || 1), Math.floor(gt.lever[1] - 0.5) + 1.2, -0.8], 0.7, [1, 0.6, 0.3], 0.35 + 0.15 * Math.sin(t * 3), 0);
   for (const l of g.lanterns) { if (Math.abs(l.x - camX) > 26) continue; const ly = groundH(l.x, -3.6) + 1.12;
@@ -1154,6 +1218,7 @@ function glowMesh(g, a, camR, camU, lk) {
     const age = t - b.t;
     if (b.kind === 'wisp') { for (let k = 0; k < 14; k++) { const an = k / 14 * Math.PI * 2, r = age * 3.4; spr([b.x + Math.cos(an) * r, b.y + Math.sin(an) * r, 0.2], 0.13 * (1 - age), wispCore, 1.4 * Math.max(0, 1 - age), 1); } spr([b.x, b.y, 0.2], 2.2 * (1 - age), wispCol, 0.8 * Math.max(0, 1 - age), 0); }
     else if (b.kind === 'splash') { for (let k = 0; k < 16; k++) { const an = Math.PI * (0.18 + 0.64 * h1(k * 3.3)), v = 3.5 + 4 * h1(k * 5.1), u = age * 1.1, y = b.y + Math.sin(an) * v * u - 6.5 * u * u; if (y > b.y - 0.1) spr([b.x + Math.cos(an) * v * u * 0.7, y, 0.3 * h1(k)], 0.09 + 0.05 * h1(k * 2), [0.75, 0.92, 1], 0.9 * Math.max(0, 1 - age), 1); } spr([b.x, b.y + 0.3, 0.2], 1.2 + age * 1.6, [0.6, 0.85, 1], 0.35 * Math.max(0, 1 - age * 1.4), 0); }
+    else if (b.kind === 'dash') { for (let k = 0; k < 12; k++) { const r = age * (3 + 4 * h1(k)), f = Math.max(0, 1 - age * 2.4); spr([b.x - b.dir * r, b.y + (h1(k * 3) - 0.5) * (0.5 + age * 1.6), 0.1], 0.07 + 0.04 * h1(k * 5), [1, 0.86, 0.62], 1.1 * f, 1); } spr([b.x, b.y, 0], 0.5 + age * 3, [1, 0.75, 0.5], 0.5 * Math.max(0, 1 - age * 4), 0); }
     else if (b.kind === 'puff') { for (let k = 0; k < 8; k++) { const an = Math.PI * (1.1 + k / 7 * 0.8), r = age * 2.4; spr([b.x + Math.cos(an) * r, b.y + Math.sin(an) * r * 0.5, 0.1], 0.12 * Math.max(0, 1 - age * 2), [1, 0.85, 0.7], 1.0 * Math.max(0, 1 - age * 2), 1); } }
     else if (b.kind === 'kick') { for (let k = 0; k < 4; k++) { const r = age * 1.2 * (0.5 + k * 0.2); spr([b.x - g.p.face * r * 0.5, b.y + 0.06 + age * 0.5 + k * 0.03, 0.15 * k - 0.2], 0.05, fcol, 0.5 * Math.max(0, 1 - age * 3), 1); } }
     else { for (let k = 0; k < 8; k++) { const d = k < 4 ? -1 : 1, r = age * 1.6 * (0.4 + (k % 4) * 0.25); spr([b.x + d * r, b.y + 0.08 + age * 0.4, 0.2 * (k % 4) - 0.3], 0.07, fcol, 0.8 * Math.max(0, 1 - age * 2.5), 1); } }
@@ -1202,6 +1267,7 @@ function frame(g, lookKey, Wpx, Hpx, a) {
   const L = {}; for (const k in LOOKS.dusk) L[k] = typeof LOOKS.dusk[k] === 'number' ? lerp(LOOKS.dusk[k], LOOKS.blue[k], lk) : mixv(LOOKS.dusk[k], LOOKS.blue[k], lk);
   // down in the ravine: darker, and the mushrooms glow
   L.capGlow = Math.max(L.capGlow, dive * 0.9); L.pool = lerp(L.pool, 0.8, dive); L.sunCol = L.sunCol.map((c) => c * (1 - 0.35 * dive));
+  if (LV.cave) { L.fill = L.fill.map((c) => c * 1.7); L.sky = L.sky.map((c, i) => c * [1.5, 1.9, 1.9][i]); L.gnd = L.gnd.map((c) => c * 1.7); }   // no moon down here: more light from all round, so the rock reads
   // under water: a thick green-blue haze close in, dimmer key light, a cooler grade and more bloom on what glows
   const wet = lerp(Cm.pwet || 0, Cm.wet || 0, a);
   if (wet > 0.001) {
@@ -1225,14 +1291,14 @@ function frame(g, lookKey, Wpx, Hpx, a) {
   if (LV.lights) for (const p of LV.lights({ g, cam, lk, dive })) pls.push(p);
   const endGlow = g.mode === 'end' ? clamp((g.endT - 1.5) / 1.5, 0, 1) : 0;
   if (HOUSE) pls.push([HOUSE.x, HOUSE.y + 0.8, HOUSE.z + 2.6, 4.5 + 2 * endGlow, (0.75 + 0.35 * endGlow) * (0.4 + 0.6 * lk), (0.5 + 0.28 * endGlow) * (0.4 + 0.6 * lk), (0.26 + 0.12 * endGlow) * (0.4 + 0.6 * lk)]);
-  pls = pls.map((p) => [Math.abs(p[0] - cam.x), p]).sort((u, v) => u[0] - v[0]).slice(0, 8).map((u) => u[1]);
+  pls = pls.map((p, i) => [i ? Math.hypot(p[0] - cam.x, (p[1] - cam.y) * 1.2) : 0, p]).sort((u, v) => u[0] - v[0]).slice(0, 8).map((u) => u[1]);
   const PL = [], PC = [];
   for (let i = 0; i < 8; i++) { const p = pls[i] || [0, -99, 0, 0, 0, 0, 0]; PL.push(p[0], p[1], p[2], p[3]); PC.push(p[4], p[5], p[6], 0); }
   const scene = {
     uVP: VP, uLVP: LVP, uInvVP: inv4(VP), uCam: eye, uTime: g.t, uTexel: 1 / SM,
     uSunDir: SUNDIR, uSunCol: L.sunCol, uFill: L.fill, uSkyCol: L.sky, uGndCol: L.gnd, uShade: L.shade, uRim: L.rim, uFogCol: L.fog, uFogHi: L.fogHi,
     uFog: [L.fogNF[0] + (CAM_DIST * zoom - 19.5) + 10 * vista, L.fogNF[1] + (CAM_DIST * zoom - 19.5) + 55 * vista], uGlowFog: L.glowFog,
-    uGrassA: L.grassA, uGrassB: L.grassB, uLeafK: L.leafK, uCapGlow: L.capGlow, uDive: dive, uWarm: 1 - lk, uPool: [cx, cy, pos.z, L.pool], uPL: PL, uPC: PC,
+    uGrassA: L.grassA, uGrassB: L.grassB, uLeafK: L.leafK, uCapGlow: L.capGlow, uDive: dive, uCave: LV.cave ? 1 : 0, uWarm: 1 - lk, uPool: [cx, cy, pos.z, L.pool], uPL: PL, uPC: PC,
     uWater: (() => { const s = LV.sea || (WATER.length ? { x0: Math.min(...WATER.map((w) => w.x0)), x1: Math.max(...WATER.map((w) => w.x1)), top: WATER[0].top } : null); return s ? [s.x0, s.x1, s.top, 1] : [0, 0, 0, 0]; })(),
     uSkyTop: L.skyTop, uSkyHor: L.skyHor, uSkyLow: L.skyLow, uCloud: L.cloud, uSunSky: norm(L.sunSky), uGlow: L.glow, uDisc: L.disc, uStars: L.stars,
   };
@@ -1333,7 +1399,7 @@ bool cutOut(vec2 uv, float shape) {
   return abs(uv.x - .5) > w;
 }
 uniform vec3 uSunDir, uSunCol, uFill, uSkyCol, uGndCol, uShade, uRim, uFogCol, uFogHi, uGlowFog, uCam, uGrassA, uGrassB, uLeafK, uSunSky, uSkyTop, uSkyHor, uDisc; uniform vec4 uWater;
-uniform vec2 uFog; uniform vec4 uPool; uniform float uTexel, uTime, uCapGlow, uDive, uWarm;
+uniform vec2 uFog; uniform vec4 uPool; uniform float uTexel, uTime, uCapGlow, uDive, uWarm, uCave;
 uniform vec4 uPL[8]; uniform vec4 uPC[8];
 float shadowAt() {
   vec3 p = vL.xyz / vL.w * .5 + .5;
@@ -1466,6 +1532,14 @@ void main() {
   if (mat > 13.5 && mat < 14.5) col = alb * .85 + uGlowFog * pow(max(dot(reflect(-V, vec3(0., 1., 0.)), uSunSky), 0.), 30.) * .9;
   if (mat > 14.5 && mat < 15.5) col += alb * uCapGlow * .25;
   float mirror = 0.;
+  if (mat > 16.5 && mat < 17.5) {       // a veil: rising strands of dark, violet light in their veins (colour: how open, across, which sheet; extra: sheet + up)
+    float id = floor(vM.y), up = fract(vM.y) / .9, across = pow(max(sin(vC.g * 3.1416), 0.), .8), sx = vW.x + sin(vW.y * .7 + uTime * .8 + id) * .22 + (noise(vec2(vW.y * .9 - uTime * 1.1, id)) - .5) * .5;
+    float strand = noise(vec2(sx * 4.2 + id * 7., vW.y * .16 - uTime * .30)) * .65 + noise(vec2(sx * 11. + id * 3., vW.y * .3 - uTime * .55)) * .35;
+    float a = smoothstep(.34, .72, strand) * across * smoothstep(0., .07, up) * smoothstep(1., .93, up) * (1. - vC.r);
+    if (a * 1.35 < door(gl_FragCoord.xy + id * 3.)) discard;
+    float vein = smoothstep(.10, .0, abs(strand - .56)) * (.35 + .65 * noise(vec2(id, vW.y * .5 - uTime * 1.4)));
+    col = mix(vec3(.010, .006, .030), vec3(.055, .025, .13), strand) + vec3(.46, .22, 1.) * vein * (.30 + .55 * vC.b);
+  }
   if (mat > 15.5 && mat < 16.5) {       // water: the sky in it, the moon's path, light through the crests, foam where it breaks
     float far = smoothstep(18., 70., length(uCam - vW));
     vec2 rp = vec2(noise(vW.xz * vec2(1.7, 3.4) + uTime * vec2(.5, .3)) - .5, noise(vW.xz * vec2(2.3, 4.1) - uTime * vec2(.35, .45) + 9.) - .5) + (vec2(noise(vW.xz * vec2(5., 9.) + uTime * .9) - .5, noise(vW.xz * vec2(6., 8.) - uTime * .8 + 5.) - .5)) * .6;
@@ -1473,7 +1547,7 @@ void main() {
     vec3 wn = normalize(n + vec3(rp.x, 0., rp.y) * mix(.045, .34, vM.y) * (1. - .7 * far) + vec3(ring * .25, 0., ring * .15));
     vec3 R = reflect(-V, wn); R.y = abs(R.y);
     float F = .05 + .95 * pow(1. - max(dot(wn, V), 0.), 4.);
-    vec3 skyc = mix(uSkyHor, uSkyTop, smoothstep(-.02, .42, R.y)); skyc = mix(skyc, vec3(.09, .34, .44), uDive * (1. - vM.y) * smoothstep(1.5, -5., vW.y));   // down in the Hollow it's the haze that shows in it
+    vec3 skyc = mix(uSkyHor, uSkyTop, smoothstep(-.02, .42, R.y)); skyc = mix(skyc, vec3(.09, .34, .44), uDive * (1. - vM.y) * max(smoothstep(1.5, -5., vW.y), uCave) * (1. - .6 * uCave));   // down in the Hollow it's the haze that shows in it
     vec3 deep = mix(vec3(.012, .05, .10), vec3(.03, .20, .24), mix(.8, clamp(vUV.x * .6 + .25, 0., 1.), vM.y)) + uSkyCol * .05;
     col = mix(deep, skyc * mix(.95, .75, vM.y), F);
     float mn = max(dot(R, uSunSky), 0.); col += uDisc * (min(pow(mn, 300.) * 4.5, 1.6) * (.35 + .65 * smoothstep(.35, .65, noise(vW.xz * vec2(1.3, 2.6) * mix(1., .35, far) + uTime * vec2(.4, -.3)))) * mix(1., .55, far) + pow(mn, 40.) * .22);
@@ -1504,11 +1578,11 @@ void main() {
   vec3 fogc = mix(uFogCol, uFogHi, clamp((vW.y - 2.) / 24., 0., 1.));
   fogc = mix(fogc, uGlowFog, pow(max(dot(-V, uSunSky), 0.), 6.) * .5);
   // down in a ravine: the haze turns deep teal and the light drops, so its fungi and Clawd carry the scene
-  float deepK = smoothstep(1.5, -5., vW.y) * uDive;
-  fogc = mix(fogc, vec3(.05, .21, .27), deepK * .85); col *= 1. - .18 * deepK * (1. - fg);
+  float deepK = max(smoothstep(1.5, -5., vW.y), uCave) * uDive;
+  fogc = mix(fogc, mix(vec3(.05, .21, .27), vec3(.018, .088, .135), uCave), deepK * mix(.85, 1., uCave)); col *= 1. - .18 * deepK * (1. - fg);
   col = mix(col, fogc, f * (1. - fg) * .92);
   // low mist in the dip and over the back terrace
-  float mist = smoothstep(2.5, -.5, vW.y) * smoothstep(-1., -6., vW.z) * (mat > 15.5 && mat < 16.5 ? .12 : .5);
+  float mist = (1. - uCave) * smoothstep(2.5, -.5, vW.y) * smoothstep(-1., -6., vW.z) * (mat > 15.5 && mat < 16.5 ? .12 : .5);
   col = mix(col, fogc, mist * (1. - fg));
   oC = vec4(col, 1. - mirror);                 // on water, how much of what stands over it shows in it (the post pass draws that)
 }`,
@@ -1570,7 +1644,7 @@ void main() {
   if (wet > .02) {
     vec4 wp = uInvVP * vec4(uv * 2. - 1., texture(uDepth, uv).r * 2. - 1., 1.); vec3 W = wp.xyz / wp.w, V = normalize(W - uCam);
     vec2 rp = vec2(noise(W.xz * vec2(1.6, 4.5) + uTime * vec2(.4, .25)), noise(W.xz * vec2(2.1, 3.7) - uTime * vec2(.3, .4) + 7.)) - .5;
-    vec3 R = reflect(V, normalize(vec3(rp.x * .055, 1., rp.y * .03))); R.y = abs(R.y);
+    vec3 R = reflect(V, normalize(vec3(rp.x * .024, 1., rp.y * .014))); R.y = abs(R.y);
     float s = .18, prev = 0.; bool hit = false; vec2 at = uv;
     for (int i = 0; i < 26; i++) {
       vec4 q = uVP * vec4(W + R * s, 1.); vec2 qu = q.xy / q.w * .5 + .5; if (q.w < .1 || qu.y > .995 || qu.x < .002 || qu.x > .998) break;
@@ -1612,5 +1686,5 @@ const DRAWS = [
   { prog: 'world', dyn: 'clawd' },
   { prog: 'glow', dyn: 'glow', blend: 'add', depthWrite: false },
 ];
-return { LV, W, TOP, TU, DT, VS, LOOKS, LOOK_KEYS: ['auto', 'dusk', 'blue'], SH, DRAWS, SHADOW_DRAWS, SHADOW_SIZE: 2048, solidAt, plankAt, PLANKS, SLABS, WISPS, BENCH, HOUSE, DOOR_X, KILL_Y, REGIONS, LANTERNS, START, newGame, step, build: buildWorld, adopt, frame, view, HEADFS: HEAD, pointerX, blueAt, onBench, onPlank, segAt, regionAt, PICKUPS, GATES, WATER, waterAt, EXITS, ENTRIES, exitAt };
+return { LV, W, TOP, TU, DT, VS, LOOKS, LOOK_KEYS: ['auto', 'dusk', 'blue'], SH, DRAWS, SHADOW_DRAWS, SHADOW_SIZE: 2048, solidAt, plankAt, PLANKS, SLABS, WISPS, BENCH, HOUSE, DOOR_X, KILL_Y, REGIONS, LANTERNS, START, newGame, step, build: buildWorld, adopt, frame, view, HEADFS: HEAD, pointerX, blueAt, onBench, onPlank, segAt, regionAt, PICKUPS, GATES, VEILS, WATER, waterAt, EXITS, ENTRIES, exitAt };
 }

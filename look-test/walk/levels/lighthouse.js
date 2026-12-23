@@ -28,7 +28,8 @@ const L = {
   startHas: { glide: { t: 0 } },                                  // on its own, he starts with the Old Oak's key
   checks: { locked: (x, y) => (x > GAP[0] + 0.5 && x < HEAD - 0.5) || (x >= HEAD - 0.5 && x < LIP.x1 && y < LIP.y0) },   // over the sea or in the cave: only with the light
   ground: [[0, CLIFF[0], 4], [CLIFF[0], 26, 7], [26, 30, 10], [30, 34, 13], [34, CLIFF[1], TOPY], [GAP[0], LIP.x1, -14], [LIP.x1, 180, 8]],
-  slabs: [Object.assign({ hidden: true, grass: true }, LIP)],
+  slabs: [Object.assign({ hidden: true, grass: true }, LIP), { x0: 113, x1: 118, y0: SEA, y1: -1, hidden: true }],   // and a ledge at the back of the sea cave, with an old grate (gates)
+  gates: [{ id: 'grate', kind: 'grate', closed: [], open: [] }],
   planks: [
     // the lighthouse's stairs, up its seaward side to the gallery (drawn with the tower)
     ...stairs.map((p) => Object.assign({ hidden: true }, p)), { x0: 134, x1: 155, y: 38, hidden: true },
@@ -135,8 +136,11 @@ L.decorate = function (B) {
   for (const y of [0.45, 0.88]) { const pts = [], n = 34; for (let k = 0; k <= n; k++) { const x = 36 + k; pts.push([x, TOPY + y - 0.05 * Math.sin(k * Math.PI / 2.2) ** 2, -2.78]); } tube(M, pts, pts.map(() => 0.03), 3, C.wood, 2, 0); }
   for (let k = 0; k < (lo ? 20 : 45); k++) { const x = HEAD + 15 + R() * 60, z = -4.5 + R() * 5; if (Math.abs(x - tx) < 5 || Math.abs(x - 122) < 3) continue; shrooms(M, x, 8, z, 2 + Math.floor(R() * 3), 0.12 + R() * 0.1, 2400 + k, [1, 0.6, 0.7]); }
   for (let k = 0; k < 8; k++) leafClump(M, [CLIFF[0] - 4 + R() * 6, 5 + R() * 2, -4.2 + R() * 1.5], 1.2, 0.9, 1.0, 2500 + k, C.leafCool, lo ? 30 : 70);
+  // the ledge at the back of the sea cave, and the arch of the grate that leads down (the bars are a gate, drawn by the engine)
+  B.rockMass(M, 113, LIP.x1 + 0.4, SEA - 1.5, -1, -4.6, 1.15, 2280, lo, { roots: false, under: false, wet: SEA });
+  { const ax = 115.9, az = -2.6, pts = []; for (let k = 0; k <= 12; k++) { const a = Math.PI * (1 - k / 12); pts.push([ax + Math.cos(a) * 1.4, 0.6 + Math.sin(a) * 1.2, az]); } pts.unshift([ax - 1.4, -1.1, az]); pts.push([ax + 1.4, -1.1, az]); tube(M, pts, pts.map(() => 0.22), 7, stone, 9, 0); box(M, ax - 1.3, -1, az - 0.8, ax + 1.3, 1.7, az - 0.6, [0.02, 0.06, 0.12], 6, 0.8); }
   // the sea cave: teal fungus on its walls
-  for (const [x, z] of [[107, -4.3], [111, -4.5], [115, -4.1]]) shrooms(M, x, SEA + 0.4, z, 4, 0.24, 2600 + x, C.capTeal);
+  for (const [x, z] of [[107, -4.3], [111, -4.5], [113.9, -4.1]]) shrooms(M, x, x > 113 ? -1 : SEA + 0.4, z, 4, 0.24, 2600 + x, C.capTeal);
 };
 L.critters = [[66, 21, -6], [88, 22, -9], [96, 15, -7], [120, 18, -8], [152, 30, -9], [136, 24, -12], [78, 9, -11]].map(([x, y, z], k) => ({ kind: 'gull', x, y, z, r: 9 + 3 * (k % 3), s: 0.9 + 0.15 * (k % 2), seed: k + 1 }));
 // the lighthouse's beam, turning; the windows' and the lamp's glow; surf bursting on the rocks; the moon's shimmer comes with the water

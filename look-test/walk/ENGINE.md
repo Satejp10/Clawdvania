@@ -25,6 +25,7 @@ Clawd's z + 1.6 thins to a screen door around him, so keep level faces at z <= 1
    - `ground: [[x0, x1, top, kind]]` columns; `slabs: [{ x0, x1, y0, y1, hidden }]` solid rock;
      `planks: [{ x0, x1, y, hidden }]` one-way logs (Down drops through). `hidden` means solid for
      Clawd but drawn by your `decorate()`.
+   - `veils: [{ x0, x1, y0, y1 }]`: curtains only the wisp dash goes through; keep two free tiles either side.
    - `wisps: [[x, y]]`, `bench`, `house` + `door` (or `endWhen(g, P, TU)`), `lanterns`, `killY`.
    - `regions: [{ id, x1, growth, trees, flowers, canopy, chord, deep }]` left to right: undergrowth,
      tree style (`lone`, `grove`, `cool`), the overhead canopy, the sound's chord.
@@ -39,6 +40,8 @@ Clawd's z + 1.6 thins to a screen door around him, so keep level faces at z <= 1
    mushroom `bigShroom(M, x, y, z, height, seed, cap)`, and `cottage(M, x, y, z)`. Extra point lights go in
    `lights(ctx)`, extra glow sprites in `glow(spr, ctx)`, where `ctx.bar(a, b, w0, w1, col, k)` is a shaft of light.
    `critters: [{ kind: 'gull' | 'fish' | 'moth', x, y, z, r, s, seed, col }]` is small life that keeps out of his way.
+   In caves (`cave: true`: no sky, trees or far land): `caveWall(M, x0, x1, y0, y1, z, seed, lo, col)` for the back and
+   `crystals(M, x, y, z, up, size, n, seed, col, glow)`.
    `grass: true` on a slab grows grass on its top. A level whose pit is a sea says `sea: { x0, x1, top }` (tint and
    splash), and `openSea: true` takes the far land away where `vistaK` opens the view.
 4. Load it in `index.html` with a `<script src="look-test/walk/levels/<key>.js">` after the engine, open `index.html?level=<key>`.
@@ -56,7 +59,8 @@ level's own when it's played in the world:
 
 - `exits: [{ id, x0, x1, y0, y1, to: [room, entry], door, rest, label }]`: a box on Clawd's centre. Walking into it
   leaves the room (the page fades, builds the next room and puts him at the entry). `door: true` needs Down while he
-  stands in it; `rest: true` is the cottage door (he goes in, the ending plays as a rest, the game saves). `label` is
+  stands in it; `rest: true` is the cottage door (he goes in, the ending plays as a rest, the game saves). `needs: 'glide'` keeps it shut until
+  he has that ability, `gate: 'grate'` until that gate is open (`lockedLabel` says so at the door). `label` is
   the hint shown when he stands at a door. Use `x1: 0.75` for a room's west edge and `x0: width - 0.7` for its east edge.
 - `entries: { id: [x, y, face] }`: where he arrives (x is his centre). Keep each one outside every exit's box.
   Every room with a bench also gets a `bench` entry, where he wakes after resting there.

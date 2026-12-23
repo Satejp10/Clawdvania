@@ -37,12 +37,15 @@ function makeMacros(coarse) {
   for (const dir of [-1, 1]) for (const kick of coarse ? [26, 42] : [24, 34, 46]) M.push({ name: `kick${dir > 0 ? 'R' : 'L'}${kick}`, max: 170, f: (k) => ({ right: k < kick + 1 ? dir > 0 : (k < kick + 8 ? dir < 0 : dir > 0), left: k < kick + 1 ? dir < 0 : (k < kick + 8 ? dir > 0 : dir < 0), jumpPressed: k === 0 || k === kick, jumpHeld: k < 22 || (k >= kick && k < kick + 20) }) });
   // with the leaf glide: jump, double jump, then keep holding jump all the way down
   for (const dir of [-1, 1]) for (const dj of [14, 30]) M.push({ name: `glide${dir > 0 ? 'R' : 'L'}${dj}`, max: 420, needs: 'glide', f: (k) => ({ right: dir > 0, left: dir < 0, jumpPressed: k === 0 || k === dj, jumpHeld: k < 12 || k >= dj }) });
+  // with the wisp dash: along the ground, in a jump, in a double jump, and into a glide
+  for (const dir of [-1, 1]) { const D = (name, at, dj, o) => M.push(Object.assign({ name: `dash${dir > 0 ? 'R' : 'L'}${name}`, max: 170, needs: 'dash', f: (k) => ({ right: dir > 0, left: dir < 0, dashPressed: k === at, jumpPressed: at > 0 && (k === 0 || (dj && k === dj)), jumpHeld: at > 0 && (k < 22 || (dj && k >= dj && (o && o.glide || k < dj + 18))) }) }, o));
+    D('0', 0, 0, { walk: true, max: 12 }); D('J', 16, 0); D('JJ', 34, 14); D('JD', 14, 26); if (!coarse) { D('Jlate', 24, 0); D('JJlate', 44, 20); } D('G', 14, 28, { glide: true, max: 420 }); }
   // swimming: a stroke every so often while steering (only tried in water with the swim ability)
   for (const dir of [-1, 0, 1]) for (const every of [14, 30]) M.push({ name: `swim${dir > 0 ? 'R' : dir < 0 ? 'L' : 'U'}${every}`, max: 300, swim: true, f: (k) => ({ right: dir > 0, left: dir < 0, jumpPressed: k % every === 0, jumpHeld: k % every < 6 }) });
   for (const dir of [-1, 0, 1]) M.push({ name: `drop${dir}`, max: 150, f: (k) => ({ downPressed: k === 0, right: k > 6 && dir > 0, left: k > 6 && dir < 0 }) });
   return M;
 }
-const NOIN = { left: false, right: false, jumpHeld: false, jumpPressed: false, downPressed: false, mouseDir: 0 };
+const NOIN = { left: false, right: false, jumpHeld: false, jumpPressed: false, dashPressed: false, downPressed: false, mouseDir: 0 };
 const keyOf = (P) => `${Math.round(P.x * 4)},${Math.round(P.y * 8)},${P.vx > 4 ? 2 : P.vx > 0.4 ? 1 : P.vx < -4 ? -2 : P.vx < -0.4 ? -1 : 0},${P.face}`;
 const coarseKey = (P) => `${Math.round(P.x * 2)},${Math.round(P.y * 4)},${P.vx > 2 ? 1 : P.vx < -2 ? -1 : 0}`;
 const snapP = (P) => Object.assign({}, P, P.wet ? { wet: Object.assign({}, P.wet) } : null);
