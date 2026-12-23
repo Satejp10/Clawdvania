@@ -345,7 +345,7 @@ const backTopG = (x) => Math.min(colTopG(x - 1), colTopG(x), colTopG(x + 1)) - 1
 // and soft mounds away from Clawd's line (z = 0), where they can't throw his feet off
 function groundH(x, z) {
   const c = Math.floor(x), dl = x - c, dr = c + 1 - x; let t = colTopG(c);
-  const r = 0.3, f = 0.3;
+  const r = 0.45, f = 0.4;   // soft corners so steps read as banks, not boxes
   const tl = colTopG(c - 1), tr = colTopG(c + 1);
   if (tl < t && dl < r) t -= r - Math.sqrt(r * r - (r - dl) * (r - dl));
   if (tr < t && dr < r) t -= r - Math.sqrt(r * r - (r - dr) * (r - dr));
@@ -590,10 +590,19 @@ function buildWorld(q) {
   for (let z = ZB; z < ZF + 0.5; z += 1.1) ell(M, [W + 1.2, colTopG(W - 1) + 2.6, z], 1.5, 1.6, 1.2, 1900 + Math.round(z * 10), C.leafDeep, 3, 6, 9, 0.3);
   // foreground: dark trunks between the camera and Clawd, and leafy bushes along the bottom edge
   for (let x = 6; x < W; x += 19 + h1(x) * 4) { if ((regionAt(x).trees === 'lone' && h1(x * 3) > 0.4) || (LV.clearForeground || []).some(([a, b]) => x > a && x < b)) continue; tree(x, 5, colTopG(Math.min(W - 1, Math.floor(x))) - 10, 1.3, 2000 + Math.round(x), { h: 26, canopy: false, branches: 0, dark: true }); }
+  // an overhead canopy between the camera and Clawd, framing the top of the view in wooded regions (Ori's dark leafy frame)
+  for (let x = -6; x < W + 6; x += 3.2 + R() * 3) {
+    const reg = regionAt(x); if (!reg.canopy || R() > reg.canopy) continue;
+    let top = -99; for (let k = -7; k <= 7; k++) top = Math.max(top, colTopG(Math.max(0, Math.min(W - 1, Math.floor(x + k)))));
+    const y = top + 8.3 + R() * 1.6, z = 1.8 + R() * 2.4;
+    leafClump(M, [x, y, z], 1.8 + R() * 1.4, 1.1 + R() * 0.6, 1.0, 8000 + Math.round(x * 10), [C.leafDeep, C.leaf, C.leafDeep][Math.floor(R() * 3)], lo ? 60 : 140);
+    if (R() < 0.6) { const pts = [], rads = []; for (let u = 0; u <= 6; u++) { const t = u / 6; pts.push([x - 3 + t * 6, y + 0.9 + Math.sin(t * Math.PI) * 0.4, z - 0.3]); rads.push(0.12 * (1 - Math.abs(t - 0.5))); } tube(M, pts, rads, 5, C.barkDark, 10, 0); }
+    for (let k = 0; k < 3; k++) { const vx = x + (R() - 0.5) * 3, len = 1 + R() * 2.5, vp = [], vr = []; for (let u = 0; u <= 5; u++) { const t = u / 5; vp.push([vx + Math.sin(t * 2 + k) * 0.15, y - 0.6 - t * len, z]); vr.push(0.03); } tube(M, vp, vr, 3, C.leafDeep, 3, 1); }
+  }
   const fgBase = (x) => colTopG(Math.max(0, Math.min(W - 1, Math.floor(x)))) - 3.7;
-  for (let i = 0; i < (lo ? 56 : 105); i++) { const x = -8 + i * (W + 16) / (lo ? 56 : 105) + R() * 2, y = fgBase(x) + 0.8 + R() * 0.8;
+  for (let i = 0; i < (lo ? 90 : 170); i++) { const x = -8 + i * (W + 16) / (lo ? 90 : 170) + R() * 2, y = fgBase(x) + 0.8 + R() * 1.2;
     ell(M, [x, y, 4.0 + R() * 1.6], 1.4 + R() * 1.0, 1.0 + R() * 0.6, 1.0, 2100 + i, C.leafDeep, 3, 6, 9, 0.35); }
-  for (let i = 0; i < (lo ? 2100 : 6300); i++) {   // tall blades and fronds
+  for (let i = 0; i < (lo ? 2800 : 8400); i++) {   // tall blades and fronds
     const x = -10 + R() * (W + 20), z = 3.4 + R() * 2.6, y = fgBase(x) + R() * 0.8, fern = R() < 0.3;
     const h = fern ? 1.6 + R() * 1.8 : 1.4 + R() * 3.0, lean = (R() - 0.5) * 0.9, uu = norm([lean, 1, 0.1]);
     card(M, [x, y, z], [1, 0, 0], uu, fern ? 0.55 + R() * 0.3 : 0.12 + R() * 0.12, h, [0, 0.3, 1], C.leafDeep, fern ? 2 : 1);
@@ -664,6 +673,7 @@ const appR = (R, v) => [R[0][0] * v[0] + R[1][0] * v[1] + R[2][0] * v[2], R[0][1
 function alongY(d, hint) { const y = norm(d); let x = cross(y, hint); if (Math.hypot(...x) < 1e-3) x = cross(y, [1, 0, 0]); x = norm(x); return [x, y, cross(x, y)]; }
 const easeIO = (u) => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); };
 
+const CLAWD_SCALE = 1.22;   // how big he's drawn (his physics box is unchanged); was 1.08 in the grove trial
 // where Clawd is drawn: his physics box, plus the walk into the cottage at the end
 function clawdPos(g, a) {
   const P = g.p, x = lerp(P.px, P.x, a) + TU.w / 2, y = lerp(P.py, P.y, a);
@@ -672,7 +682,7 @@ function clawdPos(g, a) {
 }
 // Clawd, rebuilt each frame from his state and pose: a coral block with dark eyes, stubby claws and four legs
 function clawdMesh(g, a) {
-  const M = Mesh(), P = g.p, A = g.a, t = g.t, s = 1.08;
+  const M = Mesh(), P = g.p, A = g.a, t = g.t, s = CLAWD_SCALE;
   const pos = clawdPos(g, a); if (pos.fade <= 0.02) return packMesh(M);
   const { x, y } = pos, z0 = pos.z;
   const vy = P.vy, kv = clamp(vy / JUMPV, -1, 1), air = A.air * (1 - A.sit), stride = A.stride * (1 - A.sit);
@@ -756,9 +766,10 @@ function clawdMesh(g, a) {
 // camera-facing glow sprites: wisps, Clawd's glow and trail, fireflies, lanterns, bursts, light shafts
 // where a collected wisp is: circling Clawd, a little behind him, each on its own orbit
 function followerPos(g, k, n, cx, cy, cz) {
-  const t = g.t, an = t * (0.8 + 0.11 * (k % 3)) + k * 2.39996, r = 1.05 + 0.22 * (k % 4) + 0.08 * Math.sin(t * 1.7 + k);
-  const lag = 0.35 * clamp(-g.p.vx / TU.runMax, -1, 1);
-  return [cx + Math.cos(an) * r + lag, cy + 0.5 + Math.sin(an * 1.3) * 0.38 + 0.12 * Math.sin(t * 2.3 + k), cz + Math.sin(an) * r * 0.8];
+  // a loose ring behind and above him, so they frame him rather than crowd his outline
+  const t = g.t, an = t * (0.55 + 0.07 * (k % 3)) + k * 2.39996, r = 0.95 + 0.16 * (k % 5) + 0.06 * Math.sin(t * 1.3 + k);
+  const lag = 0.45 * clamp(-g.p.vx / TU.runMax, -1, 1);
+  return [cx + Math.cos(an) * r * 1.15 + lag, cy + 0.75 + Math.sin(an * 1.3) * 0.45 + 0.1 * Math.sin(t * 2.3 + k), cz - 1.1 - 0.5 * (0.5 + 0.5 * Math.sin(an))];
 }
 function glowMesh(g, a, camR, camU, lk) {
   const M = Mesh();
@@ -779,7 +790,7 @@ function glowMesh(g, a, camR, camU, lk) {
   // Clawd's glow and a short trail of light behind him
   const pos = clawdPos(g, a), cx = pos.x, cy = pos.y + 0.38 + g.a.sit * 0.4, cz = pos.z, fd = pos.fade;
   // the glow sits just behind him, so his body stands against it with a lit rim
-  spr([cx, cy, cz - 0.7], 2.9, [1.0, 0.6, 0.38], (0.42 + 0.25 * lk) * fd, 0);
+  spr([cx, cy, cz - 0.7], 2.9, [1.0, 0.6, 0.38], (0.38 + 0.06 * lk) * fd, 0);
   spr([cx, cy + 0.05, cz - 0.6], 1.05, [1.0, 0.82, 0.62], 0.75 * fd, 0);
   for (let k = 0; k < g.trail.length; k++) { const [x, y, age] = g.trail[k], f = Math.max(0, 1 - (t - age) / 0.45); if (f <= 0) continue;
     spr([x, y + 0.3, 0.3], 0.28 * f + 0.05, [1.0, 0.72, 0.45], 0.55 * f, 0); }
@@ -790,7 +801,8 @@ function glowMesh(g, a, camR, camU, lk) {
     const join = clamp((t - w.got) / 0.6, 0, 1); p = mixv([w.x, w.y, 0.1], p, easeIO(join));
     let fadeW = 1;
     if (g.mode === 'end' && HOUSE) { const u = easeIO((g.endT - 0.6 - k * 0.12) / 1.8); const win = [HOUSE.x + (k % 2 ? 1.15 : -1.15), HOUSE.y + 1.2, HOUSE.z + 1.35]; p = mixv(p, win, u); fadeW = 1 - 0.9 * u; }
-    spr(p, 0.38, wispCol, 0.16 * fadeW, 0); spr(p, 0.08, wispCore, 0.85 * fadeW, 1);
+    const crowd = 1 / Math.sqrt(Math.max(1, got.length / 5));   // the more he carries, the softer each one
+    spr(p, 0.34, wispCol, 0.14 * fadeW * crowd, 0); spr(p, 0.065, wispCore, (0.55 + 0.3 * crowd) * fadeW, 1);
   });
   // cottage windows, brighter as the wisps arrive; lit lanterns along the path
   const endGlow = g.mode === 'end' ? easeIO((g.endT - 1.5) / 1.5) : 0;
@@ -903,7 +915,7 @@ function frame(g, lookKey, Wpx, Hpx, a) {
     uVP: VP, uLVP: LVP, uInvVP: inv4(VP), uCam: eye, uTime: g.t, uTexel: 1 / SM,
     uSunDir: SUNDIR, uSunCol: L.sunCol, uFill: L.fill, uSkyCol: L.sky, uGndCol: L.gnd, uShade: L.shade, uRim: L.rim, uFogCol: L.fog, uFogHi: L.fogHi,
     uFog: [L.fogNF[0] + (CAM_DIST * zoom - 19.5) + 10 * vista, L.fogNF[1] + (CAM_DIST * zoom - 19.5) + 55 * vista], uGlowFog: L.glowFog,
-    uGrassA: L.grassA, uGrassB: L.grassB, uLeafK: L.leafK, uCapGlow: L.capGlow, uDive: dive, uPool: [cx, cy, 0, L.pool], uPL: PL, uPC: PC,
+    uGrassA: L.grassA, uGrassB: L.grassB, uLeafK: L.leafK, uCapGlow: L.capGlow, uDive: dive, uPool: [cx, cy, pos.z, L.pool], uPL: PL, uPC: PC,
     uSkyTop: L.skyTop, uSkyHor: L.skyHor, uSkyLow: L.skyLow, uCloud: L.cloud, uSunSky: norm(L.sunSky), uGlow: L.glow, uDisc: L.disc, uStars: L.stars,
   };
   const focus = Math.hypot(eye[0] - cx, eye[1] - cy, eye[2] - pos.z);
@@ -1005,6 +1017,11 @@ float shadowAt() {
 void main() {
   vec3 n = normalize(vN); float mat = vM.x; vec3 alb = vC; float ao = 1., wrap = 0., spec = 0., trans = 0.;
   if (mat > 11.5 && mat < 12.5 && cutOut(vUV, floor(vM.y / 4.))) discard;
+  if (vW.z > uPool.z + 1.6 && (mat < 3.5 || mat > 9.5 && mat < 10.5 || mat > 11.5 && mat < 12.5)) {   // see-through: whatever stands between the camera and Clawd thins to a screen door around him
+    float t = (vW.z - uCam.z) / (uPool.z - uCam.z); vec2 q = uCam.xy + (uPool.xy - uCam.xy) * t;
+    float d = length((vW.xy - q) * vec2(.8, 1.)) / max(t, .05);
+    if (hash(floor(gl_FragCoord.xy)) < smoothstep(3., 1.9, d) * 1.02) discard;
+  }
   vec3 V = normalize(uCam - vW);
   if (mat < .5) {                       // mossy rock: moss on whatever faces up
     alb *= mix(.75, 1.12, fbm(vW.xy * 2.3 + vW.z));
@@ -1101,6 +1118,8 @@ void main() {
   // rim light from the sky behind
   float rim = pow(1. - max(dot(n, V), 0.), 2.5) * (.4 + .6 * max(dot(n, vec3(L.x, 0., L.z) * -1. + vec3(0., .3, 0.)), 0.) + .3);
   col += uRim * rim * (mat > 3.5 && mat < 4.5 ? .5 : .22) * (.4 + .6 * sh) * ao;
+  // Clawd gets a bright warm-white rim all round, so he reads against the dusk's oranges and the blue hour
+  if (mat > 3.5 && mat < 4.5) col += vec3(1., .88, .72) * pow(1. - max(dot(n, V), 0.), 3.) * 1.1;
   if (mat > 5.5 && mat < 6.5) col = alb * vM.y;
   if (mat > 10.5 && mat < 11.5) col += alb * uCapGlow * .9;      // mushroom caps glow at night
   if (mat > 3.5 && mat < 4.5) col += alb * .2;

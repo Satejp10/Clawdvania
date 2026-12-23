@@ -11,7 +11,7 @@
 //   start               where Clawd wakes up
 //   bench, house, door  the rest point, the cottage, and the x that ends the walk
 //   lanterns            x of each stone lantern that lights as he passes
-//   regions             { id, x1, growth, trees, tallGrass, flowers, chord, deep } from left to right
+//   regions             { id, x1, growth, trees, tallGrass, flowers, canopy, chord, deep } from left to right
 //   lookBlend           [x0, x1]: where the first look (painted dusk) turns into the second (blue hour)
 //   treesBack, shafts   the big trees on the back of the walkway, the light shafts
 //   clearForeground     x ranges kept free of the dark foreground trunks
@@ -52,11 +52,11 @@ const L = {
   lanterns: [188, 198, 208, 216, 226, 236, 246, 266, 282],
   regions: [
     { id: 'meadow', x1: 64, growth: 0.55, trees: 'lone', tallGrass: true, flowers: 0.9, chord: [0, 4, 7, 14] },
-    { id: 'grove', x1: 148, growth: 1, trees: 'grove', flowers: 0, chord: [-3, 4, 9, 12] },
-    { id: 'ravine', x1: 182, growth: 0.8, trees: 'grove', flowers: 0, chord: [-5, 2, 7, 10], deep: true },
-    { id: 'path', x1: 252, growth: 0.6, trees: 'cool', flowers: 0.05, chord: [-7, 0, 4, 9] },
+    { id: 'grove', x1: 148, growth: 1, trees: 'grove', flowers: 0, canopy: 0.9, chord: [-3, 4, 9, 12] },
+    { id: 'ravine', x1: 182, growth: 0.8, trees: 'grove', flowers: 0, canopy: 0.6, chord: [-5, 2, 7, 10], deep: true },
+    { id: 'path', x1: 252, growth: 0.6, trees: 'cool', flowers: 0.05, canopy: 0.5, chord: [-7, 0, 4, 9] },
     { id: 'overlook', x1: 272, growth: 0.35, trees: 'cool', flowers: 0.08, chord: [-8, -1, 4, 7] },
-    { id: 'cottage', x1: 300, growth: 0.7, trees: 'cool', flowers: 0.35, chord: [0, 4, 7, 11] },
+    { id: 'cottage', x1: 300, growth: 0.7, trees: 'cool', flowers: 0.35, canopy: 0.3, chord: [0, 4, 7, 11] },
   ],
   lookBlend: [185, 235],
   shafts: [[20, -4], [43, -3.5], [58, -4.5],
