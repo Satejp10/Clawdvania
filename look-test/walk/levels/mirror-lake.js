@@ -60,13 +60,38 @@ const L = {
   shafts: [[38, -4], [92, -4.4], [140, -4]],
   clearForeground: [[0, 22], [WALL.x0 - 4, WALL.x1 + 4]],
 };
+// a flat pad on the water with a notch cut out, glowing a little (material 6 takes its brightness from the last value)
+function disc(M, x, y, z, rx, rz, col, glow, notch, quad) {
+  const n = 12;
+  for (let i = 0; i < n; i++) { const a0 = i / n * Math.PI * 2 + notch, a1 = (i + 1) / n * Math.PI * 2 + notch; if (i === 0) continue;
+    quad(M, [x, y, z], [x + Math.cos(a1) * rx, y, z + Math.sin(a1) * rz], [x + Math.cos(a0) * rx, y, z + Math.sin(a0) * rz], [x, y, z], [0, 1, 0], col, 6, glow); }
+}
 L.decorate = function (B) {
   const { M, R, C, tube, ell, box, quad, leafClump, mossPad, shrooms, lo } = B;
   // the lake: a still surface behind Clawd's line and a glow in the deep (the front is left open so he stays in view)
   for (const w of L.water) {
-    quad(M, [w.x0, w.top, -0.7], [w.x1, w.top, -0.7], [w.x1, w.top, -5.6], [w.x0, w.top, -5.6], [0, 1, 0], [0.42, 0.58, 0.78], 14, 0);
+    for (let b = 0; b < 4; b++) { const za = -0.7 - b * 1.225, zb = za - 1.225, k = 1.08 - b * 0.1;   // in bands: brighter near his line
+      quad(M, [w.x0, w.top, za], [w.x1, w.top, za], [w.x1, w.top, zb], [w.x0, w.top, zb], [0, 1, 0], [0.42 * k, 0.58 * k, 0.78 * k], 14, 0); }
     quad(M, [w.x0, w.top, 1.4], [w.x1, w.top, 1.4], [w.x1, w.top, 0.9], [w.x0, w.top, 0.9], [0, 1, 0], [0.42, 0.58, 0.78], 14, 0);
     box(M, w.x0, BED - 0.5, -5.8, w.x1, w.top - 0.05, -5.5, [0.06, 0.3, 0.36], 6, 0);
+  }
+  // the shores and the surface: reeds where the water meets the land, lily pads with pale flowers on the still water
+  // behind his line, a soft lip of foam along each edge (the front strip of water stays clear so he's seen)
+  const shores = [[LAKE[0], 1], [76, -1], [80, 1], [LAKE[1], -1]];
+  for (const [sx, side] of shores) {
+    for (let k = 0; k < (lo ? 10 : 22); k++) { const x = sx - side * (0.2 + R() * 1.6), z = -5 + R() * 4.2, h = 1.1 + R() * 1.8, lean = side * (0.15 + R() * 0.3);
+      tube(M, [[x, SURFACE - 0.6, z], [x + lean * 0.4, SURFACE + h * 0.6, z], [x + lean, SURFACE + h, z + 0.1]], [0.05, 0.035, 0.01], 3, k % 3 ? C.leafCool : C.leaf, 3, 1);
+      if (k % 4 === 0) ell(M, [x + lean, SURFACE + h - 0.15, z + 0.1], 0.06, 0.24, 0.06, 1500 + k + sx, C.woodDark, 2, 4, 6, 0.1); }   // a bulrush head
+    for (let k = 0; k < (lo ? 3 : 6); k++) { const x = sx - side * (0.4 + R() * 1.2), z = 1.05 + R() * 0.3;
+      tube(M, [[x, SURFACE - 0.4, z], [x + side * 0.2, SURFACE + 0.8 + R() * 0.7, z]], [0.04, 0.01], 3, C.leafCool, 3, 1); }   // a few short ones in front
+    for (let z = -5.4; z < -0.6; z += 0.5) disc(M, sx + side * 0.25, SURFACE + 0.05, z + R() * 0.3, 0.35 + R() * 0.25, 0.3, [0.75, 0.86, 0.9], 0.35, R() * 6, quad);   // foam
+  }
+  for (let k = 0; k < (lo ? 18 : 40); k++) {
+    const x = LAKE[0] + 1.5 + R() * (LAKE[1] - LAKE[0] - 3), z = -1.3 - R() * 4;
+    if ((x > 74.5 && x < 81.5) || (x > WALL.x0 - 0.5 && x < WALL.x1 + 0.5)) continue;
+    const r = 0.3 + R() * 0.35;
+    disc(M, x, SURFACE + 0.04, z, r, r * 0.85, [0.24, 0.5, 0.33], 0.55, 0.3 + R() * 5, quad);   // faintly lit from within, so they read on dark water
+    if (k % 5 === 0) disc(M, x + 0.1, SURFACE + 0.07, z + 0.05, 0.12, 0.12, [1, 0.9, 1], 1, 0, quad);   // a pale flower that glows a little
   }
   for (let k = 0; k < (lo ? 30 : 70); k++) {                       // weed on the lake bed, swaying
     const x = LAKE[0] + R() * (LAKE[1] - LAKE[0]), z = -4.8 + R() * 5.8, h = 1.2 + R() * 3;
@@ -93,6 +118,18 @@ L.decorate = function (B) {
     for (let u = 0; u <= 7; u++) { const t = u / 7; pts.push([x + Math.sin(t * 3 + k) * 0.25 + t * 0.4, 3.8 - t * len, z]); rads.push(0.05 * (1 - t * 0.5)); }
     tube(M, pts, rads, 4, C.barkDark, 10, 0); }
   for (let k = 0; k < 6; k++) leafClump(M, [HOLLOW[0] - 1 + R() * 2, 4.5 + R(), -4 + R() * 4], 1.2, 0.8, 1, 1400 + k, C.leafDeep, lo ? 30 : 70);
+};
+// the lake's surface at night: glints that come and go, a moon path far back, a faint line where the water meets the air in front
+L.glow = function (spr, { t, camX }) {
+  if (camX < LAKE[0] - 30 || camX > LAKE[1] + 30) return;
+  for (const w of L.water) for (let x = w.x0 + 0.3; x < w.x1; x += 0.9) {
+    if (Math.abs(x - camX) > 24) continue;
+    const ph = Math.sin(x * 12.9898) * 43758.5453, r = ph - Math.floor(ph), tw = Math.max(0, Math.sin(t * (0.6 + r) + r * 40));
+    spr([x + r * 0.6, w.top + 0.04, -1.2 - r * 4], 0.16 + 0.12 * r, [0.75, 0.92, 1], 0.8 * tw * tw, 1);
+    spr([x + 0.2, w.top + 0.02, 0.95], 0.35, [0.55, 0.8, 0.95], 0.07 + 0.03 * Math.sin(t * 1.3 + x), 0);   // the water line in front
+  }
+  for (let k = 0; k < 18; k++) { const x = 96 + Math.sin(k * 1.7) * 1.2 + Math.sin(t * 0.9 + k) * 0.25, z = -4.6 - k * 0.05;
+    if (Math.abs(x - camX) < 30) spr([x, SURFACE + 0.03, z], 0.4 + 0.15 * Math.sin(k), [0.8, 0.9, 1], 0.12 + 0.08 * Math.sin(t * 1.7 + k * 0.9), 0); }
 };
 L.lights = function ({ cam }) {
   const out = [];

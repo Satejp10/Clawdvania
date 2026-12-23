@@ -260,6 +260,17 @@ save). It shows where he is (an orange dot with a ring), the cottage (always, as
 open (teal), and the wisps found in each room. The game waits while it's open. `look-test/walk/map.js`;
 `look-test/map-preview.js` draws it without a browser for reviews (`review/map/`).
 
+### Rough pieces finished: the lake, the cave mouths, swimming, sounds
+
+*Asked 2026-12-23 (the 24-hour plan, milestone 3): finish the rough pieces WORLD-STATUS lists.*
+
+**Built 2026-12-23, draft PR (branch `claude/rough-art`), not merged yet.** Mirror Lake: reeds and bulrushes
+along every shore, foam where water meets land, lily pads with pale glowing flowers, glints that come and go,
+a moon path, and a soft water line in front of Clawd. The Old Oak's cave: rock teeth hanging at both mouths,
+mossy boulders framing them, a darker throat and teal drips. Swimming: his body tips into the swim and bobs,
+and his claws do a breast stroke on each press. Sound: a rush of air while gliding, lapping near water, a
+muffle under it, bubbles on a stroke. Before and after videos in `review/rough-art/`.
+
 ### Act 4: the lighthouse cliffs and the wisp light
 
 *Asked 2026-12-23 (the 24-hour plan, milestone 4, "if time remains"): the lighthouse cliffs branch from the plan.*

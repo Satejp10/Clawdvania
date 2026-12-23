@@ -111,12 +111,29 @@ L.decorate = function (B) {
     for (let u = 0; u <= 6; u++) { const t = u / 6; pts.push([x + Math.sin(t * 3 + k) * 0.15, CLIFF.y0 - 0.1 - t * len, z]); rads.push(0.05 * (1 - t * 0.6)); }
     tube(M, pts, rads, 4, C.barkDark, 10, 0);
   }
+  // the cave's mouths, at both ends: teeth of rock hanging from the lip (behind and above his line, so he's never hidden),
+  // boulders framing each opening at the back, a darker throat deeper in, drips of glowing water off the teeth
+  for (const [mx, side] of [[CLIFF.x0, 1], [CLIFF.x1, -1]]) {
+    for (let k = 0; k < (lo ? 5 : 9); k++) { const x = mx + side * (0.2 + k * 0.45 + R() * 0.3), z = -4.6 + k * 0.62 + R() * 0.3, len = 0.6 + R() * 1.3 * (1 - k / 12);
+      if (z > 0.6) continue;
+      tube(M, [[x, CLIFF.y0 + 0.1, z], [x + side * 0.05, CLIFF.y0 - len * 0.5, z], [x, CLIFF.y0 - len, z]], [0.32 + R() * 0.15, 0.18, 0.02], 6, C.rock.map((v) => v * (0.7 + 0.2 * R())), 0, 0); }
+    for (let k = 0; k < 4; k++) { const z = -5.2 + k * 0.9, r = 0.9 + R() * 0.6;
+      ell(M, [mx - side * 0.3, 4 + r * 0.6, z], r * 0.8, r, r * 0.7, 950 + k + mx, C.rock.map((v) => v * 0.75), 0, 5, 8, 0.25);
+      ell(M, [mx - side * 0.2, 4 + r * 1.3, z], r * 0.5, r * 0.25, r * 0.5, 960 + k + mx, C.mossDeep, 13, 4, 7, 0.35, 0.5); }
+    box(M, mx + side * 3, 4, -5.65, mx + side * 6, CLIFF.y0, -5.0, C.rock.map((v) => v * 0.32), 0, 0);   // the throat: darker, deeper in
+  }
   for (const [x, z] of [[58, -4.2], [61.5, -4.4], [66, -4], [70, -4.3], [63, -3.6]]) shrooms(M, x, 4, z, 4 + Math.round(R() * 3), 0.25 + R() * 0.2, 900 + Math.round(x * 10), C.capTeal);
 };
 L.lights = function ({ cam }) {
   const out = [];
   if (Math.abs(cam.x - 64) < 30) for (const x of [59, 66]) out.push([x, 5.2, -3.4, 5, 0.12, 0.6, 0.55]);   // the cave's fungus
   return out;
+};
+// drips off the cave's teeth, glowing faintly teal as they fall
+L.glow = function (spr, { t, camX }) {
+  if (Math.abs(camX - 64) > 30) return;
+  for (let k = 0; k < 10; k++) { const x = (k < 5 ? CLIFF.x0 + 0.5 + k * 0.6 : CLIFF.x1 - 0.5 - (k - 5) * 0.6), u = ((t * 0.45 + k * 0.37) % 1), z = -3.8 + (k % 5) * 0.7;
+    spr([x, CLIFF.y0 - 0.8 - u * u * 3.2, z], 0.07, [0.5, 1, 0.95], 0.8 * (1 - u), 1); }
 };
 (root.CLAWDVANIA_LEVELS = root.CLAWDVANIA_LEVELS || {})['old-oak'] = L;
 })(typeof window !== 'undefined' ? window : globalThis);

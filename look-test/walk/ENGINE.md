@@ -105,7 +105,7 @@ same keys, give `frame()` a weight for it (by region, height or a level field), 
 
 Clawd is rebuilt every frame in `clawdMesh()` from his physics state and a few springs that
 `animate()` steps at 60 Hz (`A.run`, `A.air`, `A.cling`, `A.sit`, `A.glide`, `A.swim`, the leg phase,
-squash, blink). To add one: add a spring or a timer in `animate()` from what `step()` knows, then pose
+squash, blink), plus a few times `step()` records (`A.takeoff`, `A.flip`, `P.strokeT` for the swim stroke). To add one: add a spring or a timer in `animate()` from what `step()` knows, then pose
 the body, claws or legs in `clawdMesh()` by that spring (`mixv` toward the new pose). Keep it
 stepped, not timed by the renderer, so the page and the videos match. Check it close up with
 `CROP=640x400` on the renderer and the test room.

@@ -191,7 +191,7 @@ function step(g, inp) {
     P.air = TU.airJumps; P.wall = 0; P.wallT = 0;
     if (P.buffer > 0 && !P.grounded) {
       const atTop = P.y + TU.h > wet.top - 0.45;
-      P.vy = atTop ? JUMPV * 0.85 : Math.min(5.2, Math.max(P.vy, 0) + 4.2); P.buffer = 0; P.coyote = 0;
+      P.vy = atTop ? JUMPV * 0.85 : Math.min(5.2, Math.max(P.vy, 0) + 4.2); P.buffer = 0; P.coyote = 0; P.strokeT = g.t;
       g.bursts.push({ x: P.x + TU.w / 2, y: P.y + 0.3, t: g.t, kind: 'puff' }); g.events.push({ k: atTop ? 'jump' : 'stroke' });
     }
   }
@@ -846,6 +846,7 @@ function clawdMesh(g, a) {
   const { x, y } = pos, z0 = pos.z;
   const vy = P.vy, kv = clamp(vy / JUMPV, -1, 1), air = A.air * (1 - A.sit), stride = A.stride * (1 - A.sit);
   const nap = g.mode === 'title' ? 1 : A.wake;
+  const sw = A.swim || 0, su = P.strokeT !== undefined ? (t - P.strokeT) / 0.6 : 9, stroke = su < 1 ? Math.sin(su * Math.PI) : 0;
   // squash and stretch: the spring, a quick crouch just after take-off (his anticipation), a stretch on the way up
   const since = t - A.takeoff;
   let sq = A.sq + (since >= 0 && since < 0.06 ? -0.22 * Math.sin(since / 0.06 * Math.PI) : 0) + air * clamp(kv, -0.3, 1) * 0.1;
@@ -856,11 +857,13 @@ function clawdMesh(g, a) {
   // the body's height: bobbing with the scuttle, on the bench seat when sitting
   const bob = stride * Math.abs(Math.sin(A.legPh)) * 0.045 * (0.5 + A.run);
   const seat = A.sit * 0.42;
-  const by = y + legH * (1 - A.sit) + seat + bh / 2 + bob - nap * 0.04;
+  const by = y + legH * (1 - A.sit) + seat + bh / 2 + bob - nap * 0.04 + sw * Math.sin(t * 2.2) * 0.05;
   // tilt in the screen plane: leaning into the run, the double-jump flip, a lean off the wall
   const flipU = A.flip > 0 ? (t - A.flip) / 0.4 : 2;
   const flip = flipU < 1 ? -P.face * 2 * Math.PI * easeIO(flipU) : 0;
-  const lean = -P.face * (A.run * 0.16 * (1 - air) + air * clamp(P.vx / TU.runMax, -1, 1) * P.face * 0.1) + (P.wall ? P.wall * 0.18 * A.cling : 0);
+  // swimming: the body tips forward toward where he swims (more as he moves), bobs, and dips into each stroke
+  const swimLean = sw * (-P.face * (0.22 + 0.22 * clamp(Math.abs(P.vx) / (TU.runMax * 0.6), 0, 1)) + P.face * 0.18 * stroke);
+  const lean = -P.face * (A.run * 0.16 * (1 - air) + air * clamp(P.vx / TU.runMax, -1, 1) * P.face * 0.1) * (1 - sw) + (P.wall ? P.wall * 0.18 * A.cling : 0) + swimLean;
   const R = mulR(rotZ(lean + flip), rotY(A.yaw));
   const ctr = [x, by, z0];
   const at = (lx, ly, lz) => { const d = appR(R, [lx, ly, lz]); return [ctr[0] + d[0], ctr[1] + d[1], ctr[2] + d[2]]; };
@@ -881,8 +884,11 @@ function clawdMesh(g, a) {
     const pump = Math.sin(A.legPh + (sd > 0 ? 0 : Math.PI)) * 0.05 * stride;
     // idle fidget: every few seconds one claw gives a little wave (two clacks)
     const fid = A.idle > 3 ? (A.idle - 3) % 5.5 : 9, wave = sd === P.face && fid < 0.9 ? Math.sin(fid / 0.9 * Math.PI) * (0.6 + 0.4 * Math.sin(fid * 22)) : 0;
-    const up = air * (0.08 + 0.1 * Math.max(0, -kv)) - landK * 0.08 + A.sit * -0.05 + (A.cling ? 0.06 : 0);
-    const out = air * 0.04 + landK * 0.05;
+    // a breast stroke: both claws reach up and out, then sweep down and back; between strokes they scull gently
+    const scull = Math.sin(t * 3.1 + (sd > 0 ? 0 : 1.7)) * 0.04;
+    const swimUp = su < 1 ? lerp(0.2, -0.14, easeIO(su)) : scull, swimOut = su < 1 ? 0.04 + 0.1 * Math.sin(su * Math.PI) : 0.03;
+    const up = (air * (0.08 + 0.1 * Math.max(0, -kv)) - landK * 0.08 + A.sit * -0.05 + (A.cling ? 0.06 : 0)) * (1 - sw) + sw * swimUp;
+    const out = (air * 0.04 + landK * 0.05) * (1 - sw) + sw * swimOut;
     const cl = at(sd * (bw / 2 + 0.07 + out + wave * 0.06), -0.02 + up + pump + wave * 0.22, 0.02 + A.sit * 0.12 + wave * 0.08);
     rbox(M, cl, 0.17 * s, 0.14 * s, 0.22 * s, R, coral, 4, 0);
     // a little pincer notch on top

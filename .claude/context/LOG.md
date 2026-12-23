@@ -598,6 +598,13 @@ Entry format:
 - checked: `check-walk25d.js` page check: Q opens it, the game waits, Q closes it, what he saw is saved; a map check draws every room seen and finds every room's name.
 - not checked: the map in a real browser.
 
+## 2026-12-23 — The rough pieces: lake, cave mouths, swimming, sounds (milestone 3)
+
+- asked: the 24-hour plan's third step, the rough pieces in WORLD-STATUS: the lake's surface, the cave mouth, a swim pose, water and glide sounds.
+- did: Mirror Lake (`levels/mirror-lake.js`): reeds and bulrushes on every shore, foam lips, lily pads (rim-lit, so they read at night) with pale glowing flowers, twinkling glints, a moon path and a faint water line in front, all from `decorate()` and a new `glow()`. The Old Oak's cave (`levels/old-oak.js`): rock teeth at both mouths, kept behind Clawd's line, boulders with moss framing them, a darker throat, falling teal drips. Engine: a swim pose (lean into the swim, bob, a breast stroke on each press, timed by `P.strokeT`). Page sound: a rush of air while gliding, lapping by how close he is to water, a low-pass muffle under water, bubbles on a stroke.
+- checked: page check (13 addresses) and the act 1 route; acts 2 and 3 scripted runs end exactly as before (the physics didn't change). Before and after videos in `review/rough-art/`.
+- not checked: a real browser; the sounds by ear (they run in the fake audio of the page check only).
+
 ## 2026-12-23 — Act 4: the lighthouse cliffs and the wisp light (milestone 4)
 
 - asked: the 24-hour plan's fourth step, "if time remains": the lighthouse cliffs branch from `plans/world.md`.
