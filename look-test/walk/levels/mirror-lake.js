@@ -11,6 +11,8 @@
 // Same shape as walk-home.js and old-oak.js (read their headers), plus water: [{ x0, x1, top }].
 (function (root) {
 const HOLLOW = [30, 62], LAKE = [62, 124], WALL = { x0: 110, x1: 116, y0: -18, y1: 12 };
+// the Hollow's great mushrooms: [x, z, height, violet or teal]
+const BIG = [[35.5, -3.4, 4.6, 0], [37.8, -4.4, 2.6, 1], [47.6, -4.0, 5.8, 0], [50.4, -3.3, 2.4, 0], [57, -3.6, 4.2, 1], [59.4, -4.5, 6.2, 0], [128.6, -4.2, 3.4, 0], [145, -3.8, 5.4, 0], [148, -4.5, 3.0, 1], [156, -4.2, 6.4, 0]];
 const FLOOR = -16, BED = -22, SURFACE = -17, HIGH = 12;
 const rungs = []; for (let y = FLOOR + 3; y < HIGH; y += 3) rungs.push([44, 46, y - 1, y]);   // stand on y: -13, -10 ... 11
 const L = {
@@ -25,7 +27,7 @@ const L = {
   checks: { locked: (x, y) => x > WALL.x1 + 0.5 || y > 8 },       // check-walk25d.js: none of this before swimming
   ground: [[0, HOLLOW[0], 4], [HOLLOW[0], HOLLOW[1], FLOOR], [LAKE[0], 76, BED], [76, 80, -15], [80, LAKE[1], BED], [LAKE[1], 160, FLOOR]],
   water: [{ x0: LAKE[0], x1: 76, top: SURFACE }, { x0: 80, x1: LAKE[1], top: SURFACE }],
-  slabs: [Object.assign({ hidden: true }, WALL)],
+  slabs: [Object.assign({ hidden: true, grass: true }, WALL)],
   planks: [
     // up the far shore: log ledges
     { x0: 126, x1: 131, y: -12 }, { x0: 130, x1: 135, y: -8 }, { x0: 126, x1: 131, y: -4 }, { x0: 130, x1: 135, y: 0 },
@@ -58,7 +60,7 @@ const L = {
   lookBlend: [-20, -10],
   treesBack: [[3, -4.4, 1.0], [24, -4.5, 0.9], [40, -4.6, 1.0], [54, -4.4, 1.1], [140, -4.4, 1.0], [152, -4.5, 1.1]],
   shafts: [[38, -4], [92, -4.4], [140, -4]],
-  clearForeground: [[0, 22], [WALL.x0 - 4, WALL.x1 + 4]],
+  clearForeground: [[0, 22], [56, 136]],
 };
 // a flat pad on the water with a notch cut out, glowing a little (material 6 takes its brightness from the last value)
 function disc(M, x, y, z, rx, rz, col, glow, notch, quad) {
@@ -66,15 +68,21 @@ function disc(M, x, y, z, rx, rz, col, glow, notch, quad) {
   for (let i = 0; i < n; i++) { const a0 = i / n * Math.PI * 2 + notch, a1 = (i + 1) / n * Math.PI * 2 + notch; if (i === 0) continue;
     quad(M, [x, y, z], [x + Math.cos(a1) * rx, y, z + Math.sin(a1) * rz], [x + Math.cos(a0) * rx, y, z + Math.sin(a0) * rz], [x, y, z], [0, 1, 0], col, 6, glow); }
 }
+L.critters = [[67, -19.5], [72, -20.4], [86, -19], [91, -20.6], [99, -19.4], [104, -20.8], [119, -19.6]].flatMap(([x, y], k) => [0, 1, 2].map((j) => ({ kind: 'fish', x: x + j * 0.7, y: y + (j % 2) * 0.5, z: -1.6 - j * 0.8, r: 2.2 + 0.4 * j, s: 0.8 + 0.25 * ((k + j) % 3), seed: k * 0.9 + j * 0.14, col: k % 3 === 0 ? [0.95, 0.62, 0.42] : undefined })));
 L.decorate = function (B) {
   const { M, R, C, tube, ell, box, quad, leafClump, mossPad, shrooms, lo } = B;
-  // the lake: a still surface behind Clawd's line and a glow in the deep (the front is left open so he stays in view)
+  // the lake: a still surface with the sky in it, its edges lapping white, and a glow in the deep (cut away along the front of
+  // his line, so he stays in view)
+  const lap = (x) => { let f = 0; for (const e of [LAKE[0], 76, 80, LAKE[1], WALL.x0, WALL.x1]) f = Math.max(f, 0.75 * Math.exp(-Math.abs(x - e) * 1.6)); return f; };
   for (const w of L.water) {
-    for (let b = 0; b < 4; b++) { const za = -0.7 - b * 1.225, zb = za - 1.225, k = 1.08 - b * 0.1;   // in bands: brighter near his line
-      quad(M, [w.x0, w.top, za], [w.x1, w.top, za], [w.x1, w.top, zb], [w.x0, w.top, zb], [0, 1, 0], [0.42 * k, 0.58 * k, 0.78 * k], 14, 0); }
-    quad(M, [w.x0, w.top, 1.4], [w.x1, w.top, 1.4], [w.x1, w.top, 0.9], [w.x0, w.top, 0.9], [0, 1, 0], [0.42, 0.58, 0.78], 14, 0);
-    box(M, w.x0, BED - 0.5, -5.8, w.x1, w.top - 0.05, -5.5, [0.06, 0.3, 0.36], 6, 0);
+    const zs = []; for (let z = 1.45; z > -5.6; z -= lo ? 0.7 : 0.35) zs.push(z); zs.push(-5.6);
+    B.waterSheet(M, w.x0 - 0.3, w.x1 + 0.3, zs, w.top, 0, lap, lo ? 0.8 : 0.4);
+    box(M, w.x0, BED - 0.5, -5.8, w.x1, w.top - 0.05, -5.5, [0.04, 0.24, 0.30], 6, 0);
   }
+  // the far shore behind the water: a low bank, bushes and a few rocks, so the lake ends in land
+  for (let x = LAKE[0] - 6; x < LAKE[1] + 6; x += 1.7) { const z = -6.5 - R() * 1.2; ell(M, [x, SURFACE - 0.35, z], 1.5 + R() * 0.8, 0.45 + R() * 0.2, 0.9, 1600 + Math.round(x), C.grass.map((v) => v * 0.8), 1, 5, 9, 0.2);
+    if (R() < 0.22) leafClump(M, [x + R(), SURFACE + 0.4 + R() * 0.5, z - 0.5 - R()], 1.0 + R() * 0.7, 0.8 + R() * 0.5, 0.9, 1700 + Math.round(x), R() < 0.5 ? C.leafDeep : C.leafCool, lo ? 14 : 34);
+    if (R() < 0.3) B.crag(M, x, z + 0.4, SURFACE - 0.8, SURFACE + 0.5 + R() * 1.6, 0.5 + R() * 0.6, 1800 + Math.round(x), true, { wet: SURFACE }); }
   // the shores and the surface: reeds where the water meets the land, lily pads with pale flowers on the still water
   // behind his line, a soft lip of foam along each edge (the front strip of water stays clear so he's seen)
   const shores = [[LAKE[0], 1], [76, -1], [80, 1], [LAKE[1], -1]];
@@ -84,7 +92,6 @@ L.decorate = function (B) {
       if (k % 4 === 0) ell(M, [x + lean, SURFACE + h - 0.15, z + 0.1], 0.06, 0.24, 0.06, 1500 + k + sx, C.woodDark, 2, 4, 6, 0.1); }   // a bulrush head
     for (let k = 0; k < (lo ? 3 : 6); k++) { const x = sx - side * (0.4 + R() * 1.2), z = 1.05 + R() * 0.3;
       tube(M, [[x, SURFACE - 0.4, z], [x + side * 0.2, SURFACE + 0.8 + R() * 0.7, z]], [0.04, 0.01], 3, C.leafCool, 3, 1); }   // a few short ones in front
-    for (let z = -5.4; z < -0.6; z += 0.5) disc(M, sx + side * 0.25, SURFACE + 0.05, z + R() * 0.3, 0.35 + R() * 0.25, 0.3, [0.75, 0.86, 0.9], 0.35, R() * 6, quad);   // foam
   }
   for (let k = 0; k < (lo ? 18 : 40); k++) {
     const x = LAKE[0] + 1.5 + R() * (LAKE[1] - LAKE[0] - 3), z = -1.3 - R() * 4;
@@ -112,6 +119,7 @@ L.decorate = function (B) {
       tube(M, [[vx, y - 0.2, -0.3], [vx + 0.15, y - len * 0.5, -0.25], [vx, y - len, -0.3]], [0.04, 0.035, 0.02], 3, C.leafDeep, 3, 1); }
     if (p.x0 > 119) for (const x of [p.x0 + 0.5, p.x1 - 0.5]) tube(M, [[x, FLOOR - 0.5, -1.6], [x, p.y - 0.3, -1.5]], [0.14, 0.12], 5, C.woodDark, 2, 0);   // the far shore's ledges stand on posts
   }
+  for (const [x, z, h, k] of BIG) B.bigShroom(M, x, FLOOR, z, h, 1350 + x, k ? [0.62, 0.42, 0.95] : C.capTeal);   // the Hollow's own trees
   // the Hollow: teal fungus, roots hanging from the garden's cliff, the Old Oak's teaser leaves far above
   for (const [x, z] of [[33, -4.2], [38.5, -4.4], [44, -3.9], [51, -4.3], [58, -4], [127, -4.2], [139, -4.4], [150, -4]]) shrooms(M, x, FLOOR, z, 4 + Math.floor(R() * 4), 0.25 + R() * 0.2, 1300 + x, C.capTeal);
   for (let k = 0; k < (lo ? 12 : 26); k++) { const z = -4.6 + R() * 5.4, len = 2 + R() * 8, x = HOLLOW[0] + 0.1 + R() * 0.3, pts = [], rads = [];
@@ -121,6 +129,9 @@ L.decorate = function (B) {
 };
 // the lake's surface at night: glints that come and go, a moon path far back, a faint line where the water meets the air in front
 L.glow = function (spr, { t, camX }) {
+  BIG.forEach(([x, z, h, k], i) => { if (Math.abs(x - camX) > 28) return; const c = k ? [0.66, 0.42, 1] : [0.25, 0.95, 0.9];   // spores drifting down from the great caps
+    spr([x, FLOOR + h * 0.8, z + 0.3], h * 0.55, c, 0.11 + 0.02 * Math.sin(t * 0.8 + i), 0);
+    for (let j = 0; j < 7; j++) { const u = (t * (0.05 + 0.03 * ((j * 0.37) % 1)) + j * 0.618 + i * 0.3) % 1, a = j * 2.4 + i; spr([x + Math.cos(a) * h * 0.36 + Math.sin(t * 0.5 + j) * 0.25, FLOOR + h * 0.8 * (1 - u) + 0.1, z + 0.5 + Math.sin(a) * h * 0.2], 0.045, c, 0.8 * Math.sin(u * Math.PI), 1); } });
   if (camX < LAKE[0] - 30 || camX > LAKE[1] + 30) return;
   for (const w of L.water) for (let x = w.x0 + 0.3; x < w.x1; x += 0.9) {
     if (Math.abs(x - camX) > 24) continue;
@@ -133,6 +144,7 @@ L.glow = function (spr, { t, camX }) {
 };
 L.lights = function ({ cam }) {
   const out = [];
+  for (const [x, z, h, k] of BIG) if (h > 4 && Math.abs(cam.x - x) < 24) out.push([x, FLOOR + h * 0.72, z + 0.6, 6.5, ...(k ? [0.42, 0.22, 0.8] : [0.1, 0.62, 0.6])]);
   for (const [x, y] of [[40, FLOOR + 1.2], [55, FLOOR + 1.2], [95, BED + 1.5], [113, BED + 1.5], [138, FLOOR + 1.2]]) if (Math.abs(cam.x - x) < 26) out.push([x, y, -3.4, 6, 0.1, 0.55, 0.55]);
   return out;
 };

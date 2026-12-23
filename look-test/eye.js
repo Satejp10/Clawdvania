@@ -26,7 +26,7 @@ function openEye(o) {
   D.put('w', world, true); D.size(W, H, low);
   // a second set of shaders that paints only Clawd, white, with nothing after it: what's left is what a player sees of him
   const flat = Object.assign({}, E.SH, {
-    world: { vs: E.SH.world.vs, fs: E.SH.world.fs.replace(/oC = vec4\(col, 1\.\);\s*}\s*$/, 'oC = vec4(vec3(mat > 3.5 && mat < 4.5 ? 1. : 0.), 1.); }') },
+    world: { vs: E.SH.world.vs, fs: E.SH.world.fs.replace(/oC = vec4\(col, 1\. - mirror\);.*\s*}\s*$/, 'oC = vec4(vec3(mat > 3.5 && mat < 4.5 ? 1. : 0.), 1.); }') },
     sky: { vs: E.SH.sky.vs, fs: E.HEADFS + 'out vec4 oC; void main() { oC = vec4(0., 0., 0., 1.); }' }, glow: { vs: E.SH.glow.vs, fs: E.HEADFS + 'out vec4 oC; void main() { discard; }' },
     post: { vs: E.SH.post.vs, fs: E.HEADFS + 'in vec2 vUV; out vec4 oC; uniform sampler2D uTex; void main() { oC = texture(uTex, vUV); }' } });
   let F = null;

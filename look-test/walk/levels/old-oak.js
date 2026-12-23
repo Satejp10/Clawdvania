@@ -25,7 +25,7 @@ const L = {
   killY: -4,
   checks: { lockedX: 54.2 },                                    // check-walk25d.js: nothing past here before the glide
   ground: [[0, GORGE[0], 4], [GORGE[0], GORGE[1], -14], [GORGE[1], 140, 4]],
-  slabs: [Object.assign({ hidden: true }, TRUNK), Object.assign({ hidden: true }, CLIFF),
+  slabs: [Object.assign({ hidden: true }, TRUNK), Object.assign({ hidden: true, grass: true }, CLIFF),
     { x0: 104, x1: 108, y0: 15, y1: 16 }],                       // a rock high over the far bank: only a glide off the cliff reaches it
   planks: [
     // the oak's boughs, three tiles apart, either side of a climb up its west side

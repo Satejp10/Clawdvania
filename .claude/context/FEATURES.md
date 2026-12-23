@@ -399,3 +399,17 @@ be and how it's built.
 - **A fail state, a timer or score, or backtracking** (reopened 2026-11-30). Proposed on
   2026-08-01 and confirmed by the owner on 2026-11-24. Backtracking meant returning to earlier
   areas; a local trip like the ravine was fine.
+
+**3. The weakest rooms, drawn properly (built 2026-12-23).**
+
+- The sea at the lighthouse cliffs moves: waves, a horizon, the moon's path on it, foam and spray on the rocks, sea stacks,
+  gulls, a splash when he falls in. The lighthouse has a door, lit windows, stone landings with rails, a lamp behind glass and
+  a beam that sweeps the night. The keeper's cottage and a dinghy stand on the headland.
+- Ghost paths are light: a bright tread with a glow under it that ripples where he stands, motes rising off it, and motes that
+  come and go where one waits for the wisp light. They were flat teal boxes.
+- Mirror Lake mirrors: what stands over the water shows in it. Fish that dart away from him, light rippling over the bed.
+- The Hollow has its own trees: great glowing mushrooms, teal and violet.
+- Cliffs, caves and overhangs are layered, cracked rock with ferns in it (they were blocks of lumps).
+- The glow round bright things is a proper blur now. It used to be made of faint copies of whatever was bright, which showed as
+  streaks and doubles near the moon, the ghost paths and Clawd.
+

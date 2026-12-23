@@ -33,14 +33,20 @@ Clawd's z + 1.6 thins to a screen door around him, so keep level faces at z <= 1
    - `subtitle`, `endTitle`, `next: { key, label }` for the title and ending cards.
 3. One-off pieces go in `decorate(B)`, built with the engine's builders in `B`: `box`, `tube`, `ell`,
    `quad`, `card`, `leafClump`, `mossPad`, `shrooms`, `heightGrid`, and the cliff and cave kit
-   `rockMass(M, x0, x1, y0, y1, z0, z1, seed, lo, { roots })`. Extra point lights go in
-   `lights(ctx)`, extra glow sprites in `glow(spr, ctx)`.
+   `rockMass(M, x0, x1, y0, y1, z0, z1, seed, lo, { roots, wet, under, bare, col })`, a free-standing or hanging
+   rock `crag(M, x, z, y0, y1, r, seed, lo, { wet, col, tip })`, moving water
+   `waterSheet(M, x0, x1, zs, y, sea, foam(x, z), stepX)` (sea 0 = a still lake that mirrors, 1 = waves), a great
+   mushroom `bigShroom(M, x, y, z, height, seed, cap)`, and `cottage(M, x, y, z)`. Extra point lights go in
+   `lights(ctx)`, extra glow sprites in `glow(spr, ctx)`, where `ctx.bar(a, b, w0, w1, col, k)` is a shaft of light.
+   `critters: [{ kind: 'gull' | 'fish' | 'moth', x, y, z, r, s, seed, col }]` is small life that keeps out of his way.
+   `grass: true` on a slab grows grass on its top. A level whose pit is a sea says `sea: { x0, x1, top }` (tint and
+   splash), and `openSea: true` takes the far land away where `vistaK` opens the view.
 4. Load it in `index.html` with a `<script src="look-test/walk/levels/<key>.js">` after the engine, open `index.html?level=<key>`.
 5. Prove it: add the key to the keys loop in `check-walk25d.js` if it has keys or gates (otherwise
    copy the act 1 reach and soft-lock block), and run `ONLY=<key> node look-test/check-walk25d.js`.
 6. Give it a scripted run for videos: `route: [['wisp', i], ['ability', a], ['gate', id], ['door']]`,
-   then `LEVEL=<key> ROUTE=<file> node look-test/render-walk25d.js plan` and
-   `LEVEL=<key> ROUTE=<file> OUT=<dir> xvfb-run -a python3 look-test/render-walk25d.py video auto`.
+   then `LEVEL=<key> ROUTE=<file> node look-test/render-walk25d.js plan` and, with `eye.js`'s `ROUTES` naming the file,
+   `xvfb-run -a node look-test/eye.js video <key> <out.mp4>`. (`render-walk25d.py` knows only the older pages.)
 
 ## Add a room to the world
 

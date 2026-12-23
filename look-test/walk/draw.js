@@ -74,6 +74,7 @@ root.CLAWDVANIA_DRAW = function (gl, SH, opts) {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     return t;
   }
+  const bloom = [];                                          // the glow round bright things: [a quarter, its blur, an eighth, its blur]
   let SM = 0, shadowTex = null, shadowFbo = null, Wp = 0, Hp = 0, sceneTex = null, sceneDepth = null, sceneFbo = null;
   function size(w, h, low) {
     const want = low ? 1024 : opts.shadow;
@@ -90,6 +91,18 @@ root.CLAWDVANIA_DRAW = function (gl, SH, opts) {
     sceneFbo = sceneFbo || gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, sceneFbo);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, sceneTex, 0);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, sceneDepth, 0);
+    if (progs.bright) for (let k = 0; k < 4; k++) { const b = bloom[k] || (bloom[k] = { fbo: gl.createFramebuffer() }), n = k < 2 ? 4 : 8;
+      if (b.tex) gl.deleteTexture(b.tex); b.w = Math.max(1, Math.round(w / n)); b.h = Math.max(1, Math.round(h / n));
+      b.tex = tex(b.w, b.h, gl.RGB10_A2, gl.RGBA, gl.UNSIGNED_INT_2_10_10_10_REV, gl.LINEAR);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, b.fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, b.tex, 0); }
+  }
+  // one full-screen pass from a texture into b
+  function pass(prog, from, b, u) { const pr = progs[prog]; gl.bindFramebuffer(gl.FRAMEBUFFER, b.fbo); gl.viewport(0, 0, b.w, b.h); gl.useProgram(pr.p); gl.bindTexture(gl.TEXTURE_2D, from); setUniforms(pr, Object.assign({ uTex: 0 }, u)); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+  function glow() {
+    const [A, A2, B, B2] = bloom;
+    pass('bright', sceneTex, A, { uPx: [1 / Wp, 1 / Hp] });
+    pass('blur', A.tex, A2, { uDir: [1 / A.w, 0], uSigma: Hp / 240 }); pass('blur', A2.tex, A, { uDir: [0, 1 / A.h], uSigma: Hp / 240 });
+    pass('blur', A.tex, B2, { uDir: [1 / B.w, 0], uSigma: Hp / 130 }); pass('blur', B2.tex, B, { uDir: [0, 1 / B.h], uSigma: Hp / 130 });
   }
 
   // ---- how long the graphics card takes, where the browser lets a page ask (a sample every few frames) ----
@@ -125,13 +138,15 @@ root.CLAWDVANIA_DRAW = function (gl, SH, opts) {
       drawMesh(d, f, r.parts, false);
     }
     gl.depthMask(true); gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); gl.bindVertexArray(empty);
+    if (progs.bright) glow();
     // post
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, Wp, Hp);
     for (const p of f.post) {
       const pr = progs[p.prog]; gl.useProgram(pr.p);
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, sceneDepth);
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, sceneTex);
-      setUniforms(pr, Object.assign({}, p.u, { uTex: 0, uDepth: 1 }));
+      if (progs.bright) { gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, bloom[0].tex); gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, bloom[2].tex); gl.activeTexture(gl.TEXTURE0); }
+      setUniforms(pr, Object.assign({}, p.u, { uTex: 0, uDepth: 1, uBloomA: 3, uBloomB: 4 }));
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE0);

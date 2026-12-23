@@ -211,7 +211,8 @@ function step(g, inp) {
       g.bursts.push({ x: P.x + TU.w / 2, y: P.y + 0.3, t: g.t, kind: 'puff' }); g.events.push({ k: atTop ? 'jump' : 'stroke' });
     }
   }
-  if (!!wet !== !!P.wet && WATER.length) { g.events.push({ k: 'splash' }); g.bursts.push({ x: P.x + TU.w / 2, y: (wet || P.wet).top, t: g.t, kind: 'dust' }); }
+  if (LV.sea && P.x > LV.sea.x0 && P.x < LV.sea.x1 && P.y >= LV.sea.top && P.y + P.vy * DT < LV.sea.top) { g.events.push({ k: 'splash' }); g.bursts.push({ x: P.x + TU.w / 2, y: LV.sea.top, t: g.t, kind: 'splash' }); }
+  if (!!wet !== !!P.wet && WATER.length) { g.events.push({ k: 'splash' }); g.bursts.push({ x: P.x + TU.w / 2, y: (wet || P.wet).top, t: g.t, kind: 'splash' }); }
   P.wet = wet; P.swimming = swim;
   // horizontal
   const accel = TU.runMax / TU.accelTime * (P.grounded ? 1 : TU.airControl);
@@ -368,27 +369,69 @@ const C = {
   grass: [0.60, 0.72, 0.26], plaster: [0.80, 0.72, 0.62], roof: [0.46, 0.27, 0.27], clawd: [0.88, 0.48, 0.34], eye: [0.08, 0.05, 0.07],
   cap: [0.98, 0.46, 0.16], stem: [0.85, 0.78, 0.66], moss: [0.62, 0.74, 0.20], mossDeep: [0.36, 0.50, 0.16], fern: [0.30, 0.42, 0.18], far1: [0.30, 0.40, 0.30], far2: [0.36, 0.40, 0.40], far3: [0.44, 0.42, 0.50],
 };
-// a mass of rock for a level's cliffs, walls and overhangs (the cliff and cave kit): a dark core, strata
-// that step out along the face, boulders, a rounded and mossy lip on top and roots under any overhang.
+// a mass of rock for a level's cliffs, walls and overhangs (the cliff and cave kit): one weathered block whose layers
+// step in and out, with a mossy top and roots under any overhang. It stays true to its rectangle near Clawd's line (within
+// a tenth of a tile), so what he stands on and clings to is where it looks; the front face is free to be rough.
 // Keep z1 at or below 1.2 so the face never thins in the see-through around Clawd.
+//   opts: roots: false, col, wet: y (below it the rock is dark and slick, for the sea), under: false (no underside)
 function rockMass(M, x0, x1, y0, y1, z0, z1, seed, lo, opts = {}) {
-  const R = rng(seed), rock = opts.col || C.rock, wide = x1 - x0, tall = y1 - y0;
-  box(M, x0, y0, z0, x1, y1, z1 - 0.4, rock.map((v) => v * 0.55), 0, 0);
-  for (let y = y0 + 0.6; y < y1 - 0.4; y += 1.2 + R() * 1.6) {            // strata: slabs that step in and out
-    const out = 0.15 + R() * 0.35, k = 0.6 + 0.3 * R();
-    box(M, x0 - out * 0.6, y, z0, x1 + out * 0.6, y + 0.5 + R() * 0.9, z1 - 0.4 + out, rock.map((v) => v * k), 0, 0, 'tbfklr');
+  const R = rng(seed), rock = opts.col || C.rock, wide = x1 - x0, tall = y1 - y0, mid = [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2], half = [wide / 2, tall / 2, (z1 - z0) / 2];
+  const layer = (x, y, z) => { const w = y + 0.55 * fbm1(x * 0.22 + z * 0.3, seed) + 0.2 * fbm1(x * 1.1 - z, seed + 3), l = Math.floor(w / 1.15); return [l, w / 1.15 - l]; };
+  // a point of the plain block, pushed in along a normal that turns smoothly round its edges, so the faces meet without gaps
+  const push = (p) => {
+    const q = p.map((v, i) => clamp((v - mid[i]) / Math.max(half[i], 0.01), -1, 1)), far = Math.max(0, 1 - half[0]);
+    const n = norm(q.map((v) => Math.sign(v) * Math.pow(Math.abs(v), 10)));
+    const [l, f] = layer(...p), step = h1(l * 1.7 + seed), seam = 1 - sstep(0, 0.16, Math.min(f, 1 - f));
+    const lump = fbm1(p[0] * 0.8 + p[1] * 1.4 + seed, 5) * 0.5 + fbm1(p[2] * 0.9 - p[1] * 0.8 + p[0] * 0.45, seed + 9) * 0.5;
+    const near = 1 - sstep(0.7, 1.15, Math.abs(p[2] + 0.1)), soft = Math.max(Math.abs(n[0]), Math.abs(n[1])) > 0.5 ? near : 0;   // near his line, on the sides and the top and the underside: hardly at all
+    const d = lerp(0.12 + 0.42 * step + 0.22 * seam + 0.3 * lump, 0.05 * step + 0.05 * seam, soft) * (1 - 0.6 * far);
+    return { p: [p[0] - n[0] * d, p[1] - Math.max(n[1], 0) * d * (soft || 0.35) - Math.min(n[1], 0) * d, p[2] - n[2] * d], tone: (0.58 + 0.34 * step) * (1 - 0.35 * seam) };
+  };
+  const cell = lo ? 0.75 : 0.36, face = (o, u, v, nu, nv) => {
+    const base = M.v.length / VS, P = [], N = [], T = [];
+    for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const s = i / nu, t = j / nv, r = push([0, 1, 2].map((k) => o[k] + u[k] * s + v[k] * t)); P.push(r.p); N.push([0, 0, 0]); T.push(r.tone); }
+    const at = (i, j) => j * (nu + 1) + i, I = [];
+    for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) for (const [p, q, r] of [[at(i, j), at(i + 1, j), at(i + 1, j + 1)], [at(i, j), at(i + 1, j + 1), at(i, j + 1)]]) { const n = cross(sub(P[q], P[p]), sub(P[r], P[p])); for (const k of [p, q, r]) for (let x = 0; x < 3; x++) N[k][x] += n[x]; I.push(p, q, r); }
+    P.forEach((p, k) => { const slick = opts.wet !== undefined ? sstep(opts.wet + 1.2, opts.wet - 0.4, p[1]) : 0; vtx(M, p, norm(N[k]), rock.map((c, i) => c * T[k] * lerp(1, [0.4, 0.5, 0.58][i], slick)), 0, 1); });
+    for (const k of I) M.i.push(base + k);
+  };
+  const nx = Math.max(2, Math.round(wide / cell)), ny = Math.max(2, Math.round(tall / cell)), nz = Math.max(4, Math.round((z1 - z0) / cell / 1.3));
+  face([x0, y0, z1], [wide, 0, 0], [0, tall, 0], nx, ny);                                       // front
+  face([x0, y0, z0], [0, 0, z1 - z0], [0, tall, 0], nz, ny); face([x1, y0, z1], [0, 0, z0 - z1], [0, tall, 0], nz, ny);   // the sides
+  face([x0, y1, z1], [wide, 0, 0], [0, 0, z0 - z1], nx, nz);                                    // the top
+  if (opts.under !== false) face([x0, y0, z0], [wide, 0, 0], [0, 0, z1 - z0], nx, nz);          // the underside
+  for (let i = 0; !opts.bare && i < Math.round(wide * tall / (lo ? 40 : 16)); i++) {                          // ferns and tufts in the cracks of the face
+    const x = x0 + 0.5 + R() * Math.max(0, wide - 1), y = y0 + 0.8 + R() * Math.max(0, tall - 1.6), z = z1 - 0.35;
+    if (opts.wet !== undefined && y < opts.wet + 1.5) continue;
+    for (let k = 0; k < 5; k++) { const a2 = (k / 4 - 0.5) * 2.2, uu = norm([Math.sin(a2) * 0.9, 0.3 + 0.4 * R(), 0.6]); card(M, [x, y, z], norm(cross(uu, [0, 0, 1])), uu, 0.16 + R() * 0.08, 0.5 + R() * 0.45, [0, 0.6, 0.8], C.fern.map((v) => v * (0.8 + 0.4 * R())), 2); }
   }
-  for (let i = 0; i < Math.round((lo ? 0.5 : 1) * (wide * tall) / 3); i++) {   // boulders on the face and the sides
-    const side = R(), x = side < 0.15 ? x0 + R() * 0.2 : side < 0.3 ? x1 - R() * 0.2 : x0 + R() * wide, y = y0 + 0.4 + R() * (tall - 0.8), r = 0.35 + R() * 0.7;
-    ell(M, [x, y, side < 0.3 ? z0 + R() * (z1 - z0) : z1 - 0.2 - R() * 0.2], r * 1.2, r * 0.75, side < 0.3 ? r : 0.35, seed + 50 + i, rock.map((v) => v * (0.45 + 0.35 * R())), 0, 5, 8, 0.35);
-  }
-  for (let x = x0 + 0.3; x < x1; x += 1.2 + R() * 0.8) ell(M, [x, y1 - 0.25, z1 - 0.3], 0.8 + R() * 0.5, 0.4, 0.45, seed + 400 + Math.round(x * 10), rock, 0, 5, 8, 0.3);   // the lip
+  if (opts.bare) return;
+  for (let x = x0 + 0.3; x < x1; x += 1.1 + R() * 0.8) if (R() < 0.75) mossPad(M, [x, y1 - 0.06, z1 - 0.5 + R() * 0.15], 0.5 + R() * 0.4, 0.3, seed + 400 + Math.round(x * 10));   // the lip
   for (let k = 0; k < Math.round(wide * 1.3); k++) mossPad(M, [x0 + 0.4 + R() * (wide - 0.8), y1 - 0.03, z0 + 0.6 + R() * (z1 - z0 - 1)], 0.4 + R() * 0.4, 0.35, seed + 600 + k);
   if (opts.roots !== false) for (let k = 0; k < Math.round(wide * (lo ? 1 : 2)); k++) {   // roots hanging from the underside
     const x = x0 + 0.3 + R() * (wide - 0.6), z = z0 + 0.5 + R() * (z1 - z0 - 0.6), len = 0.5 + R() * 2.2, pts = [], rads = [];
     for (let u = 0; u <= 6; u++) { const t = u / 6; pts.push([x + Math.sin(t * 3 + k) * 0.15, y0 - 0.05 - t * len, z]); rads.push(0.045 * (1 - t * 0.6)); }
     tube(M, pts, rads, 4, C.barkDark, 10, 0);
   }
+}
+// a crag: a free-standing rock from y0 up to y1, layered like the cliffs and narrower as it rises (down, for y1 < y0)
+function crag(M, x, z, y0, y1, r, seed, lo, opts = {}) {
+  const R = rng(seed), H = Math.abs(y1 - y0), up = Math.sign(y1 - y0), n = lo ? 9 : 16, m = Math.max(4, Math.round(H / (lo ? 0.7 : 0.38))), base = M.v.length / VS, col = opts.col || C.rock, ph = R() * 50, lean = [(R() - 0.5) * r * 0.9, (R() - 0.5) * r * 0.5], tip = opts.tip === undefined ? 0.34 : opts.tip, P = [], N = [], T = [];
+  for (let j = 0; j <= m; j++) for (let i = 0; i <= n; i++) { const t = j / m, a = i / n * Math.PI * 2, y = y0 + up * t * H, ca = Math.cos(a), sa = Math.sin(a);
+    const w = y / 1.15 + 0.35 * fbm1(ca * 1.3 + sa * 0.9 + ph, seed), l = Math.floor(w), f = w - l, st = h1(l * 1.7 + seed), seam = 1 - sstep(0, 0.18, Math.min(f, 1 - f));
+    const rr = r * lerp(1, tip, Math.pow(t, 0.8)) * (0.86 + 0.28 * st - 0.10 * seam + 0.30 * fbm1(ca * 1.9 + ph, 7 + l * 0.6) * (0.6 + 0.4 * sa)) * (j === m ? 0.05 : 1), top = j === m ? 0.12 * r * up : 0;
+    P.push([x + ca * rr + lean[0] * t, y + top, z + sa * rr * 0.85 + lean[1] * t]); N.push([0, 0, 0]); T.push((0.6 + 0.35 * st) * (1 - 0.35 * seam)); }
+  const I = []; for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { const p = j * (n + 1) + i, q = p + n + 1; for (const tr of up > 0 ? [[p, q, p + 1], [p + 1, q, q + 1]] : [[p, p + 1, q], [p + 1, q + 1, q]]) { const nn = cross(sub(P[tr[1]], P[tr[0]]), sub(P[tr[2]], P[tr[0]])); for (const k of tr) { for (let c = 0; c < 3; c++) N[k][c] += nn[c]; I.push(k); } } }
+  for (let j = 0; j <= m; j++) { const p = j * (n + 1), q = p + n; for (let c = 0; c < 3; c++) N[p][c] = N[q][c] = N[p][c] + N[q][c]; }
+  P.forEach((p, k) => { const slick = opts.wet !== undefined ? sstep(opts.wet + 1.2, opts.wet - 0.4, p[1]) : 0; vtx(M, p, norm(N[k]), col.map((c, i) => c * T[k] * lerp(1, [0.4, 0.5, 0.58][i], slick)), 0, 1); });
+  for (const k of I) M.i.push(base + k);
+}
+// a sheet of water at the height y: a calm lake (sea: 0) or a rough sea (sea: 1). It moves in the shader (material 16).
+// foam(x, z), 0..1, says where it breaks white: near rocks and shores
+function waterSheet(M, x0, x1, zs, y, sea, foam, stepX) {
+  const base = M.v.length / VS, xs = []; for (let x = x0; x < x1 - 1e-6; x += stepX || 0.6) xs.push(x); xs.push(x1);
+  for (const z of zs) for (const x of xs) vtx(M, [x, y, z], [0, 1, 0], [foam ? clamp(foam(x, z), 0, 1) : 0, 0, 0], 16, sea);
+  const nx = xs.length; for (let j = 0; j < zs.length - 1; j++) for (let i = 0; i < nx - 1; i++) { const p = base + j * nx + i, q = p + nx; M.i.push(p, q, p + 1, p + 1, q, q + 1); }
 }
 // a tube along a path, with a radius at each point: trunks, branches, roots and vines
 function tube(M, pts, rads, sides, col, m, e = 0) {
@@ -457,6 +500,21 @@ function shrooms(M, x, y, z, n, s, seed, cap) {
     ell(M, [px + lean * h, y + h + k * 0.05, pz], k * 0.55, k * 0.3, k * 0.55, seed * 7 + i, (cap || C.cap).map((v) => v * (0.85 + 0.3 * R())), 11, 4, 8, 0.08, 0.55);
   }
 }
+// a mushroom taller than Clawd, s tiles high: a bent stem with a skirt, a drooping cap that glows and lit gills under it
+function bigShroom(M, x, y, z, s, seed, cap) {
+  const R = rng(seed), lean = (R() - 0.5) * 0.5 * s, col = cap || C.capTeal, cr = s * (0.42 + 0.14 * R()), n = 26, path = [], rads = [];
+  for (let k = 0; k <= 9; k++) { const t = k / 9; path.push([x + lean * t * t, y - 0.1 + t * s * 0.86, z + Math.sin(t * 2.6) * 0.05 * s]); rads.push(s * (0.085 - 0.03 * t + 0.05 * Math.pow(1 - t, 4))); }
+  tube(M, path, rads, 9, C.stem, 9, 0);
+  const top = path[9], ring = (pts, m, e, shade) => { const base = M.v.length / VS;   // turned round the stem's top: [radius, height, shade]
+    pts.forEach(([r, h], j) => { const q = pts[Math.min(pts.length - 1, j + 1)], o = pts[Math.max(0, j - 1)], dr = q[0] - o[0], dh = q[1] - o[1], l = Math.hypot(dr, dh) || 1;
+      for (let i = 0; i <= n; i++) { const a = i / n * Math.PI * 2, wob = 1 + 0.05 * Math.sin(a * 3 + seed) + 0.03 * Math.sin(a * 7), c = shade(j, i); vtx(M, [top[0] + Math.cos(a) * r * wob, top[1] + h - 0.05 * s * Math.max(0, Math.sin(a * 2 + seed)) * (r / cr) ** 3, top[2] + Math.sin(a) * r * wob * 0.9], [-dh / l * Math.cos(a) * (m === 6 ? -1 : 1), dr / l * (m === 6 ? 1 : -1), -dh / l * Math.sin(a) * (m === 6 ? -1 : 1)], c, m, e); } });
+    for (let j = 0; j < pts.length - 1; j++) for (let i = 0; i < n; i++) { const p = base + j * (n + 1) + i, q = p + n + 1; M.i.push(p, q, p + 1, p + 1, q, q + 1); } };
+  const dome = []; for (let j = 0; j <= 9; j++) { const u = j / 9, a = u * Math.PI * 0.5; dome.push([cr * Math.sin(a) * (1 + 0.06 * u) + 0.001, s * 0.30 * Math.cos(a) - s * 0.10 * Math.pow(u, 3)]); }
+  ring(dome.reverse(), 11, 0, (j, i) => { const spot = h1(j * 7.3 + i * 3.1 + seed) > 0.88 ? 1.5 : 1; return col.map((v) => Math.min(1, v * spot * (0.34 + 0.36 * (j / 9)))); });
+  ring([[s * 0.06, s * 0.04], [cr * 0.5, s * 0.02], [cr * 1.05, -s * 0.10]], 6, 0.55, (j, i) => col.map((v) => v * (i % 2 ? 1.0 : 0.45) * (1.1 - 0.35 * j)));
+  tube(M, [[path[6][0], path[6][1], path[6][2]], [path[6][0], path[6][1] - 0.05 * s, path[6][2]]], [s * 0.05, s * 0.11], 10, C.stem, 9, 0);
+  return [top[0], top[1], top[2]];
+}
 // beyond the ends the land rises in soft terraces (Clawd is stopped at the edge by code, not by these)
 const colTopG = (x) => (x < 0 ? TOP[0] + Math.min(9, Math.floor(-x / 2.2)) : x >= W ? TOP[W - 1] + Math.min(9, Math.floor((x - W + 1) / 2.2)) : TOP[x]);
 const backTopG = (x) => Math.min(colTopG(x - 1), colTopG(x), colTopG(x + 1)) - 1.3;
@@ -520,6 +578,18 @@ function inView(VP, b) {
   }
   return o.every((n) => n < 8);
 }
+// a cottage with lit windows, its front to the walkway (home; a level can build another in decorate())
+function cottageMesh(M, hx, hb, hz) {
+  box(M, hx - 1.8, hb - 0.3, hz - 1.25, hx + 1.8, hb + 2.2, hz + 1.25, C.plaster, 9, 0);
+  const rf = (a, b, c, d) => quad(M, a, b, c, d, norm(cross(sub(b, a), sub(d, a))), C.roof, 8, 0);
+  rf([hx - 2.05, hb + 2.1, hz + 1.5], [hx + 2.05, hb + 2.1, hz + 1.5], [hx + 2.05, hb + 3.7, hz], [hx - 2.05, hb + 3.7, hz]);
+  rf([hx + 2.05, hb + 2.1, hz - 1.5], [hx - 2.05, hb + 2.1, hz - 1.5], [hx - 2.05, hb + 3.7, hz], [hx + 2.05, hb + 3.7, hz]);
+  tri(M, [hx - 1.8, hb + 2.2, hz + 1.25], [hx - 1.8, hb + 3.6, hz], [hx - 1.8, hb + 2.2, hz - 1.25], C.plaster, 9, 0);
+  tri(M, [hx + 1.8, hb + 2.2, hz - 1.25], [hx + 1.8, hb + 3.6, hz], [hx + 1.8, hb + 2.2, hz + 1.25], C.plaster, 9, 0);
+  box(M, hx + 0.8, hb + 2.8, hz - 0.5, hx + 1.25, hb + 4.1, hz - 0.05, C.rock, 0, 0);
+  box(M, hx - 0.3, hb, hz + 1.26, hx + 0.3, hb + 1.3, hz + 1.3, C.woodDark, 2, 1);
+  for (const wx of [hx - 1.15, hx + 1.15]) box(M, wx - 0.32, hb + 0.85, hz + 1.26, wx + 0.32, hb + 1.55, hz + 1.31, [1.0, 0.60, 0.24], 6, 1.05, 'f');
+}
 let CHUNKS = [];
 // a world built elsewhere (walk/build-worker.js, or this room's own from an earlier visit): only the boxes matter here
 function adopt(chunks) { CHUNKS = chunks.map((c) => ({ box: c.box })); }
@@ -568,7 +638,7 @@ function buildWorld(q) {
       tube(M, pts, rads, 8, C.bark, 10, 0); }
   }
   // the level's own pieces (bridges' ropes, a valley, a ravine's walls ...), built with the same tools
-  if (LV.decorate) LV.decorate({ M, R, lo, C, W, ZB, ZF, TOP, bh, groundH, colTopG, box, tube, ell, quad, tri, card, mossPad, shrooms, heightGrid, leafClump, rockMass, vtx, h1, fbm1, lerp, sstep, clamp, norm, cross, sub });
+  if (LV.decorate) LV.decorate({ M, R, lo, C, W, ZB, ZF, TOP, bh, groundH, colTopG, box, tube, ell, quad, tri, card, mossPad, shrooms, bigShroom, heightGrid, leafClump, rockMass, crag, waterSheet, cottage: cottageMesh, rng, vtx, h1, fbm1, lerp, sstep, clamp, norm, cross, sub });
   // trees: a bent, tapering trunk with a flared root base, a few branches and a cloud of leaf clumps
   const tree = (x, z, base, s, seed, opt = {}) => {
     const Rt = rng(seed), h = (opt.h || 9) * s, r = 0.55 * s, pts = [], rads = [];
@@ -613,7 +683,7 @@ function buildWorld(q) {
   const ridge = (z, base, amp, seed, col, step = 1.5) => {
     let prev = null;
     for (let x = -60; x <= W + 70; x += step) {
-      const y = ridgeY(x, base, amp, seed) - vistaK(x) * (z > -30 ? 14 : 0);
+      const y = ridgeY(x, base, amp, seed) - vistaK(x) * (LV.openSea ? 40 : z > -30 ? 14 : 0);   // over an open sea there's no land to the horizon
       if (prev) quad(M, [prev[0], -24, z], [x, -24, z], [x, y, z], [prev[0], prev[1], z], [0, 0.35, 0.94], col, 7, 0);
       if (prev) quad(M, [prev[0], prev[1], z], [x, y, z], [x, y - 0.5, z - 3], [prev[0], prev[1] - 0.5, z - 3], [0, 0.9, 0.4], col, 7, 0);
       prev = [x, y];
@@ -621,7 +691,7 @@ function buildWorld(q) {
   };
   ridge(-24, -1, 4, 21, C.far1); ridge(-42, -3, 9, 22, C.far2, 2.5); ridge(-75, -5, 16, 23, C.far3, 4);
   for (let x = -40; x < W + 50; x += (lo ? 3.2 : 2.1) * (0.6 + h1(x * 1.7) * 0.9)) { if (vistaK(x) > 0.3) continue; const y = ridgeY(x, -1, 4, 21); ell(M, [x, y + 0.6 + h1(x * 3.1) * 1.6, -24 - h1(x * 4.3) * 2], 1.2 + h1(x) * 1.4, 1.4 + h1(x * 2) * 1.8, 1.2, 800 + Math.round(x * 3), C.far1, 7, 7, 10, 0.2); }
-  for (let x = -60; x < W + 70; x += (lo ? 5 : 3.4) * (0.6 + 0.8 * h1(x * 2.3))) { const y = ridgeY(x, -3, 9, 22); ell(M, [x, y + 0.6 + h1(x * 4.1) * 1.8, -42.5 - h1(x * 1.3) * 2], 1.8 + h1(x * 3.3) * 1.6, 1.8 + h1(x) * 2.6, 1.5, 900 + Math.round(x * 3), C.far2, 7, 6, 9, 0.22); }
+  for (let x = -60; x < W + 70; x += (lo ? 5 : 3.4) * (0.6 + 0.8 * h1(x * 2.3))) { if (LV.openSea && vistaK(x) > 0.1) continue; const y = ridgeY(x, -3, 9, 22); ell(M, [x, y + 0.6 + h1(x * 4.1) * 1.8, -42.5 - h1(x * 1.3) * 2], 1.8 + h1(x * 3.3) * 1.6, 1.8 + h1(x) * 2.6, 1.5, 900 + Math.round(x * 3), C.far2, 7, 6, 9, 0.22); }
   // mossy rocks and mushrooms along the walkway
   for (let i = 0; i < (lo ? 60 : 120); i++) {
     const x = R() * W, z = R() < 0.6 ? lerp(ZB + 0.4, -1.5, R()) : lerp(0.9, ZF - 0.3, R()), s = 0.25 + R() * 0.45;
@@ -640,10 +710,13 @@ function buildWorld(q) {
   for (const sl of SLABS) { if (sl.hidden || sl.needs) continue; for (let k = 0; k < 6; k++) { const x = sl.x0 + 0.3 + R() * (sl.x1 - sl.x0 - 0.6), z = -1.2 + R() * 2; mossPad(M, [x, sl.y1 - 0.05, z], 0.4 + R() * 0.3, 0.3 + R() * 0.2, 4000 + sl.x0 * 10 + k); }
     shrooms(M, sl.x1 - 0.5, sl.y1 - 0.02, -0.9, 4, 0.16, 4100 + sl.x0); }
   for (const p of PLANKS) if (!p.hidden && !p.needs) for (let x = p.x0; x < p.x1; x += 0.8) mossPad(M, [x + R() * 0.4, p.y - 0.06, -0.55 + R() * 0.2], 0.22 + R() * 0.15, 0.16, 4200 + Math.round(x * 10));
+  // where things grow: the ground, or the top of a slab with grass: true over it
+  const TURF = SLABS.filter((s) => s.grass), plantH = (x, z) => { for (const s of TURF) if (x > s.x0 && x < s.x1) return s.y1 - 0.06; return groundH(x, z); };
+  const drowned = (x, y) => !!LV.sea && x > LV.sea.x0 && x < LV.sea.x1 && y < LV.sea.top;
   // ferns: fronds fanning out at the back of the walkway
   for (let i = 0; i < (lo ? 70 : 160); i++) {
-    const x = R() * W, z = lerp(ZB + 0.4, -2.0, R()), y = groundH(x, z), nf = 5 + Math.floor(R() * 4), sz = 0.6 + R() * 0.6;
-    if (R() > growth(x)) continue;
+    const x = R() * W, z = lerp(ZB + 0.4, -2.0, R()), y = plantH(x, z), nf = 5 + Math.floor(R() * 4), sz = 0.6 + R() * 0.6;
+    if (R() > growth(x) || drowned(x, y)) continue;
     for (let k = 0; k < nf; k++) { const a = (k / (nf - 1) - 0.5) * 2.4 + (R() - 0.5) * 0.3, uu = norm([Math.sin(a) * 0.9, 0.75, 0.25]);
       card(M, [x, y, z], norm(cross(uu, [0, 0, 1])), uu, sz * 0.38, sz * (0.9 + 0.3 * R()), [0, 1, 0.3], C.fern.map((v) => v * (0.8 + 0.4 * R())), 2); }
   }
@@ -653,7 +726,7 @@ function buildWorld(q) {
     const x = -10 + R() * (W + 20), r = R(), meadow = regionAt(x).tallGrass ? 1 : 0;
     if (!meadow && i >= blades) continue;          // the extra quarter goes to tall-grass regions
     const z = r < 0.5 ? lerp(ZB + 0.05, -0.9, Math.pow(R(), 0.8)) : r < 0.8 ? lerp(0.55, ZF - 0.2, R()) : lerp(ZF - 0.35, ZF + 0.02, R());
-    const y = groundH(x, z), edge = sstep(ZF - 0.5, ZF, z);
+    const y = plantH(x, z), edge = sstep(ZF - 0.5, ZF, z); if (drowned(x, y)) continue;
     // in front of Clawd's line the grass stays short so it never hides him; tall at the back, taller in the meadow
     const front = z > -0.9 && edge < 0.5 ? 0.55 : 1;
     const hgt = lerp(0.12, 0.55, R()) * (1 + 0.7 * sstep(-2, -4.5, z) + 0.6 * edge) * (1 + meadow * 0.7 * (z < -0.9 ? 1 : 0)) * front, lean = (R() - 0.5) * 0.3, w = 0.03 + R() * 0.035;
@@ -669,7 +742,7 @@ function buildWorld(q) {
     if (R() > (regionAt(x).flowers || 0)) continue;
     if (Math.abs(z) < 0.5) continue;
     // in front of Clawd's line they stay low, so they never cover him
-    const y = groundH(x, z), h = (z > 0 ? 0.12 + R() * 0.12 : 0.25 + R() * 0.45), col = FLOWER[Math.floor(R() * 4)], lean = (R() - 0.5) * 0.15;
+    const y = plantH(x, z), h = (z > 0 ? 0.12 + R() * 0.12 : 0.25 + R() * 0.45), col = FLOWER[Math.floor(R() * 4)], lean = (R() - 0.5) * 0.15;
     const ia = vtx(M, [x - 0.012, y - 0.02, z], [0, 0.4, 1], C.grass, 5, 0), ib = vtx(M, [x + 0.012, y - 0.02, z], [0, 0.4, 1], C.grass, 5, 0), ic = vtx(M, [x + lean, y + h, z], [0, 0.4, 1], C.grass, 5, 1);
     M.i.push(ia, ib, ic);
     const hs = 0.08 + R() * 0.06; ell(M, [x + lean, y + h + 0.03, z], hs, hs * 0.7, hs, 6000 + i, col, 15, 2, 5, 0.2);
@@ -695,16 +768,7 @@ function buildWorld(q) {
     box(M, b0, gy + 0.85, bz - 0.58, b1, gy + 1.08, bz - 0.5, C.wood, 2, 0); }
   // the cottage (home), on the back of the walkway
   if (HOUSE) {
-  const hx = HOUSE.x, hz = HOUSE.z, hb = HOUSE.y;
-  box(M, hx - 1.8, hb - 0.3, hz - 1.25, hx + 1.8, hb + 2.2, hz + 1.25, C.plaster, 9, 0);
-  const rf = (a, b, c, d) => quad(M, a, b, c, d, norm(cross(sub(b, a), sub(d, a))), C.roof, 8, 0);
-  rf([hx - 2.05, hb + 2.1, hz + 1.5], [hx + 2.05, hb + 2.1, hz + 1.5], [hx + 2.05, hb + 3.7, hz], [hx - 2.05, hb + 3.7, hz]);
-  rf([hx + 2.05, hb + 2.1, hz - 1.5], [hx - 2.05, hb + 2.1, hz - 1.5], [hx - 2.05, hb + 3.7, hz], [hx + 2.05, hb + 3.7, hz]);
-  tri(M, [hx - 1.8, hb + 2.2, hz + 1.25], [hx - 1.8, hb + 3.6, hz], [hx - 1.8, hb + 2.2, hz - 1.25], C.plaster, 9, 0);
-  tri(M, [hx + 1.8, hb + 2.2, hz - 1.25], [hx + 1.8, hb + 3.6, hz], [hx + 1.8, hb + 2.2, hz + 1.25], C.plaster, 9, 0);
-  box(M, hx + 0.8, hb + 2.8, hz - 0.5, hx + 1.25, hb + 4.1, hz - 0.05, C.rock, 0, 0);
-  box(M, hx - 0.3, hb, hz + 1.26, hx + 0.3, hb + 1.3, hz + 1.3, C.woodDark, 2, 1);
-  for (const wx of [hx - 1.15, hx + 1.15]) box(M, wx - 0.32, hb + 0.85, hz + 1.26, wx + 0.32, hb + 1.55, hz + 1.31, [1.0, 0.72, 0.38], 6, 2.2, 'f');
+  const hx = HOUSE.x, hz = HOUSE.z, hb = HOUSE.y; cottageMesh(M, hx, hb, hz);
   // a stepping-stone path from the walkway to the door, and a low fence
   for (let k = 0; k < 4; k++) ell(M, [hx + Math.sin(k) * 0.15, groundH(hx, hz + 1.6 + k * 0.7) + 0.02, hz + 1.6 + k * 0.7], 0.32, 0.06, 0.24, 7100 + k, C.rock, 0, 4, 8, 0.1);
   for (const sd of [-1, 1]) for (let k = 0; k < 4; k++) { const fx = hx + sd * (2.4 + k * 0.9), fz = hz + 1.6; box(M, fx - 0.05, groundH(fx, fz) - 0.1, fz - 0.05, fx + 0.05, groundH(fx, fz) + 0.75, fz + 0.05, C.woodDark, 2, 1); }
@@ -806,6 +870,29 @@ function clawdPos(g, a) {
   const inK = g.mode === 'end' ? easeIO((g.endT - 1.3) / 1.6) : 0;
   return { x, y, z: HOUSE ? lerp(0, HOUSE.z + 1.05, inK) : 0, fade: g.mode === 'end' ? 1 - easeIO((g.endT - 2.4) / 0.7) : 1 };
 }
+// the ghost paths, and how far each has come into being since he got what shows it (0..1, one after the other from the left)
+const GHOSTLY = PLANKS.concat(SLABS).filter((p) => p.needs);
+const ghostK = (g, p) => easeIO((g.t - (g.has[p.needs].t ?? -100) - (p.x0 % 17) * 0.06) / 1.1);
+// small life that keeps out of his way: { kind: 'gull' | 'fish' | 'moth', x, y, z, r: how far it ranges, s: size, seed }
+function critter(M, g, c) {
+  const t = g.t, camX = g.cam.x; if (Math.abs(c.x - camX) > 34 + c.r) return;
+  const ph = (c.seed || 0) * 2.4, s = c.s || 1, P = g.p, cx = P.x + TU.w / 2, cy = P.y + 0.4;
+  if (c.kind === 'fish') {
+    const w = 0.25 + 0.12 * h1(ph), a = t * w + ph; let x = c.x + Math.sin(a) * c.r, y = c.y + Math.sin(t * 0.7 + ph) * 0.35, z = c.z + Math.cos(a) * 0.5; let dir = Math.cos(a) >= 0 ? 1 : -1;
+    const dx = x - cx, dy = y - cy, near = Math.max(0, 1 - Math.hypot(dx, dy) / 3.2); if (near > 0) { x += Math.sign(dx || 1) * near * 2.2; y += Math.sign(dy || 1) * near * 0.7; if (near > 0.15) dir = Math.sign(dx || 1); }
+    const sw = Math.sin(t * (7 + near * 14) + ph) * 0.09 * s, L = 0.34 * s, H = 0.13 * s, col = c.col || [0.45, 0.75, 0.85], n = [0, 0.3, 0.95];
+    quad(M, [x + dir * L, y, z], [x, y + H, z + sw * 0.3], [x - dir * L * 0.8, y, z + sw], [x, y - H, z + sw * 0.3], n, col, 6, 0.5);
+    tri(M, [x - dir * L * 0.7, y, z + sw], [x - dir * L * 1.35, y + H, z + sw * 2.4], [x - dir * L * 1.35, y - H, z + sw * 2.4], col.map((v) => v * 0.8), 6, 0.45, n);
+  } else {
+    const gull = c.kind === 'gull', w = gull ? 0.16 : 0.5, a = t * w + ph, x = c.x + Math.sin(a) * c.r + (gull ? 0 : Math.sin(t * 2.3 + ph) * 0.4), y = c.y + Math.sin(t * (gull ? 0.5 : 1.9) + ph * 2) * (gull ? 0.9 : 0.6), z = c.z + Math.cos(a) * c.r * 0.35, dir = Math.cos(a) >= 0 ? 1 : -1;
+    const beat = gull ? Math.sin(t * 5.5 + ph) * (0.35 + 0.65 * sstep(-0.2, 0.5, Math.sin(t * 0.45 + ph))) : Math.sin(t * 16 + ph), span = (gull ? 0.75 : 0.22) * s, col = c.col || (gull ? [0.86, 0.88, 0.92] : [0.75, 0.9, 0.85]), up = beat * span * 0.7, body = 0.3 * s * (gull ? 1 : 0.4);
+    const m = gull ? 9 : 6, e2 = gull ? 0 : 0.7;
+    for (const sd of [-1, 1]) { const mid = [x - dir * 0.05 * s, y + up * 0.55 + span * 0.12, z + sd * span * 0.5], tip = [x - dir * 0.2 * s, y + up - span * 0.05, z + sd * span];   // wings out toward and away from the camera, seen from a little above
+      quad(M, [x + dir * body * 0.5, y, z], [x - dir * body * 0.5, y, z], [mid[0] - dir * 0.16 * s, mid[1], mid[2]], [mid[0] + dir * 0.14 * s, mid[1], mid[2]], [0, 0.8, 0.6], col, m, e2);
+      tri(M, [mid[0] + dir * 0.14 * s, mid[1], mid[2]], [mid[0] - dir * 0.16 * s, mid[1], mid[2]], tip, col.map((v) => v * 0.85), m, e2, [0, 0.8, 0.6]); }
+    if (gull) quad(M, [x + dir * body, y + 0.02, z], [x, y + 0.08 * s, z], [x - dir * body, y, z], [x, y - 0.07 * s, z], [0, 0.4, 0.9], col, m, 0);
+  }
+}
 // what moves in the level besides Clawd: gates and drawbridges, levers, abilities waiting to be picked up
 function propsMesh(M, g, a) {
   const t = g.t;
@@ -850,13 +937,12 @@ function propsMesh(M, g, a) {
     if (pk.ability === 'glide') card(M, [pk.x, pk.y - 0.35 + bob, -0.4], [Math.cos(sp), 0, Math.sin(sp)], [0, 1, 0], 0.8, 1.3, [Math.sin(sp), 0, -Math.cos(sp)], C.leafWarm.map((v) => v * 1.5), 0, 12);
     if (pk.ability === 'light') box(M, pk.x - 0.16, pk.y - 0.26 + bob, -0.56, pk.x + 0.16, pk.y + 0.06 + bob, -0.24, [1, 0.95, 0.75], 6, 1.2);   // the lamp's spark (it glows by its sprites too)
   }
-  // ghost paths: once he has the light they glow into being, a teal log or block where there was only a shimmer
-  for (const p of PLANKS.concat(SLABS)) if (p.needs && g.has[p.needs]) {
-    const k = easeIO((t - (g.has[p.needs].t ?? -100)) / 1.4), y1 = p.y !== undefined ? p.y : p.y1, y0 = p.y !== undefined ? p.y - 0.42 : p.y0;
-    if (k <= 0.02) continue;
-    const pulse = 0.85 + 0.15 * Math.sin(t * 1.6 + p.x0), col = [0.35 * pulse * k, 0.95 * pulse * k, 0.9 * pulse * k];
-    box(M, p.x0 + 0.05, lerp(y1 - 0.06, y0, k), -1.05, p.x1 - 0.05, y1, 0.35, col, 6, 0.8);   // material 6 shines by its last value
+  // ghost paths: once he has the light, a thin bright tread to stand on; the rest of each one is light (glowMesh)
+  for (const p of GHOSTLY) if (g.has[p.needs]) {
+    const k = ghostK(g, p), y1 = p.y !== undefined ? p.y : p.y1; if (k <= 0.02) continue;
+    const mid = (p.x0 + p.x1) / 2, half = (p.x1 - p.x0) / 2 * k; box(M, mid - half + 0.05, y1 - 0.07, -0.85, mid + half - 0.05, y1, 0.25, [0.34, 0.92, 0.98], 6, 0.80 + 0.08 * Math.sin(t * 1.6 + p.x0));
   }
+  if (LV.critters) for (const c of LV.critters) critter(M, g, c);
   // the leaf he glides under, held over his head like an umbrella
   const A = g.a, P = g.p;
   if (A.glide > 0.03 && g.has.glide) {
@@ -975,6 +1061,10 @@ function glowMesh(g, a, camR, camU, lk) {
     const i = vtx(M, c(-1, -1), [-1, -1, 0], col, k, core), j = vtx(M, c(1, -1), [1, -1, 0], col, k, core), l = vtx(M, c(1, 1), [1, 1, 0], col, k, core), m = vtx(M, c(-1, 1), [-1, 1, 0], col, k, core);
     M.i.push(i, j, l, i, l, m);
   };
+  // a bar of light from a to b, w0 and w1 wide at its ends; kind 2 is a soft shaft, 3 a ghost path's body (bright along its top)
+  const camN = cross(camR, camU);
+  const bar = (p, q, w0, w1, col, k, kind = 2) => { const d = sub(q, p), side = norm(cross(camN, d)), v = (o, w, sx, sy) => vtx(M, [o[0] + side[0] * w, o[1] + side[1] * w, o[2] + side[2] * w], [sx, sy, 0], col, k, kind);
+    const i0 = v(p, -w0, -1, -1), i1 = v(p, w0, 1, -1), i2 = v(q, w1, 1, 1), i3 = v(q, -w1, -1, 1); M.i.push(i0, i1, i2, i0, i2, i3); };
   const t = g.t, P = g.p, camX = lerp(g.cam.px, g.cam.x, a);
   const wispCol = mixv([1.0, 0.8, 0.48], [0.62, 0.9, 1.0], lk), wispCore = mixv([1, 0.95, 0.8], [0.9, 1, 1], lk);
   for (const w of g.wisps) {
@@ -1004,11 +1094,19 @@ function glowMesh(g, a, camR, camU, lk) {
   const endGlow = g.mode === 'end' ? easeIO((g.endT - 1.5) / 1.5) : 0;
   if (HOUSE) for (const wx of [HOUSE.x - 1.15, HOUSE.x + 1.15]) spr([wx, HOUSE.y + 1.2, HOUSE.z + 1.5], 0.9 + 0.4 * endGlow, [1, 0.7, 0.36], 0.25 + 0.35 * lk + endGlow * 0.35, 0);
   if (HOUSE && endGlow > 0) spr([HOUSE.x, HOUSE.y + 0.65, HOUSE.z + 1.4], 0.8 * endGlow, [1, 0.75, 0.42], 0.5 * endGlow, 0);
-  if (LV.glow) LV.glow(spr, { g, t, lk, camX });
-  for (const p of PLANKS.concat(SLABS)) if (p.needs && Math.abs((p.x0 + p.x1) / 2 - camX) < 30) {
-    const y = p.y !== undefined ? p.y : p.y1, lit = !!g.has[p.needs];
-    for (let x = p.x0 + 0.3; x < p.x1; x += 0.8) { const ph = Math.sin(t * (lit ? 1.2 : 0.7) + x * 2.3);
-      spr([x, y - 0.1, -0.3], lit ? 0.9 : 0.35, [0.45, 1, 0.92], lit ? 0.12 + 0.04 * ph : Math.max(0, ph) * 0.18, 0); }
+  if (LV.glow) LV.glow(spr, { g, t, lk, camX, bar });
+  // ghost paths: a shimmer of motes where one waits; once he has the light, a body of light under the tread that brightens and
+  // ripples where he stands, and motes rising off it
+  for (const p of GHOSTLY) { if (Math.abs((p.x0 + p.x1) / 2 - camX) > 30) continue;
+    const y = p.y !== undefined ? p.y : p.y1, y0 = p.y !== undefined ? p.y - 0.62 : p.y0, k = g.has[p.needs] ? ghostK(g, p) : 0, len = p.x1 - p.x0, mid = (p.x0 + p.x1) / 2, half = len / 2 * k, col = [0.30, 0.95, 0.90];
+    if (k > 0.02) {
+      const on = P.grounded && Math.abs(P.y - y) < 0.05 && P.x + TU.w > p.x0 && P.x < p.x1 ? 1 : 0, hw = Math.max((y - y0) / 2, 0.42);
+      bar([mid - half, y - hw - 0.04, 0.27], [mid + half, y - hw - 0.04, 0.27], hw, hw, col, (0.80 + 0.10 * Math.sin(t * 1.3 + p.x0) + 0.3 * on) * k, 3);
+      spr([mid, y - 0.2, -0.5], len * 0.55, col, 0.10 * k, 0);
+      if (on) { const u = (t * 1.4) % 1; for (const sd of [-1, 1]) { const x = clamp(P.x + TU.w / 2 + sd * u * 2.2, p.x0, p.x1); spr([x, y, 0.05], 0.28, [0.6, 1, 0.95], 0.5 * (1 - u), 0); } }
+      for (let i = 0; i < len * 1.2; i++) { const u = (t * (0.16 + 0.1 * h1(i + p.x0)) + h1(i * 3.1 + p.x0)) % 1, x = p.x0 + 0.2 + h1(i * 7.7 + p.x0) * (len - 0.4) + Math.sin(t * 0.9 + i) * 0.15; spr([x, y + u * 1.3, -0.5 + h1(i * 1.9) * 0.8], 0.05, [0.6, 1, 0.95], 0.9 * Math.sin(u * Math.PI) * k, 1); }
+    }
+    if (k < 0.98) for (let i = 0; i < len * 2.2; i++) { const x = p.x0 + 0.2 + h1(i * 5.3 + p.x0) * (len - 0.4), tw = Math.max(0, Math.sin(t * (0.6 + 0.5 * h1(i)) + i * 2.1)); spr([x, y - 0.1 + 0.12 * Math.sin(t * 0.8 + i), -0.3], 0.10 + 0.06 * h1(i * 2.7), [0.45, 1, 0.92], 0.55 * tw * tw * (1 - k), 1); if (i % 3 === 0) spr([x, y - 0.1, -0.35], 0.5, col, 0.10 * tw * (1 - k), 0); }
   }
   for (const pk of PICKUPS) if (!g.has[pk.ability] && Math.abs(pk.x - camX) < 26) { spr([pk.x, pk.y, -0.2], 1.8, [1, 0.85, 0.45], 0.45 + 0.1 * Math.sin(t * 2), 0); spr([pk.x, pk.y, -0.1], 0.25, [1, 0.95, 0.8], 0.9, 1); }
   for (const gt of GATES) if (gt.lever && !g.opened[gt.id] && Math.abs(gt.lever[0] - camX) < 26) spr([gt.lever[0] + 0.4 * (gt.dir || 1), Math.floor(gt.lever[1] - 0.5) + 1.2, -0.8], 0.7, [1, 0.6, 0.3], 0.35 + 0.15 * Math.sin(t * 3), 0);
@@ -1055,6 +1153,7 @@ function glowMesh(g, a, camR, camU, lk) {
   for (const b of g.bursts) {
     const age = t - b.t;
     if (b.kind === 'wisp') { for (let k = 0; k < 14; k++) { const an = k / 14 * Math.PI * 2, r = age * 3.4; spr([b.x + Math.cos(an) * r, b.y + Math.sin(an) * r, 0.2], 0.13 * (1 - age), wispCore, 1.4 * Math.max(0, 1 - age), 1); } spr([b.x, b.y, 0.2], 2.2 * (1 - age), wispCol, 0.8 * Math.max(0, 1 - age), 0); }
+    else if (b.kind === 'splash') { for (let k = 0; k < 16; k++) { const an = Math.PI * (0.18 + 0.64 * h1(k * 3.3)), v = 3.5 + 4 * h1(k * 5.1), u = age * 1.1, y = b.y + Math.sin(an) * v * u - 6.5 * u * u; if (y > b.y - 0.1) spr([b.x + Math.cos(an) * v * u * 0.7, y, 0.3 * h1(k)], 0.09 + 0.05 * h1(k * 2), [0.75, 0.92, 1], 0.9 * Math.max(0, 1 - age), 1); } spr([b.x, b.y + 0.3, 0.2], 1.2 + age * 1.6, [0.6, 0.85, 1], 0.35 * Math.max(0, 1 - age * 1.4), 0); }
     else if (b.kind === 'puff') { for (let k = 0; k < 8; k++) { const an = Math.PI * (1.1 + k / 7 * 0.8), r = age * 2.4; spr([b.x + Math.cos(an) * r, b.y + Math.sin(an) * r * 0.5, 0.1], 0.12 * Math.max(0, 1 - age * 2), [1, 0.85, 0.7], 1.0 * Math.max(0, 1 - age * 2), 1); } }
     else if (b.kind === 'kick') { for (let k = 0; k < 4; k++) { const r = age * 1.2 * (0.5 + k * 0.2); spr([b.x - g.p.face * r * 0.5, b.y + 0.06 + age * 0.5 + k * 0.03, 0.15 * k - 0.2], 0.05, fcol, 0.5 * Math.max(0, 1 - age * 3), 1); } }
     else { for (let k = 0; k < 8; k++) { const d = k < 4 ? -1 : 1, r = age * 1.6 * (0.4 + (k % 4) * 0.25); spr([b.x + d * r, b.y + 0.08 + age * 0.4, 0.2 * (k % 4) - 0.3], 0.07, fcol, 0.8 * Math.max(0, 1 - age * 2.5), 1); } }
@@ -1134,6 +1233,7 @@ function frame(g, lookKey, Wpx, Hpx, a) {
     uSunDir: SUNDIR, uSunCol: L.sunCol, uFill: L.fill, uSkyCol: L.sky, uGndCol: L.gnd, uShade: L.shade, uRim: L.rim, uFogCol: L.fog, uFogHi: L.fogHi,
     uFog: [L.fogNF[0] + (CAM_DIST * zoom - 19.5) + 10 * vista, L.fogNF[1] + (CAM_DIST * zoom - 19.5) + 55 * vista], uGlowFog: L.glowFog,
     uGrassA: L.grassA, uGrassB: L.grassB, uLeafK: L.leafK, uCapGlow: L.capGlow, uDive: dive, uWarm: 1 - lk, uPool: [cx, cy, pos.z, L.pool], uPL: PL, uPC: PC,
+    uWater: (() => { const s = LV.sea || (WATER.length ? { x0: Math.min(...WATER.map((w) => w.x0)), x1: Math.max(...WATER.map((w) => w.x1)), top: WATER[0].top } : null); return s ? [s.x0, s.x1, s.top, 1] : [0, 0, 0, 0]; })(),
     uSkyTop: L.skyTop, uSkyHor: L.skyHor, uSkyLow: L.skyLow, uCloud: L.cloud, uSunSky: norm(L.sunSky), uGlow: L.glow, uDisc: L.disc, uStars: L.stars,
   };
   const dip = g.blink > 0 ? sstep(0, 1, Math.abs(g.blink / BLINK - 0.5) * 2) : 1;   // the picture goes dark and back while he's put back
@@ -1143,7 +1243,7 @@ function frame(g, lookKey, Wpx, Hpx, a) {
   return {
     lk, VP, vis, svis, shadow: { uLVP: LVP }, scene,
     dyn: { clawd: clawdMesh(g, a), glow: glowMesh(g, a, camR, camU, lk) },
-    post: [{ prog: 'post', u: { uRes: [Wpx, Hpx], uGain: L.gain.map((v) => v * dip), uLift: L.lift.map((v) => v * dip), uVig: L.vig, uSat: L.sat, uBloom: L.bloom, uTime: g.t, uNF: [NEAR, FAR], uFocus: focus, uDof: g.dof === false ? 0 : 1,
+    post: [{ prog: 'post', u: { uRes: [Wpx, Hpx], uGain: L.gain.map((v) => v * dip), uLift: L.lift.map((v) => v * dip), uVig: L.vig, uSat: L.sat, uBloom: L.bloom, uTime: g.t, uNF: [NEAR, FAR], uVP: VP, uInvVP: scene.uInvVP, uCam: eye, uFocus: focus, uDof: g.dof === false ? 0 : 1,
       uHold: (() => { const w = VP[3] * cx + VP[7] * cy + VP[15], q = [(VP[0] * cx + VP[4] * cy + VP[12]) / w, (VP[1] * cx + VP[5] * cy + VP[13]) / w]; return [q[0] / 2 + 0.5, q[1] / 2 + 0.5, 0.19 / zoom, 0.55 * (1 - lk) * (g.mode === 'title' ? 0.4 : 1) * pos.fade]; })() } }],
   };
 }
@@ -1210,8 +1310,16 @@ void main() {
   if (aM.x > 11.5 && aM.x < 12.5) { float s = sin(uTime * 1.2 + p.x * .6 + p.y * .4); p.x += s * .05 * vUV.y; }
   if (aM.x > 4.5 && aM.x < 5.5) { float s = sin(uTime * 1.5 + p.x * .7 + p.z * .5) * .6 + sin(uTime * 3.1 + p.x * 2.1) * .2; p.x += s * .11 * aM.y; p.z += s * .03 * aM.y; }
   if (aM.x > 2.5 && aM.x < 3.5) { float s = sin(uTime * .9 + p.x * .35 + p.y * .25); p.x += s * .06 * (aM.y > .5 ? 3. : 1.); }
-  vW = p; vN = aN; vC = aC; vM = aM;
-  vL = uLVP * vec4(p + aN * .06, 1.);
+  vec3 nn = aN;
+  if (aM.x > 15.5 && aM.x < 16.5) {     // water: three waves crossing, small on a lake, tall on the sea (and flatter far off, where they'd shimmer)
+    float amp = mix(.025, .30, aM.y) * smoothstep(-70., -14., p.z), T = uTime * mix(.7, 1., aM.y);
+    vec3 a = vec3(p.x * .52 + p.z * .22 - T * 1.15, p.x * .21 - p.z * .55 + T * .85, p.x * 1.25 + p.z * .8 - T * 2.1);
+    p.y += amp * (sin(a.x) * .55 + sin(a.y) * .35 + sin(a.z) * .2);
+    vec2 g = amp * (cos(a.x) * .55 * vec2(.52, .22) + cos(a.y) * .35 * vec2(.21, -.55) + cos(a.z) * .2 * vec2(1.25, .8));
+    nn = normalize(vec3(-g.x, 1., -g.y)); vUV = vec2(sin(a.x) * .5 + sin(a.z) * .3, 0.);
+  }
+  vW = p; vN = nn; vC = aC; vM = aM;
+  vL = uLVP * vec4(p + nn * .06, 1.);
   gl_Position = uVP * vec4(p, 1.);
 }`,
     fs: HEAD + NOISE + `in vec3 vW; in vec3 vN; in vec3 vC; in vec2 vM; in vec4 vL; in vec2 vUV; out vec4 oC;
@@ -1224,7 +1332,7 @@ bool cutOut(vec2 uv, float shape) {
   else { float lobe = abs(sin(uv.y * 26.)); w = (.08 + .42 * (1. - uv.y) * (.35 + .65 * lobe)) * smoothstep(0., .08, uv.y); }
   return abs(uv.x - .5) > w;
 }
-uniform vec3 uSunDir, uSunCol, uFill, uSkyCol, uGndCol, uShade, uRim, uFogCol, uFogHi, uGlowFog, uCam, uGrassA, uGrassB, uLeafK, uSunSky;
+uniform vec3 uSunDir, uSunCol, uFill, uSkyCol, uGndCol, uShade, uRim, uFogCol, uFogHi, uGlowFog, uCam, uGrassA, uGrassB, uLeafK, uSunSky, uSkyTop, uSkyHor, uDisc; uniform vec4 uWater;
 uniform vec2 uFog; uniform vec4 uPool; uniform float uTexel, uTime, uCapGlow, uDive, uWarm;
 uniform vec4 uPL[8]; uniform vec4 uPC[8];
 float shadowAt() {
@@ -1251,6 +1359,10 @@ void main() {
   vec3 V = normalize(uCam - vW);
   if (mat < .5) {                       // mossy rock: moss on whatever faces up
     alb *= mix(.75, 1.12, fbm(vW.xy * 2.3 + vW.z));
+    if (vM.y > .5 && vM.y < 1.5) {      // the cliff kit: fine layers across it, cracks down it, worn pale edges
+      vec2 r2 = vec2(vW.x + vW.z * .7, vW.y); float ly = noise(vec2(r2.x * .6, r2.y * 7.)), ck2 = abs(noise(r2 * vec2(1.6, .5) + 4.) - .5);
+      alb *= mix(.72, 1.14, ly) * mix(.55, 1., smoothstep(0., .035, ck2)); alb += .06 * smoothstep(.62, .8, noise(r2 * 5.)) * vec3(.9, .95, 1.);
+    }
     float moss = smoothstep(.2, .65, n.y + (fbm(vW.xz * 3.) - .5) * .5);
     if (vM.y > 50.) {                   // the walkway's earth bank: darker the further below the lip
       float below = vM.y - 100. - vW.y;
@@ -1353,12 +1465,42 @@ void main() {
   if (mat > 3.5 && mat < 4.5) col += alb * mix(.2, .1, uWarm);
   if (mat > 13.5 && mat < 14.5) col = alb * .85 + uGlowFog * pow(max(dot(reflect(-V, vec3(0., 1., 0.)), uSunSky), 0.), 30.) * .9;
   if (mat > 14.5 && mat < 15.5) col += alb * uCapGlow * .25;
+  float mirror = 0.;
+  if (mat > 15.5 && mat < 16.5) {       // water: the sky in it, the moon's path, light through the crests, foam where it breaks
+    float far = smoothstep(18., 70., length(uCam - vW));
+    vec2 rp = vec2(noise(vW.xz * vec2(1.7, 3.4) + uTime * vec2(.5, .3)) - .5, noise(vW.xz * vec2(2.3, 4.1) - uTime * vec2(.35, .45) + 9.) - .5) + (vec2(noise(vW.xz * vec2(5., 9.) + uTime * .9) - .5, noise(vW.xz * vec2(6., 8.) - uTime * .8 + 5.) - .5)) * .6;
+    float cd = length(vW.xz - uPool.xz), ring = sin(cd * 7. - uTime * 6.) * exp(-cd * .8) * smoothstep(1.6, .2, abs(uPool.y - vW.y));   // rings round him when he's at the surface
+    vec3 wn = normalize(n + vec3(rp.x, 0., rp.y) * mix(.045, .34, vM.y) * (1. - .7 * far) + vec3(ring * .25, 0., ring * .15));
+    vec3 R = reflect(-V, wn); R.y = abs(R.y);
+    float F = .05 + .95 * pow(1. - max(dot(wn, V), 0.), 4.);
+    vec3 skyc = mix(uSkyHor, uSkyTop, smoothstep(-.02, .42, R.y)); skyc = mix(skyc, vec3(.09, .34, .44), uDive * (1. - vM.y) * smoothstep(1.5, -5., vW.y));   // down in the Hollow it's the haze that shows in it
+    vec3 deep = mix(vec3(.012, .05, .10), vec3(.03, .20, .24), mix(.8, clamp(vUV.x * .6 + .25, 0., 1.), vM.y)) + uSkyCol * .05;
+    col = mix(deep, skyc * mix(.95, .75, vM.y), F);
+    float mn = max(dot(R, uSunSky), 0.); col += uDisc * (min(pow(mn, 300.) * 4.5, 1.6) * (.35 + .65 * smoothstep(.35, .65, noise(vW.xz * vec2(1.3, 2.6) * mix(1., .35, far) + uTime * vec2(.4, -.3)))) * mix(1., .55, far) + pow(mn, 40.) * .22);
+    for (int i = 0; i < 8; i++) { vec3 d = uPL[i].xyz - vW; float dd = length(d), k = max(0., 1. - dd / max(uPL[i].w * 1.8, .001)); col += uPC[i].rgb * k * k * (pow(max(dot(R, d / max(dd, .001)), 0.), 24.) * 1.6 + .05); }
+    col *= 1. - .35 * vM.y * smoothstep(.35, .7, noise(vec2(vW.x * .05 + uTime * .05, vW.z * .16)));   // wind darkens the sea in long bands
+    float lace = noise(vW.xz * 2.2 + rp * 2. + vec2(uTime * .25, 0.)) * .6 + noise(vW.xz * 5.5 - uTime * .3) * .4;
+    float crest = smoothstep(.52, .8, vUV.x + (lace - .5) * .9) * vM.y * (1. - far) * .5;
+    float surf = vC.r * smoothstep(.75 - .55 * vC.r, .95 - .35 * vC.r, lace + .18 * sin(uTime * 1.3 + vW.x * .8 + vW.z * .5));
+    float froth = clamp(max(crest, surf), 0., 1.) * .85; col = mix(col, (uSkyCol * 1.3 + vec3(.34, .42, .48)) * (.75 + .5 * lace), froth);
+    mirror = clamp(.25 + F, 0., 1.) * mix(.92, .5, vM.y) * (1. - froth) * (1. - .6 * far);
+  }
   // foreground: dark and soft (the depth blur does the rest), not black
   float fg = smoothstep(2.6, 3.6, vW.z);
   col = mix(col, uShade * (.35 + rim * .7), fg * .96);
+  // under the surface, seen from the side: the water's own colour thickens with depth, and light ripples over the bed
+  if (uWater.w > .001 && vW.x > uWater.x && vW.x < uWater.y && vW.y < uWater.z && vW.z > -6.3 && mat < 15.5) {
+    float dp = uWater.z - vW.y, back = smoothstep(1.4, -5.5, vW.z);
+    float ca = noise(vec2(vW.x * 1.1 + uTime * .35, vW.z * 1.6 - uTime * .2 + vW.y * .4)), cb = noise(vec2(vW.x * 1.7 - uTime * .4, vW.z * 1.2 + uTime * .25 - vW.y * .3));
+    float caus = pow(1. - abs(ca - cb), 14.) * max(n.y, 0.) * exp(-dp * .12);
+    vec3 wc = mix(vec3(.03, .26, .33), vec3(.01, .10, .20), smoothstep(0., 9., dp));
+    float body = mat > 3.5 && mat < 4.5 ? .12 : uWater.w * (.28 + .42 * back + .12 * smoothstep(0., 6., dp));
+    col = mix(col, wc, body * (1. - fg)) + vec3(.35, .75, .8) * caus * .5 * uWater.w * (1. - fg);
+  }
   // coloured haze with distance, brightest toward the light
   float dist = length(uCam - vW);
   float f = smoothstep(uFog.x, uFog.y, dist);
+  if (mat > 15.5 && mat < 16.5) f *= mix(.35, .62, smoothstep(50., 150., dist));   // open water keeps its own dark, so there's a horizon
   vec3 fogc = mix(uFogCol, uFogHi, clamp((vW.y - 2.) / 24., 0., 1.));
   fogc = mix(fogc, uGlowFog, pow(max(dot(-V, uSunSky), 0.), 6.) * .5);
   // down in a ravine: the haze turns deep teal and the light drops, so its fungi and Clawd carry the scene
@@ -1366,27 +1508,46 @@ void main() {
   fogc = mix(fogc, vec3(.05, .21, .27), deepK * .85); col *= 1. - .18 * deepK * (1. - fg);
   col = mix(col, fogc, f * (1. - fg) * .92);
   // low mist in the dip and over the back terrace
-  float mist = smoothstep(2.5, -.5, vW.y) * smoothstep(-1., -6., vW.z) * .5;
+  float mist = smoothstep(2.5, -.5, vW.y) * smoothstep(-1., -6., vW.z) * (mat > 15.5 && mat < 16.5 ? .12 : .5);
   col = mix(col, fogc, mist * (1. - fg));
-  oC = vec4(col, 1.);
+  oC = vec4(col, 1. - mirror);                 // on water, how much of what stands over it shows in it (the post pass draws that)
 }`,
   },
   glow: {
     vs: HEAD + `layout(location = 0) in vec3 aP; layout(location = 1) in vec3 aN; layout(location = 2) in vec3 aC; layout(location = 3) in vec2 aM;
 uniform mat4 uVP; out vec2 vQ; out vec3 vC; out vec2 vM;
 void main() { vQ = aN.xy; vC = aC; vM = aM; gl_Position = uVP * vec4(aP, 1.); }`,
-    fs: HEAD + `in vec2 vQ; in vec3 vC; in vec2 vM; out vec4 oC;
+    fs: HEAD + `in vec2 vQ; in vec3 vC; in vec2 vM; out vec4 oC; uniform float uTime; const float uUp = -1.;
 void main() {
   float a;
-  if (vM.y > 1.5) { a = pow(1. - vQ.x * vQ.x, 2.) * smoothstep(-1., -.6, vQ.y) * (1. - smoothstep(.2, 1., vQ.y)) ; }
+  if (vM.y > 2.5) { float u = vQ.y, v = vQ.x;      // a ghost path: v runs down its height, u along it
+    float ends = smoothstep(1., .86, abs(u)), top = smoothstep(.55, .98, -v * uUp), body = .5 + .5 * sin(u * 9. + sin(u * 4. + uTime * .6) * 2. - uTime * .8);
+    a = ends * (top * .9 + (.16 + .22 * body) * smoothstep(-1.05, -.2, -v * uUp) * smoothstep(1., .9, abs(v))); }
+  else if (vM.y > 1.5) { a = pow(1. - vQ.x * vQ.x, 2.) * smoothstep(-1., -.6, vQ.y) * (1. - smoothstep(.2, 1., vQ.y)) ; }
   else { float r = length(vQ); if (r > 1.) discard; a = vM.y > .5 ? smoothstep(1., .15, r) : exp(-r * r * 3.2) * (1. - r); }
   oC = vec4(vC * a * vM.x, 0.);
+}`,
+  },
+  // the bright parts of the scene at a quarter of its size (times 3, to use the whole range), and a soft blur one way at a time
+  bright: {
+    vs: FULL,
+    fs: HEAD + `in vec2 vUV; out vec4 oC; uniform sampler2D uTex; uniform vec2 uPx;
+vec3 B(vec2 o) { return max(texture(uTex, vUV + o * uPx).rgb - .60, 0.); }
+void main() { oC = vec4((B(vec2(-1, -1)) + B(vec2(1, -1)) + B(vec2(-1, 1)) + B(vec2(1, 1))) * .75, 1.); }`,
+  },
+  blur: {
+    vs: FULL,
+    fs: HEAD + `in vec2 vUV; out vec4 oC; uniform sampler2D uTex; uniform vec2 uDir; uniform float uSigma;
+void main() {
+  vec3 c = texture(uTex, vUV).rgb; float w = 1.;
+  for (int i = 0; i < 8; i++) { float o = float(i) * 2. + 1.5, k = exp(-o * o / (2. * uSigma * uSigma)) * 2.; c += (texture(uTex, vUV + uDir * o).rgb + texture(uTex, vUV - uDir * o).rgb) * k; w += 2. * k; }
+  oC = vec4(c / w, 1.);
 }`,
   },
   post: {
     vs: FULL,
     fs: HEAD + NOISE + `in vec2 vUV; out vec4 oC;
-uniform sampler2D uTex, uDepth; uniform vec2 uRes, uNF; uniform vec3 uGain, uLift, uVig; uniform float uSat, uBloom, uTime, uFocus, uDof; uniform vec4 uHold;
+uniform sampler2D uTex, uDepth, uBloomA, uBloomB; uniform vec2 uRes, uNF; uniform vec3 uGain, uLift, uVig; uniform float uSat, uBloom, uTime, uFocus, uDof; uniform vec4 uHold; uniform mat4 uVP, uInvVP; uniform vec3 uCam;
 vec3 T(vec2 p) { return texture(uTex, p).rgb; }
 float lu(vec3 c) { return dot(c, vec3(.299, .587, .114)); }
 float dist(vec2 p) { float d = texture(uDepth, p).r * 2. - 1.; return 2. * uNF.x * uNF.y / (uNF.y + uNF.x - d * (uNF.y - uNF.x)); }
@@ -1404,6 +1565,21 @@ void main() {
   vec3 B = A * .5 + .25 * (T(uv - dir * .5) + T(uv + dir * .5));
   float lB = lu(B);
   vec3 c = (lB < lMin || lB > lMax) ? A : B;
+  // still water mirrors what stands over it: follow the reflected ray through the picture until something is in its way
+  float wet = 1. - texture(uTex, uv).a;
+  if (wet > .02) {
+    vec4 wp = uInvVP * vec4(uv * 2. - 1., texture(uDepth, uv).r * 2. - 1., 1.); vec3 W = wp.xyz / wp.w, V = normalize(W - uCam);
+    vec2 rp = vec2(noise(W.xz * vec2(1.6, 4.5) + uTime * vec2(.4, .25)), noise(W.xz * vec2(2.1, 3.7) - uTime * vec2(.3, .4) + 7.)) - .5;
+    vec3 R = reflect(V, normalize(vec3(rp.x * .055, 1., rp.y * .03))); R.y = abs(R.y);
+    float s = .18, prev = 0.; bool hit = false; vec2 at = uv;
+    for (int i = 0; i < 26; i++) {
+      vec4 q = uVP * vec4(W + R * s, 1.); vec2 qu = q.xy / q.w * .5 + .5; if (q.w < .1 || qu.y > .995 || qu.x < .002 || qu.x > .998) break;
+      float over = q.w - dist(qu);
+      if (over > 0. && over < .5 + s * .28) { float a = prev, b = s; for (int j = 0; j < 5; j++) { float m = (a + b) * .5; vec4 r = uVP * vec4(W + R * m, 1.); vec2 ru = r.xy / r.w * .5 + .5; if (r.w - dist(ru) > 0.) { b = m; at = ru; } else a = m; } if (at != uv) { hit = true; } break; }
+      prev = s; s += .16 + s * .17;
+    }
+    if (hit && texture(uTex, at).a > .98) { float edge = smoothstep(0., .06, at.x) * smoothstep(1., .94, at.x) * smoothstep(1., .9, at.y); c = mix(c, T(at) * vec3(.80, .90, .96), wet * edge); }
+  }
   // depth blur: the near foreground and the far distance go soft, Clawd's plane stays sharp
   float k = coc(dist(uv)) * uDof;
   if (k > .02) {
@@ -1414,12 +1590,8 @@ void main() {
   }
   // at dusk what lies behind Clawd darkens a little round him, so he stands out from the glow
   if (uHold.w > .001) { vec2 hd = (uv - uHold.xy) * vec2(uRes.x / uRes.y, 1.); float hk = exp(-dot(hd, hd) / (uHold.z * uHold.z)) * smoothstep(uFocus + .4, uFocus + 2.5, dist(uv)); c *= 1. - uHold.w * hk * vec3(1., .8, .55); }
-  // bloom: a tight glow and a wide one
-  vec3 bl = vec3(0.), bw = vec3(0.);
-  for (int i = 0; i < 12; i++) { float an = float(i) * 2.39996; vec2 dd = vec2(cos(an), sin(an));
-    float r1 = (2. + float(i) * 1.4) * 1.6, r2 = (8. + float(i) * 5.) * 1.6;
-    bl += max(T(uv + dd * r1 * px) - .62, 0.); bw += max(T(uv + dd * r2 * px) - .58, 0.); }
-  c += (bl / 12. * 1.3 + bw / 12. * .8) * uBloom;
+  // bloom: a tight glow and a wide one, blurred beforehand at a quarter and an eighth of the size (SH.bright, SH.blur; draw.js)
+  c += (texture(uBloomA, uv).rgb * .43 + texture(uBloomB, uv).rgb * .30) * uBloom;
   // grade: gain, lifted shadows, saturation, a gentle painted grain, soft vignette
   c = c * uGain + uLift;
   float l = lu(c); c = mix(vec3(l), c, uSat);

@@ -625,3 +625,10 @@ Entry format:
 - did: `look-test/eye.js` (the engine and `walk/draw.js` on real WebGL2 without the page: stills, sheets, videos, and `measure`: how much of Clawd is hidden and how far his colour is from what's around him). Camera ahead of falls and glides, wider on a long drop, Down looks over an edge; `g.blink` puts him back after a fall, clear of the lip (`footing()`; `P.footY` is now the camera's last footing, `P.safeX/Y` only the place to come back to); foreground trunks dissolve near the middle; Clawd deeper at dusk with a shade behind him (`uWarm`, `uHold`); the deep brighter; stones in the bank.
 - checked: every act's scripted run still gets home; he stays between 24 and 83% of the picture's height (was up to 96%); hidden in none of 114 looks, faint in 2 (was 42 of 424); the world search unchanged (58 of 58 wisps, home from every place); the page coming back from the gorge in 0.6 s, 0.7 tiles or more clear of the edge.
 - not checked: how the new camera feels; a person has to say.
+
+## 2026-12-23 — The sea, the lighthouse, the lake and the Hollow drawn properly (next stretch, milestone 3)
+
+- did: engine builders `rockMass()` (one displaced, layered block), `crag()`, `waterSheet()` (material 16: waves, sky, moon path, foam), `bigShroom()`, `cottage()`; a level's `sea`, `openSea`, `critters` (gulls, fish, moths) and `grass: true` on a slab; `glow(spr, { bar })` for shafts of light. `walk/draw.js`: bloom as separate passes at a quarter and an eighth of the size (`SH.bright`, `SH.blur`), and water mirrors the picture (a ray march in the post pass; water writes how much into the scene's alpha). Lighthouse, Mirror Lake and the Hollow redrawn with them.
+- changed: `render-walk25d.py` can't draw the walk's glow any more (it knows one post pass); `eye.js` draws the walk now. The script still draws the older pages.
+- checked: `check-real-page.js` all passed (15 addresses, 18 room changes, 62 MB on the card, Clawd hidden in 0 of 114 looks and faint in 1); `ONLY=lighthouse` and `ONLY=mirror-lake` all passed.
+- not checked: how much the water and the mirror cost on a real graphics card (the play report will say).
