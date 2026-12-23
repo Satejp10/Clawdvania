@@ -168,6 +168,10 @@ the three acts as rooms of one world (`look-test/walk/world.js`); `?level=<key>`
   reachable; home is reachable from every place in every state; and no place past the gorge or the hanging
   wall is reached before its key.
 
+**The map** (2026-12-23, draft PR on `claude/world-map`): Q opens the valley drawn from the level data, rooms
+revealed as seen, the orange dot for Clawd, benches and the cottage, exits and the lines between rooms, shortcuts
+shut or open, wisps per room. No mapmaker or quill (Hollow Knight's way of earning the map): it fills in as he walks.
+
 **Placeholder or rough:**
 - In the world, the old act gardens are the "east garden" and the "back garden": their cottages are gone
   and their own ending rules are off. Each act on its own still starts at its cottage as before.

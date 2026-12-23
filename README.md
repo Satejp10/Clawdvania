@@ -20,7 +20,7 @@ The main page plays the three acts as **one valley joined at the cottage**: walk
 - **[Act 2: the Old Oak](https://satejp10.github.io/Clawdvania/?level=old-oak)**: climb the oak for the leaf glide, cross the gorge, and lower the drawbridge home.
 - **[Act 3: the Hollow and Mirror Lake](https://satejp10.github.io/Clawdvania/?level=mirror-lake)**: glide to an island to learn to swim, swim under the rock wall, and drop the root ladder home.
 
-Arrows or A and D move, Space jumps (again in the air for the double jump), hold into a wall to cling, Down drops through a bridge, sits on a bench, and goes through a door or the back gate. Press **Tab** for the Acts menu: the valley, or any act on its own; your abilities, opened shortcuts and wisps are kept in the browser. Built for a computer for now, and still untested on phones. The code is in [`look-test/walk/`](look-test/walk/), and [`ENGINE.md`](look-test/walk/ENGINE.md) says how to add a level, an ability, a look or an animation.
+Arrows or A and D move, Space jumps (again in the air for the double jump), hold into a wall to cling, Down drops through a bridge, sits on a bench, and goes through a door or the back gate. Press **Q** for the map of the valley, **Tab** for the Acts menu: the valley, or any act on its own; your abilities, opened shortcuts and wisps are kept in the browser. Built for a computer for now, and still untested on phones. The code is in [`look-test/walk/`](look-test/walk/), and [`ENGINE.md`](look-test/walk/ENGINE.md) says how to add a level, an ability, a look or an animation.
 
 ## The 2D version (v0.5)
 

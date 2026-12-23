@@ -590,3 +590,10 @@ Entry format:
 - tools: `walk-search.js` searches can be resumed from new places, and `exploreWorld()` searches the whole world from the start in every state of keys and gates a player can reach, sharing a room's search between states that are the same for it. `check-walk25d.js` adds world:reach, world:softlock and world:keys, and page checks for the room switches. `render-world.js` and `render-world.sh` record the joins as one video (`review/world/`).
 - checked: the world search: 20 room states, about 32,000 places; the cottage door, both keys, both levers, every exit and all 44 wisps reachable; home reachable from every place in every state; nothing past the gorge before the glide or past the hanging wall before swimming.
 - not checked: a real browser (none here runs WebGL2), the fade and hint on a real page, the save across a real reload.
+
+## 2026-12-23 — The map of the valley (milestone 2)
+
+- asked: the 24-hour plan's second step, a map drawn from the level data (rooms seen, current position, bench), opened from a key and the Tab menu.
+- did: `look-test/walk/map.js` (Canvas 2D, no engine): every room's ground, rocks, ledges, water, gates, bench and exits from its level data, placed by `map` in `world.js`, revealed as Clawd sees it (bins of two tiles, saved); his position, the cottage, the rest point, the lines between rooms, shortcuts shut or open, wisps found per room. Heights drawn 1.7 times taller, since the valley is wide and shallow. Q, Esc, a Map button and the Tab menu open it; the game waits under it. `look-test/map-preview.js` and `.py` draw it without a browser (a stand-in canvas painted with Pillow) for reviews: `review/map/`.
+- checked: `check-walk25d.js` page check: Q opens it, the game waits, Q closes it, what he saw is saved; a map check draws every room seen and finds every room's name.
+- not checked: the map in a real browser.
