@@ -1,0 +1,81 @@
+// Checks the real page on a real WebGL2 context, in Node (look-test/real-page.js says how, and what it needs):
+//
+//   DEPS=/tmp/clawd-deps xvfb-run -a node look-test/check-real-page.js          all of it, four at a time, about a minute
+//   DEPS=/tmp/clawd-deps xvfb-run -a node look-test/check-real-page.js keys     one of them
+//
+// It proves that the page starts, plays, changes rooms, saves and comes back without a script error, a shader error or
+// a WebGL error. It doesn't prove a frame rate, a sound or how it feels: those need a browser and a person.
+'use strict';
+const { spawn } = require('child_process'), path = require('path');
+const T = {};
+const need = (ok, msg) => { if (!ok) throw new Error(msg); };
+const lib = () => require('./real-page.js');
+const open = (o) => lib().openPage(Object.assign({ width: 256, height: 144 }, o));
+const clean = (pg) => { need(!pg.errors.length, 'script error: ' + (pg.errors[0] && pg.errors[0].stack)); need(!pg.glErrors.length, 'WebGL error: ' + JSON.stringify(pg.glErrors.slice(0, 3))); };
+const G = (pg) => pg.page().game;
+// puts him somewhere standing still (x is his centre)
+function put(pg, x, y) { const g = G(pg), P = g.p; if (g.mode === 'title') { pg.tap('KeyD', 2); pg.run(3); } g.mode = 'play'; P.x = P.px = P.safeX = x - 7 / 16; P.y = P.py = P.safeY = y; P.vx = P.vy = 0; P.grounded = true; pg.run(2); }
+// whether the picture has something on it, and Clawd's coral where he should be
+function picture(pg) { const p = pg.pixels(); let lit = 0, coral = 0; const n = p.w * p.h; for (let i = 0; i < p.data.length; i += 4) { const r = p.data[i], g = p.data[i + 1], b = p.data[i + 2]; if (r + g + b > 60) lit++; if (r > 150 && r > g * 1.2 && r > b * 1.15) coral++; } return { lit: lit / n, coral }; }
+
+const ADDRESSES = ['', '?room=old-oak&has=glide', '?room=mirror-lake&entry=west', '?q=low', '?look=dusk', '?look=BLUE', '?look=x', '?mute=1', '?level=test-room', '?level=old-oak', '?level=mirror-lake&has=glide,swim&open=all', '?level=lighthouse', '?room=lighthouse&has=glide,light', '?fresh=1', '?worker=0&q=low'];
+for (const half of [0, 1, 2]) T['address' + half] = () => {
+  const mine = ADDRESSES.filter((_, i) => i % 3 === half);
+  for (const search of mine) { const pg = open({ search }); pg.settle(); pg.key('ArrowRight'); pg.run(7, 180); pg.tap('Space', 2); pg.run(3, 100); pg.keyup('ArrowRight'); pg.run(1);
+    clean(pg); const p = picture(pg); need(p.lit > 0.15, search + ': the picture is nearly black (' + (p.lit * 100).toFixed(0) + '% lit)'); need(G(pg).mode === 'play', search + ': a key did not start it'); need(pg.log.sounds > 3, search + ': no sound started'); pg.close(); }
+  return mine.length + ' addresses start, play and draw: ' + mine.map((a) => a || '(main)').join(' ');
+};
+T.keys = () => {
+  const pg = open({ search: '?room=old-oak&q=low&fresh=1' }), out = []; pg.settle(); pg.run(2); pg.blind = true; const x = () => G(pg).p.x;
+  put(pg, 8, 4); pg.key('ArrowRight'); pg.run(10); pg.win.dispatchEvent(new pg.win.Event('blur')); pg.run(25); let a = x(); pg.run(30); need(x() - a < 0.02, 'he runs on after the window loses the focus'); pg.keyup('ArrowRight'); out.push('stops when the window loses the focus');
+  for (const c of ['KeyR', 'KeyL', 'KeyF', 'KeyD', 'KeyS']) need(!pg.key(c, { ctrlKey: true }).defaultPrevented, 'Ctrl+' + c + ' is swallowed'); out.push('Ctrl keys left to the browser');
+  need(pg.key('Space').defaultPrevented, 'Space would scroll the page'); pg.keyup('Space'); pg.run(60);
+  put(pg, 6, 4); pg.key('ArrowRight'); pg.key('KeyD'); pg.run(10); pg.keyup('KeyD'); a = x(); pg.run(20); need(x() - a > 1.5, 'letting go of D stopped him while Right was down'); pg.keyup('ArrowRight'); pg.run(40); out.push('two keys for one move');
+  const top = (n) => { put(pg, 8, 4); let m = 0; pg.key('Space'); for (let i = 0; i < n; i++) { pg.frame(); m = Math.max(m, G(pg).p.y); } pg.keyup('Space'); for (let i = 0; i < 60; i++) { pg.frame(); m = Math.max(m, G(pg).p.y); } return m - 4; };
+  const tap = top(0), hop = top(3), full = top(40); need(tap < 1.2 && hop < 2 && full > 3, 'jump heights ' + [tap, hop, full].map((v) => v.toFixed(2))); out.push('tap, hop and full jump ' + [tap, hop, full].map((v) => v.toFixed(1)).join(', '));
+  // the same jump at other frame rates (30, 144 and 240 a second) goes as high
+  for (const hz of [30, 144, 240]) { put(pg, 8, 4); let m = 0; pg.key('Space'); for (let t = 0; t < 0.6; t += 1 / hz) { pg.frame(1000 / hz); m = Math.max(m, G(pg).p.y); } pg.keyup('Space'); pg.run(40); need(Math.abs(m - 4 - full) < 0.15, hz + ' Hz: a full jump is ' + (m - 4).toFixed(2) + ', not ' + full.toFixed(2)); } out.push('same jump at 30, 60, 144 and 240 Hz');
+  // the mouse: walk to the pointer and stop; right button jumps; keys while the menu is open do nothing
+  put(pg, 8, 4); pg.pointer('pointerdown', 220, 90, 1); pg.run(40); need(x() > 9.5, 'the mouse did not walk him: x ' + x().toFixed(1)); pg.pointer('pointermove', 118, 90, 1); pg.run(90); a = x(); pg.run(10); need(Math.abs(x() - a) < 0.05, 'he does not stop under the pointer'); pg.pointer('pointerdown', 118, 90, 3); pg.run(6); need(!G(pg).p.grounded, 'the right button did not jump'); pg.pointer('pointerup', 118, 90, 0); pg.run(60); out.push('mouse walks and jumps');
+  pg.key('Tab'); pg.run(2); const y = G(pg).p.y; pg.key('Space'); pg.run(10); pg.keyup('Space'); pg.key('Tab'); pg.run(4); need(Math.abs(G(pg).p.y - y) < 0.01, 'a jump pressed under the menu happened when it closed'); out.push('nothing leaks through the menu');
+  // a gamepad
+  const pad = { connected: true, axes: [1, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) }; pg.win.navigator.getGamepads = () => [pad]; put(pg, 8, 4); a = x(); pg.run(20); need(x() - a > 1, 'the gamepad stick did not walk him'); pad.axes[0] = 0; pad.buttons[0].pressed = true; pg.run(4); need(!G(pg).p.grounded, 'the gamepad A did not jump'); pad.buttons[0].pressed = false; pg.run(50); out.push('gamepad');
+  clean(pg); pg.close(); return out.join('; ');
+};
+T.rooms = () => {
+  const pg = open({ workerMs: 400, search: '?q=low&fresh=1' }); pg.settle(); pg.tap('KeyD'); const seen = []; pg.blind = true;
+  const go = (room, entry) => { const t0 = pg.t; pg.page().goThrough({ to: [room, entry] }); let n = 0; do { pg.frame(); n++; need(n < 600, 'never got to ' + room); } while (pg.page().room !== room || pg.page().busy()); return pg.t - t0; };
+  pg.run(30, 100); for (const [r, e] of [['old-oak', 'west'], ['lighthouse', 'west'], ['old-oak', 'east'], ['walk-home', 'east'], ['mirror-lake', 'west'], ['walk-home', 'gate']]) { seen.push(go(r, e)); pg.run(12, 100); }
+  const m0 = JSON.stringify(Object.assign({}, pg.live, { bytes: 0 })), b0 = pg.live.bytes;
+  for (let k = 0; k < 2; k++) for (const [r, e] of [['old-oak', 'west'], ['lighthouse', 'west'], ['old-oak', 'east'], ['walk-home', 'east'], ['mirror-lake', 'west'], ['walk-home', 'gate']]) { seen.push(go(r, e)); pg.run(4, 100); }
+  need(JSON.stringify(Object.assign({}, pg.live, { bytes: 0 })) === m0 && Math.abs(pg.live.bytes - b0) < 2e6, 'the graphics card holds more after every round: ' + m0 + ' then ' + JSON.stringify(pg.live));
+  need(Math.max(...seen) < 420, 'a room change took ' + Math.max(...seen).toFixed(0) + ' ms: the next room was not ready'); clean(pg); pg.close();
+  return `18 room changes, ${Math.min(...seen).toFixed(0)} to ${Math.max(...seen).toFixed(0)} ms of black each (the fade itself), ${(b0 / 1e6).toFixed(0)} MB on the card and no more after two more rounds`;
+};
+T.save = () => {
+  const store = () => { const o = {}, ls = pg.win.localStorage; for (let i = 0; i < ls.length; i++) o[ls.key(i)] = ls.getItem(ls.key(i)); return o; };
+  let pg = open({ search: '?q=low&room=old-oak' }); pg.blind = true; pg.settle(); pg.tap('KeyD'); put(pg, 16, 6); G(pg).p.grounded = false; pg.run(3); put(pg, 16, 4); pg.tap('ArrowDown'); pg.run(10); need(G(pg).a.sitting, 'Down on the bench did not sit');
+  G(pg).p.x = 30.6; G(pg).p.y = 24.5; G(pg).a.sitting = false; pg.run(4); need(G(pg).has.glide, 'he did not get the glide'); pg.run(200); pg.key('KeyQ'); pg.run(3); need(pg.page().mapOpen(), 'Q did not open the map'); pg.key('Escape'); pg.run(3); need(!pg.page().mapOpen(), 'Esc did not close the map');
+  const s = store(); pg.close(); pg = open({ search: '?q=low', save: s }); pg.blind = true; pg.settle(); pg.run(3);
+  need(pg.page().room === 'old-oak', 'after a reload he is in ' + pg.page().room + ', not at the bench he sat on'); need(Math.abs(G(pg).p.x + 7 / 16 - 16) < 0.5, 'after a reload he is not at the bench'); need(G(pg).has.glide, 'the glide was lost in a reload'); need(G(pg).count === 1 && (G(pg).wisps[0].got >= 0), 'the wisp was lost in a reload'); need(pg.page().seenSets['old-oak'].size > 5, 'the map forgot the room');
+  pg.tap('KeyD'); pg.run(3); pg.key('Tab'); pg.run(3); const btn = pg.doc.querySelector('#mCopy'); need(btn, 'the menu has no report button'); btn.click(); pg.run(2);
+  const r = pg.page().reportText(); need(/The Old Oak: [\d.]+ ms average/.test(r) && /1 of \d+ wisps/.test(r), 'the report says nothing about the room: ' + r); pg.key('Tab'); clean(pg); pg.close();
+  return 'a wisp, the glide, the bench and the map come back after a reload; the report covers rooms from before it';
+};
+T.recover = async () => {
+  const pg = open({ search: '?q=low&fresh=1' }), wait = () => new Promise((f) => setTimeout(f, 30)); pg.settle(); pg.tap('KeyD'); pg.run(4); need(picture(pg).lit > 0.15, 'nearly black before anything happened');
+  const x = pg.gl.getExtension('WEBGL_lose_context'); x.loseContext(); await wait(); need(pg.gl.isContextLost(), 'the context was not lost'); pg.checkGL = false; pg.run(3); need(pg.doc.getElementById('busy').style.display === 'flex', 'nothing said that the picture was gone');
+  x.restoreContext(); await wait(); need(!pg.gl.isContextLost(), 'the context did not come back'); while (pg.gl.getError()); pg.checkGL = true; pg.settle(); pg.run(3); clean(pg); need(picture(pg).lit > 0.15, 'black after the context came back'); pg.blind = true;
+  Object.defineProperty(pg.doc, 'hidden', { value: true, configurable: true }); pg.key('ArrowRight'); pg.run(5); pg.doc.dispatchEvent(new pg.win.Event('visibilitychange')); need(pg.log.ac.state === 'suspended', 'a hidden tab still plays sound'); const p = G(pg).p.x; pg.run(40); need(G(pg).p.x - p < 0.6, 'he runs on in a hidden tab');
+  Object.defineProperty(pg.doc, 'hidden', { value: false, configurable: true }); pg.doc.dispatchEvent(new pg.win.Event('visibilitychange')); need(pg.log.ac.state === 'running', 'the sound did not come back'); clean(pg); pg.close();
+  const q = open({ search: '', noWebGL2: true }); need(/no WebGL2/.test(q.doc.getElementById('busy').textContent), 'no word about WebGL2'); q.close();
+  return 'a lost graphics context comes back with its picture; a hidden tab goes quiet and lets go of the keys; no WebGL2 says so';
+};
+
+if (process.argv[2] && T[process.argv[2]]) { Promise.resolve().then(T[process.argv[2]]).then((m) => { console.log('PASS ' + process.argv[2].padEnd(12) + m); process.exit(0); }).catch((e) => { console.log('FAIL ' + process.argv[2].padEnd(12) + e.message + (process.env.TRACE ? '\n' + e.stack : '')); process.exit(1); }); }
+else {
+  const names = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(T); let next = 0, failed = 0, live = 0;
+  const go = () => { while (live < 4 && next < names.length) { const n = names[next++]; live++; let out = ''; const p = spawn(process.execPath, [__filename, n], { stdio: ['ignore', 'pipe', 'pipe'] }); p.stdout.on('data', (d) => { out += d; }); p.stderr.on('data', (d) => { out += d; });
+    p.on('close', (c) => { live--; if (c) failed++; process.stdout.write(out || 'FAIL ' + n + ' (no answer)\n'); if (!live && next >= names.length) { console.log(failed ? failed + ' failed' : 'all passed'); process.exit(failed ? 1 : 0); } go(); }); } };
+  go();
+}

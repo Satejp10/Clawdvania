@@ -22,8 +22,8 @@ if (process.argv[2] === 'page') {
   const h = fs.readFileSync(path.join(__dirname, PAGE), 'utf8');
   const s = [...h.matchAll(/<script src="([^"]+)"><\/script>/g)].map((m) => fs.readFileSync(path.join(path.dirname(path.join(__dirname, PAGE)), m[1]), 'utf8')).join('\n;\n');
   const listeners = {};
-  const el = () => ({ style: {}, dataset: {}, getContext: () => gl, classList: { toggle() {}, add() {}, remove() {} }, addEventListener() {}, querySelector: () => el(), appendChild() {}, parentNode: null, getBoundingClientRect: () => ({ left: 0, top: 0, width: 1280, height: 720 }), textContent: '', value: '' });
-  const els = {}; const document = { getElementById: (id) => (els[id] = els[id] || el()), querySelectorAll: () => [], querySelector: () => el(), createElement: () => el(), body: el() };
+  const el = () => ({ style: {}, dataset: {}, getContext: () => gl, classList: { toggle() {}, add() {}, remove() {} }, addEventListener() {}, querySelector: () => el(), appendChild() {}, insertBefore() {}, blur() {}, parentNode: null, getBoundingClientRect: () => ({ left: 0, top: 0, width: 1280, height: 720 }), textContent: '', value: '' });
+  const els = {}; const document = { getElementById: (id) => (els[id] = els[id] || el()), querySelectorAll: () => [], querySelector: () => el(), createElement: () => el(), body: el(), addEventListener() {} };
   let Cn = 0x1000; const stats = {}; const consts = {};
   const gl = new Proxy({}, { get(t, k) {
     if (typeof k !== 'string') return undefined;
@@ -85,7 +85,7 @@ if (process.argv[2] === 'page') {
   // the world: walking off the east end of the walk home leads into the Old Oak's room, and back west leads home;
   // Down at the back gate leads to the Hollow; a wisp found in a room stays found when he comes back
   if (pg && pg.inWorld && !/room=/.test(process.argv[3] || '')) {
-    const flush = () => { for (let k = 0; k < 5; k++) { while (timeouts.length) timeouts.shift()(); tick(2); } };
+    const flush = () => { for (let k = 0; k < 9; k++) { while (timeouts.length) timeouts.shift()(); tick(2); } };
     const put = (x, y) => { const g = pg.game, P = g.p; g.mode = 'play'; P.x = P.px = P.safeX = x - 7 / 16; P.y = P.py = P.safeY = y; P.vx = P.vy = 0; P.grounded = true; };
     const walk = (code, n) => { fire('keydown', { code }); tick(n); fire('keyup', { code }); flush(); };
     if (pg.room !== 'walk-home') throw new Error('world: starts in ' + pg.room);
@@ -206,8 +206,8 @@ for (const key of ['old-oak', 'mirror-lake', 'lighthouse']) {
 //                   door, both keys, both levers, every exit and every wisp of every room
 //   world:softlock  from every place in every room, in every one of those states, the cottage door is still reachable
 //   world:keys      in a state without a room's key, no place past that room's lock is reached (the key comes first)
-if (!process.env.ONLY || process.env.ONLY === 'world') {
-  const t0 = Date.now(), Wd = S.exploreWorld({ log: process.env.VERBOSE ? (m) => console.log('   ' + m) : undefined });
+async function world() {
+  const t0 = Date.now(), Wd = await S.exploreWorld({ log: process.env.VERBOSE ? (m) => console.log('   ' + m) : undefined });
   const rooms = Object.keys(Wd.WD.rooms), missW = [], missKeys = [], missExits = [];
   for (const r of rooms) { const E = Wd.eng(r), got = Wd.wisps.get(r) || new Set(); E.WISPS.forEach((w, i) => { if (!got.has(i)) missW.push(r + ' ' + w.join(',')); });
     for (const pk of E.PICKUPS) if (!Wd.keysGot.has('ability:' + pk.ability)) missKeys.push(pk.ability);
@@ -228,12 +228,16 @@ if (!process.env.ONLY || process.env.ONLY === 'world') {
   report(!early.length, 'world:keys', early.length ? early.length + ' places past a lock before its key, e.g. ' + early.slice(0, 5).join('; ') : `no place past the gorge before the glide, past the hanging wall before swimming, or over the sea before the light; ${((Date.now() - t0) / 1000).toFixed(0)} s`);
 }
 // ---- the scripted run ----
-{
+function scripted() {
   const route = path.join(__dirname, '..', '.claude/context/review/walk-25d/route.json');
   if (fs.existsSync(route)) {
     try { const out = execFileSync(process.execPath, [path.join(__dirname, 'render-walk25d.js'), 'check'], { encoding: 'utf8' }).trim().split('\n').pop(); report(true, 'route', out); }
     catch (e) { report(false, 'route', (e.stdout || '').trim().split('\n').pop() || e.message); }
   } else console.log('skip route    no route.json yet (node look-test/render-walk25d.js plan)');
 }
-console.log(failed ? failed + ' failed' : 'all passed');
-process.exit(failed ? 1 : 0);
+(async () => {
+  if (!process.env.ONLY || process.env.ONLY === 'world') await world();
+  scripted();
+  console.log(failed ? failed + ' failed' : 'all passed');
+  process.exit(failed ? 1 : 0);
+})();

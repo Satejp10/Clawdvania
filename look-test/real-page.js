@@ -16,8 +16,8 @@
 //   const pg = openPage({ search: '?room=old-oak', width: 640, height: 360 });
 //   pg.key('ArrowRight'); pg.run(120); pg.keyup('ArrowRight'); pg.shot('/tmp/a.jpg');
 'use strict';
-const fs = require('fs'), path = require('path'), { createRequire } = require('module');
-const DEPS = process.env.DEPS || path.join(__dirname, '..', 'node_modules', '..');
+const fs = require('fs'), path = require('path'), vm = require('vm'), { createRequire } = require('module');
+const DEPS = process.env.DEPS || '/tmp/clawd-deps';
 const need = createRequire(path.join(path.resolve(DEPS), 'package.json'));
 let createGL, JSDOM, Canvas;
 try { const g = need('gl'); createGL = g.default || g; JSDOM = need('jsdom').JSDOM; Canvas = need('@napi-rs/canvas'); }
@@ -41,10 +41,10 @@ function fakeAudio(log) {
 function openPage(opts = {}) {
   const page = opts.page || 'index.html', file = path.join(ROOT, page), W = opts.width || 640, H = opts.height || 360;
   let html = fs.readFileSync(file, 'utf8'); const srcs = [];
-  html = html.replace(/<script src="([^"]+)"><\/script>/g, (_, s) => { srcs.push(s); return ''; });
+  for (const m of html.matchAll(/<script src="([^"]+)"><\/script>/g)) srcs.push(m[1]);        // jsdom leaves them alone; they're run below, in order
   const dom = new JSDOM(html, { url: 'https://clawdvania.test/' + (opts.search || ''), runScripts: 'outside-only', pretendToBeVisual: false });
   const win = dom.window, doc = win.document;
-  const P = { win, doc, dom, W, H, errors: [], glErrors: [], frames: 0, t: 1000, gl: null, log: { sounds: 0, contexts: 0, now: () => P.t }, stats: {} };
+  const P = { win, doc, dom, W, H, checkGL: opts.checkGL !== false, blind: false, errors: [], glErrors: [], frames: 0, t: 1000, gl: null, log: { sounds: 0, contexts: 0, now: () => P.t }, stats: {} };
   // ---- time: a clock the harness moves, one queue of timers and one of animation frames ----
   let timers = [], rafs = [], nid = 1;
   win.performance.now = () => P.t; win.Date.now = () => 1.7e12 + P.t;
@@ -56,6 +56,13 @@ function openPage(opts = {}) {
   // ---- the page's surroundings ----
   win.matchMedia = () => ({ matches: !!opts.touch, addEventListener() {} }); win.devicePixelRatio = opts.dpr || 1;
   win.AudioContext = fakeAudio(P.log); win.navigator.clipboard = undefined;
+  // the worker that builds rooms runs here too, in its own context; its answers arrive a few frames later
+  if (opts.worker !== false) win.Worker = class { constructor(url) {
+    const fileOf = (u) => path.join(ROOT, new URL(u, win.location.href).pathname), box = { console, setTimeout }; box.self = box; box.globalThis = box; vm.createContext(box); this.box = box; P.workers = (P.workers || 0) + 1;
+    box.importScripts = (...us) => us.forEach((u) => vm.runInContext(fs.readFileSync(fileOf(u), 'utf8'), box, { filename: u }));
+    box.postMessage = (d) => win.setTimeout(() => this.onmessage && this.onmessage({ data: d }), opts.workerMs === undefined ? 200 : opts.workerMs);
+    vm.runInContext(fs.readFileSync(fileOf(url), 'utf8'), box, { filename: url }); }
+    postMessage(d) { win.setTimeout(() => this.box.onmessage({ data: d }), 0); } terminate() {} };
   if (opts.save) for (const k in opts.save) win.localStorage.setItem(k, opts.save[k]);
   if (opts.setup) opts.setup(win, P);
   win.Element.prototype.getBoundingClientRect = function () { return { left: 0, top: 0, right: P.W, bottom: P.H, width: P.W, height: P.H, x: 0, y: 0 }; };
@@ -68,6 +75,8 @@ function openPage(opts = {}) {
     if (!glOf.has(el)) {
       const gl = createGL(16, 16, Object.assign({}, attrs), Object.assign({ contextType: 'webgl2' }, process.env.BACKEND ? { backend: process.env.BACKEND } : {}));
       for (const k of ['width', 'height']) Object.defineProperty(el, k, { get: () => gl.canvas[k], set: (x) => { gl.canvas[k] = x; } });
+      // the system taking the graphics context away, and giving it back, reach the page as in a browser
+      for (const t of ['webglcontextlost', 'webglcontextrestored']) if (gl.canvas.addEventListener) gl.canvas.addEventListener(t, (e) => { const c = new win.Event(t, { cancelable: true }); el.dispatchEvent(c); if (c.defaultPrevented) e.preventDefault(); });
       glOf.set(el, gl); P.gl = gl; P.view = el; watch(gl, P);
     }
     return glOf.get(el);
@@ -75,7 +84,7 @@ function openPage(opts = {}) {
   for (const s of srcs) win.eval(fs.readFileSync(path.join(path.dirname(file), s), 'utf8') + '\n//# sourceURL=' + s);
   // ---- driving it ----
   P.frame = (ms) => { P.t += ms === undefined ? 1000 / 60 : ms; runTimers(); const r = rafs; rafs = []; r.forEach((f) => guard(f, P.t)); P.frames++;
-    if (P.gl && (opts.checkGL === undefined || opts.checkGL) ) { let e; while ((e = P.gl.getError())) P.glErrors.push({ frame: P.frames, code: '0x' + e.toString(16) }); } };
+    if (P.gl && P.checkGL) { let e; while ((e = P.gl.getError())) P.glErrors.push({ frame: P.frames, code: '0x' + e.toString(16) }); } };
   P.run = (n, ms) => { for (let i = 0; i < n; i++) P.frame(ms); return P; };
   const ev = (type, code, more) => { const e = new win.KeyboardEvent(type, Object.assign({ code, key: code.replace(/^Key/, '').toLowerCase(), bubbles: true, cancelable: true }, more)); win.document.body.dispatchEvent(e); return e; };
   P.key = (code, more) => ev('keydown', code, more); P.keyup = (code, more) => ev('keyup', code, more);
@@ -105,8 +114,9 @@ function watch(gl, P) {
   gl.bindBuffer = (t, b) => { bound[t] = b; return bb(t, b); };
   gl.bufferData = (t, d, u) => { const b = bound[t], n = typeof d === 'number' ? d : d.byteLength; live.bytes += n - (size.get(b) || 0); size.set(b, n); return bd(t, d, u); };
   const de = gl.drawElements.bind(gl), da = gl.drawArrays.bind(gl);
-  gl.drawElements = (m, n, t, o) => { P.draws.calls++; P.draws.tris += n / 3; return de(m, n, t, o); };
-  gl.drawArrays = (m, f, n) => { P.draws.calls++; P.draws.tris += n / 3; return da(m, f, n); };
+  // P.blind: skip the drawing itself (it runs on the CPU here), for checks that only look at the game
+  gl.drawElements = (m, n, t, o) => { if (P.blind) return; P.draws.calls++; P.draws.tris += n / 3; return de(m, n, t, o); };
+  gl.drawArrays = (m, f, n) => { if (P.blind) return; P.draws.calls++; P.draws.tris += n / 3; return da(m, f, n); };
 }
 const plain = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
 function overlay(x, w, h, P) {

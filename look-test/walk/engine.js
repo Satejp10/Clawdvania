@@ -100,10 +100,15 @@ const segAt = (x) => regionAt(x).id;
 const growth = (x) => regionAt(x).growth ?? 1;
 const vistaK = LV.vistaK || (() => 0);                       // where the back falls away into a view (0..1)
 const blueAt = (x) => sstep(LV.lookBlend[0], LV.lookBlend[1], x);   // 0 = the first look, 1 = the second
+// the solid rock that never changes, as one bit per tile (gates and ghost blocks are looked up as they stand now)
+const GY0 = Math.floor(Math.min(...TOP)) - 2, GY1 = Math.ceil(Math.max(...TOP, ...SLABS.map((s) => s.y1))) + 1, GRID = new Uint8Array(W * (GY1 - GY0));
+for (let cx = 0; cx < W; cx++) for (let cy = GY0; cy < GY1; cy++) if (cy < TOP[cx] || SLABS.some((s) => !s.needs && cx >= s.x0 && cx < s.x1 && cy >= s.y0 && cy < s.y1)) GRID[(cy - GY0) * W + cx] = 1;
+const GHOSTS = SLABS.filter((s) => s.needs);
 function solidAt(cx, cy) {
   if (cx < 0 || cx >= W) return true;
-  if (cy < TOP[cx]) return true;
-  for (const s of SLABS) if (cx >= s.x0 && cx < s.x1 && cy >= s.y0 && cy < s.y1 && (!s.needs || HAS[s.needs])) return true;
+  if (cy < GY0) return true;
+  if (cy < GY1 && GRID[(cy - GY0) * W + cx]) return true;
+  for (const s of GHOSTS) if (HAS[s.needs] && cx >= s.x0 && cx < s.x1 && cy >= s.y0 && cy < s.y1) return true;
   for (const gt of GATES) for (const r of (OPEN[gt.id] ? gt.open : gt.closed) || []) if (cx >= r[0] && cx < r[1] && cy >= r[2] && cy < r[3]) return true;
   return false;
 }
@@ -249,19 +254,21 @@ function step(g, inp) {
     if (!(WATER.length && !g.has.swim && waterAt(P.x + TU.w / 2, P.y + 0.15))) { P.safeX = P.x; P.safeY = P.y; }   // never a safe spot under water he can't swim in
   }
   P.land = Math.max(0, P.land - DT * 5); P.squash = Math.max(0, P.squash - DT * 5);
-  if (P.y < KILL_Y) { P.x = P.safeX; P.y = P.safeY; P.vx = P.vy = 0; }
-  if (WATER.length && !g.has.swim && g.mode === 'play' && waterAt(P.x + TU.w / 2, P.y + 0.15)) { P.x = P.safeX; P.y = P.safeY; P.vx = P.vy = 0; P.wet = null; }   // can't swim yet: back to the shore
+  if (P.y < KILL_Y) { g.events.push({ k: 'fall', x: P.x, y: P.safeY }); P.x = P.safeX; P.y = P.safeY; P.vx = P.vy = 0; }
+  if (WATER.length && !g.has.swim && g.mode === 'play' && waterAt(P.x + TU.w / 2, P.y + 0.15)) { g.events.push({ k: 'fall', x: P.x, y: P.safeY }); P.x = P.safeX; P.y = P.safeY; P.vx = P.vy = 0; P.wet = null; }   // can't swim yet: back to the shore
   P.phase += Math.abs(P.vx) * DT * 2.2;
   // wisps join Clawd and circle him
   for (const w of g.wisps) if (w.got < 0 && !w.gone && Math.abs(w.x - (P.x + TU.w / 2)) < 0.8 && Math.abs(w.y - (P.y + TU.h / 2)) < 0.9) {
     w.got = g.t; g.count++; g.bursts.push({ x: w.x, y: w.y, t: g.t, kind: 'wisp' }); g.events.push({ k: 'wisp', n: g.count, i: g.wisps.indexOf(w) });
   }
+  if (!g.bare) {                                               // g.bare: the search (walk-search.js) needs only the physics
   // lanterns light as he passes, with a spark from his light
   for (const l of g.lanterns) if (l.lit < 0 && Math.abs(l.x - (P.x + TU.w / 2)) < 2.6) { l.lit = g.t; g.sparks.push({ x0: P.x + TU.w / 2, y0: P.y + 0.6, x1: l.x, y1: TOP[Math.floor(l.x)] + 1.25, z1: -3.6, t: g.t }); g.events.push({ k: 'lantern' }); }
   g.sparks = g.sparks.filter((s) => g.t - s.t < 1.2);
   g.bursts = g.bursts.filter((b) => g.t - b.t < 1.2);
   if ((Math.abs(P.vx) > 3 || !P.grounded) && Math.round(g.t * 60) % 2 === 0) g.trail.push([P.x + TU.w / 2, P.y, g.t]);
   while (g.trail.length && g.t - g.trail[0][2] > 0.45) g.trail.shift();
+  } else if (g.bursts.length > 40) g.bursts.length = 0;
   // abilities to pick up; levers that open gates for good
   const pcx = P.x + TU.w / 2, pcy = P.y + TU.h / 2;
   for (const pk of PICKUPS) if (!g.has[pk.ability] && Math.abs(pk.x - pcx) < 0.9 && Math.abs(pk.y - pcy) < 1.1) {
@@ -273,6 +280,7 @@ function step(g, inp) {
   // the door ends the walk (a level can say otherwise, e.g. "back at the door with the gate open")
   if (g.mode === 'play' && P.grounded && (LV.endWhen ? LV.endWhen(g, P, TU) : P.x + TU.w / 2 > DOOR_X)) { g.mode = 'end'; g.endT = 0; g.events.push({ k: 'end' }); }
   if (g.mode === 'play' && EXITS.length) { const e = exitAt(P, false, g.has); if (e) leave(g, e); }
+  if (g.bare) return;
   animate(g, dir);
   // camera: a lead in the facing direction; rises about half as much as a jump (more once he's well above his footing),
   // dives with him into the ravine, pulls back at the bench, pushes in at the door, wide on the title card
@@ -495,6 +503,8 @@ function inView(VP, b) {
   return o.every((n) => n < 8);
 }
 let CHUNKS = [];
+// a world built elsewhere (walk/build-worker.js, or this room's own from an earlier visit): only the boxes matter here
+function adopt(chunks) { CHUNKS = chunks.map((c) => ({ box: c.box })); }
 function buildWorld(q) {
   const M = Mesh(), R = rng(7);
   const lo = q === 'low';
@@ -1395,5 +1405,5 @@ const DRAWS = [
   { prog: 'world', dyn: 'clawd' },
   { prog: 'glow', dyn: 'glow', blend: 'add', depthWrite: false },
 ];
-return { LV, W, TOP, TU, DT, VS, LOOKS, LOOK_KEYS: ['auto', 'dusk', 'blue'], SH, DRAWS, SHADOW_DRAWS, SHADOW_SIZE: 2048, solidAt, plankAt, PLANKS, SLABS, WISPS, BENCH, HOUSE, DOOR_X, KILL_Y, REGIONS, LANTERNS, START, newGame, step, build: buildWorld, frame, pointerX, blueAt, onBench, onPlank, segAt, regionAt, PICKUPS, GATES, WATER, waterAt, EXITS, ENTRIES, exitAt };
+return { LV, W, TOP, TU, DT, VS, LOOKS, LOOK_KEYS: ['auto', 'dusk', 'blue'], SH, DRAWS, SHADOW_DRAWS, SHADOW_SIZE: 2048, solidAt, plankAt, PLANKS, SLABS, WISPS, BENCH, HOUSE, DOOR_X, KILL_Y, REGIONS, LANTERNS, START, newGame, step, build: buildWorld, adopt, frame, pointerX, blueAt, onBench, onPlank, segAt, regionAt, PICKUPS, GATES, WATER, waterAt, EXITS, ENTRIES, exitAt };
 }

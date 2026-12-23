@@ -6,7 +6,7 @@ built, so each idea is judged on its merits. The details live in the linked plan
 [`LOG.md`](LOG.md) and [`AUDIT.md`](../../AUDIT.md); this file is the index. When a feature
 changes state, or the owner suggests a new one, update this file in the same commit.
 
-Last updated 2026-12-23, with the three acts joined into one world at the cottage (draft PR, not merged yet), the 2.5D walk in three acts made the main page in PR #46 (v0.6), v0.5 (the WebGL game in three looks) moving to `v05.html`, v0.4 kept at `v04.html`, earlier 2.5D trials, and a world plan.
+Last updated 2026-12-23, with the next stretch under way on one draft PR (`claude/next-stretch`): the four acts joined into one valley are on `main` (PRs #47 to #50), v0.5 (the WebGL game in three looks) is at `v05.html`, v0.4 at `v04.html`.
 
 ## Built
 
@@ -282,6 +282,26 @@ to the lamp for the **wisp light**: ghost paths (`needs: 'light'` on planks and 
 into being where there was a shimmer. A ghost bridge low over the sea is the way home and the lock; a ghost
 ladder leads into a sea cave. The lighthouse's beam turns over the sea. 14 wisps. Checked like the other acts
 and in the world search. Video in `review/act4/`.
+
+### The next stretch: trust, then a loop and an ending
+
+*Asked 2026-12-23, 22:18 and 22:22 UTC: "utilise it to plan next steps without needing my monitoring", then "Switched, go
+ahead". Plan: [`plans/next-stretch.md`](plans/next-stretch.md). One draft PR (branch `claude/next-stretch`), a commit a milestone.*
+
+**1. The real page, tested here (built 2026-12-23).** `look-test/real-page.js` runs `index.html` with all its scripts in Node on
+a real WebGL2 context (ANGLE, the graphics layer Chrome uses), with key, mouse and gamepad events and a clock;
+`look-test/check-real-page.js` checks fifteen addresses, input, room changes, a reload, a lost graphics context and a hidden
+tab in about a minute. What it changed in the game:
+
+- Room changes no longer freeze: the rooms next door are built in a worker while he plays and kept on the graphics card (up to
+  five), so going through an exit is only the short fade. From disk (`file://`) rooms are built on the way in and kept.
+- Keys: he stops when the window loses the focus, Ctrl+R and the like go to the browser, Right and D held together don't
+  fight, a press shorter than a frame is a hop, nothing pressed under a menu happens when it closes. A gamepad works.
+- Full screen (F). A hidden tab goes quiet. A graphics context the system takes away comes back.
+- One play report for the whole valley (Tab, "Copy a play report"): frame times for every room he has walked through, the
+  graphics card's own time where the browser allows it, where the worst frame was, where he fell, the save and any errors. It
+  stays in the browser until he copies it.
+- The page is split: `walk/draw.js` (renderer), `walk/sound.js`, `walk/input.js`, `walk/build-worker.js`, `walk/page.js`.
 
 ### A WebGL pass on the look and the animation
 

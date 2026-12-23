@@ -6,6 +6,11 @@ is a room, and the page makes a new engine for the next room when Clawd goes thr
 particular place; a level is data plus a few hooks. The tools (`walk-search.js`, `check-walk25d.js`,
 `render-walk25d.js`, `render-walk25d.py`) load the same files, so checks and videos run the real code.
 
+The page's other parts: `walk/draw.js` draws the engine's frames with WebGL2 and keeps the built rooms on the graphics
+card, `walk/sound.js` makes the sound, `walk/input.js` turns keys, mouse, touch and a gamepad into one input, and
+`walk/build-worker.js` builds the rooms next door while he plays. New scripts for the engine or a level are picked up by the
+worker from `index.html`'s own script tags.
+
 Rules that hold everywhere: the simulation steps at a fixed 60 Hz in `step()` and never reads the
 clock or the renderer; drawing (`frame()`) only reads state. 1 unit = 1 tile of the 2D game. Clawd
 walks the plane z = 0; the walkway runs from `zb` (back) to `zf` (front). Anything with z above
@@ -112,8 +117,11 @@ stepped, not timed by the renderer, so the page and the videos match. Check it c
 
 ## Run the checks and the videos
 
-- `node look-test/check-walk25d.js` (about ten minutes; `ONLY=<level>` for one): the page for
+- `DEPS=/tmp/clawd-deps xvfb-run -a node look-test/check-real-page.js` (about a minute): the real page on a real WebGL2
+  context in Node: starts, plays, changes rooms, saves, comes back, with no script, shader or WebGL error. It needs three npm
+  packages in a folder outside the repository; `look-test/real-page.js` names them and shows how to script the page yourself.
+- `node look-test/check-walk25d.js` (about three minutes, nothing to install; `ONLY=<level>` or `ONLY=world` for one): the page for
   thirteen addresses (with the save, the Acts menu and the testing switches), act 1's reach,
   soft-locks, an 85% handicap and its scripted run, and each keyed level in three world states.
-- The page's Acts menu (Tab) shows frame times for the last five seconds and copies a short report
-  (level, detail, size, frame times, GPU, browser) to paste into a review.
+- The page's Acts menu (Tab) copies a play report to paste into a review: every room walked through, with frame times, the
+  graphics card's own time where the browser allows it, the worst frame's place, falls, the save and any errors.
