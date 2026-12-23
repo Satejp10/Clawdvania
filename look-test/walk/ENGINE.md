@@ -1,7 +1,8 @@
 # The 2.5D engine: how to add things
 
 The main page `index.html` (the game since v0.6; `look-test/walk-25d.html` redirects to it) runs one **engine** (`walk/engine.js`) on one **level**
-(`walk/levels/*.js`), with the **page** (`walk/page.js`) around it. The engine knows nothing about a
+(`walk/levels/*.js`) at a time, with the **page** (`walk/page.js`) around it. In the world (`walk/world.js`), each level
+is a room, and the page makes a new engine for the next room when Clawd goes through an exit. The engine knows nothing about a
 particular place; a level is data plus a few hooks. The tools (`walk-search.js`, `check-walk25d.js`,
 `render-walk25d.js`, `render-walk25d.py`) load the same files, so checks and videos run the real code.
 
@@ -35,6 +36,34 @@ Clawd's z + 1.6 thins to a screen door around him, so keep level faces at z <= 1
 6. Give it a scripted run for videos: `route: [['wisp', i], ['ability', a], ['gate', id], ['door']]`,
    then `LEVEL=<key> ROUTE=<file> node look-test/render-walk25d.js plan` and
    `LEVEL=<key> ROUTE=<file> OUT=<dir> xvfb-run -a python3 look-test/render-walk25d.py video auto`.
+
+## Add a room to the world
+
+The main page plays the levels as rooms of one world, joined at the cottage (`walk/world.js`; `?level=<key>` still
+plays one level on its own). A room is a level plus a few fields in `CLAWDVANIA_WORLD.rooms`, which override the
+level's own when it's played in the world:
+
+- `exits: [{ id, x0, x1, y0, y1, to: [room, entry], door, rest, label }]`: a box on Clawd's centre. Walking into it
+  leaves the room (the page fades, builds the next room and puts him at the entry). `door: true` needs Down while he
+  stands in it; `rest: true` is the cottage door (he goes in, the ending plays as a rest, the game saves). `label` is
+  the hint shown when he stands at a door. Use `x1: 0.75` for a room's west edge and `x0: width - 0.7` for its east edge.
+- `entries: { id: [x, y, face] }`: where he arrives (x is his centre). Keep each one outside every exit's box.
+  Every room with a bench also gets a `bench` entry, where he wakes after resting there.
+- `house: null` takes the cottage out of a room that isn't the hub; `startHas: {}` (he has only what he found),
+  `endWhen: null` and `door: undefined` make a room that never ends; `night` holds fields for after the first rest.
+- `map: { x, y }` places the room on the world map.
+
+Then add the room to `index.html`'s scripts if it's a new level, give one of the existing rooms an exit to it, and run
+`ONLY=world node look-test/check-walk25d.js`: it searches the whole world from the start in every state of the keys and
+locks a player can be in, and checks that the cottage door, every key, lever, exit and wisp are reachable, that home is
+reachable from every place in every state, and that no place past a room's lock is reached before its key (the room's
+`checks`, as for a level). `VERBOSE=1` prints each room and state as it's searched.
+
+The page's world state is in the save (`clawdvania.walk25d.save.v1`, field `world`): which wisps of each room were
+found (they stay found), the ones not yet taken home (they follow him into other rooms until he rests), where he last
+rested (a bench or the cottage; the game continues there), whether he has rested at home (after that the hub is at blue
+hour), and which rooms he has seen. Abilities and opened gates are the same fields the acts use, so a key found in an
+act played on its own is in the world too.
 
 ## Add an ability (a key) and a lock
 

@@ -79,6 +79,15 @@ const PICKUPS = LV.pickups || [], GATES = LV.gates || [];
 //            stood (like a pit); with it he sinks slowly and each jump press is a stroke up (out at the surface)
 const WATER = LV.water || [];
 const waterAt = (x, y) => { for (const w of WATER) if (x >= w.x0 && x < w.x1 && y < w.top) return w; return null; };
+// rooms of one world (walk/world.js): a level played as a room of the world has
+//   exits:   [{ id, x0, x1, y0, y1, to: [room, entry], door, rest, label }]   walking into the box (on Clawd's centre) leaves
+//            the room; door: true needs Down while standing in it (or g.autoDoors); rest: true is the cottage door (he goes in
+//            and the walk 'ends' for a rest) instead of leaving
+//   entries: { id: [x, y, face] }   where he arrives (x is his centre)
+const EXITS = LV.exits || [], ENTRIES = LV.entries || {};
+//            needs: 'glide' keeps an exit shut until he has that ability (the page shows its lockedLabel instead)
+const exitAt = (P, doors, has) => { const cx = P.x + 14 / 32, cy = P.y + 10 / 32;
+  for (const e of EXITS) if (cx >= e.x0 && cx < e.x1 && cy >= (e.y0 ?? -1e9) && cy < (e.y1 ?? 1e9) && (doors === undefined || !!e.door === doors) && (!has || !e.needs || has[e.needs])) return e; return null; };
 let OPEN = {};                                               // the opened gates of the game being stepped (set in step())
 const KILL_Y = LV.killY ?? Math.min(...TOP) - 4;                         // fall below this and he's put back where he last stood
 // regions: each has an id, an x range and its own feel (undergrowth, trees, grass, flowers, sound)
@@ -109,8 +118,9 @@ const TU = {
 };
 const GRAV = 2 * TU.apex / (TU.tApex * TU.tApex), JUMPV = 2 * TU.apex / TU.tApex, DT = 1 / 60;
 
-function newGame(mode) {
-  return {
+function newGame(mode, at) {
+  // at: { x, y, face } to start somewhere else than the level's start (x is Clawd's centre), e.g. a room's entry
+  const g = {
     t: 0, count: 0, mode: mode || 'title', endT: 0, playT: 0, events: [],
     has: Object.assign({}, LV.startHas), opened: {},          // abilities he carries and gates he has opened: { id: { t } }
     p: { x: START[0], y: START[1], px: START[0], py: START[1], vx: 0, vy: 0, grounded: true, face: 1, coyote: 0, buffer: 0, air: TU.airJumps,
@@ -123,6 +133,15 @@ function newGame(mode) {
     lanterns: LANTERNS.map((x) => ({ x, lit: -1 })),
     bursts: [], trail: [], sparks: [],
   };
+  if (at) { const P = g.p, x = at.x - TU.w / 2; P.x = P.px = P.safeX = x; P.y = P.py = P.safeY = at.y; P.face = at.face || 1;
+    Object.assign(g.cam, { x: at.x + 1.6 * P.face, px: at.x + 1.6 * P.face, y: at.y + 1.6, py: at.y + 1.6, zoom: 1, pzoom: 1, lift: 0, plift: 0 }); g.a.yaw = P.face > 0 ? 0.55 : Math.PI - 0.55; }
+  return g;
+}
+// leaving the room (the page loads the next one) or, at the cottage door, going in to rest (the walk's 'end')
+function leave(g, e) {
+  g.exit = e;
+  if (e.rest) { g.mode = 'end'; g.endT = 0; g.events.push({ k: 'end', rest: true }); }
+  else { g.mode = 'exit'; g.events.push({ k: 'exit', id: e.id, to: e.to }); }
 }
 function overlaps(x, y, w, h) {
   for (let cx = Math.floor(x); cx <= Math.floor(x + w - 1e-6); cx++) for (let cy = Math.floor(y); cy <= Math.floor(y + h - 1e-6); cy++) if (solidAt(cx, cy)) return true;
@@ -143,6 +162,9 @@ function step(g, inp) {
     const cx = P.x + TU.w / 2, dx = (HOUSE ? HOUSE.x : cx) - cx;
     inp = { left: dx < -0.12, right: dx > 0.12, jumpHeld: false, jumpPressed: false, mouseDir: 0 };
     if (Math.abs(dx) < 0.3) inp.left = inp.right = false;
+  } else if (g.mode === 'exit') {
+    inp = { left: g.p.face < 0, right: g.p.face > 0, jumpHeld: false, jumpPressed: false, mouseDir: 0 };
+    if (g.exit && g.exit.door) inp.left = inp.right = false;
   } else g.playT += DT;
   let dir = (inp.right ? 1 : 0) - (inp.left ? 1 : 0); if (!dir && inp.mouseDir) dir = inp.mouseDir;
   // sitting on the bench: any move or jump gets him up (that press doesn't jump)
@@ -153,7 +175,9 @@ function step(g, inp) {
   if (P.lock > 0) { P.lock -= DT; dir = 0; }
   if (inp.jumpPressed) P.buffer = TU.buffer;
   // Down: drop through a log bridge, or sit on the bench
-  if (inp.downPressed && g.mode === 'play') {
+  const doorHere = g.mode === 'play' && P.grounded ? exitAt(P, true, g.has) : null;
+  if (doorHere && (inp.downPressed || g.autoDoors || (doorHere.rest && g.autoRest))) leave(g, doorHere);
+  else if (inp.downPressed && g.mode === 'play') {
     if (onBench(P)) { A.sitting = true; g.events.push({ k: 'sit' }); }
     else if (onPlank(P)) { P.drop = 0.22; P.grounded = false; P.coyote = 0; g.events.push({ k: 'drop' }); }
   }
@@ -226,8 +250,8 @@ function step(g, inp) {
   if (WATER.length && !g.has.swim && g.mode === 'play' && waterAt(P.x + TU.w / 2, P.y + 0.15)) { P.x = P.safeX; P.y = P.safeY; P.vx = P.vy = 0; P.wet = null; }   // can't swim yet: back to the shore
   P.phase += Math.abs(P.vx) * DT * 2.2;
   // wisps join Clawd and circle him
-  for (const w of g.wisps) if (w.got < 0 && Math.abs(w.x - (P.x + TU.w / 2)) < 0.8 && Math.abs(w.y - (P.y + TU.h / 2)) < 0.9) {
-    w.got = g.t; g.count++; g.bursts.push({ x: w.x, y: w.y, t: g.t, kind: 'wisp' }); g.events.push({ k: 'wisp', n: g.count });
+  for (const w of g.wisps) if (w.got < 0 && !w.gone && Math.abs(w.x - (P.x + TU.w / 2)) < 0.8 && Math.abs(w.y - (P.y + TU.h / 2)) < 0.9) {
+    w.got = g.t; g.count++; g.bursts.push({ x: w.x, y: w.y, t: g.t, kind: 'wisp' }); g.events.push({ k: 'wisp', n: g.count, i: g.wisps.indexOf(w) });
   }
   // lanterns light as he passes, with a spark from his light
   for (const l of g.lanterns) if (l.lit < 0 && Math.abs(l.x - (P.x + TU.w / 2)) < 2.6) { l.lit = g.t; g.sparks.push({ x0: P.x + TU.w / 2, y0: P.y + 0.6, x1: l.x, y1: TOP[Math.floor(l.x)] + 1.25, z1: -3.6, t: g.t }); g.events.push({ k: 'lantern' }); }
@@ -245,6 +269,7 @@ function step(g, inp) {
   }
   // the door ends the walk (a level can say otherwise, e.g. "back at the door with the gate open")
   if (g.mode === 'play' && P.grounded && (LV.endWhen ? LV.endWhen(g, P, TU) : P.x + TU.w / 2 > DOOR_X)) { g.mode = 'end'; g.endT = 0; g.events.push({ k: 'end' }); }
+  if (g.mode === 'play' && EXITS.length) { const e = exitAt(P, false, g.has); if (e) leave(g, e); }
   animate(g, dir);
   // camera: a lead in the facing direction; rises about half as much as a jump (more once he's well above his footing),
   // dives with him into the ravine, pulls back at the bench, pushes in at the door, wide on the title card
@@ -908,7 +933,7 @@ function glowMesh(g, a, camR, camU, lk) {
   const t = g.t, P = g.p, camX = lerp(g.cam.px, g.cam.x, a);
   const wispCol = mixv([1.0, 0.8, 0.48], [0.62, 0.9, 1.0], lk), wispCore = mixv([1, 0.95, 0.8], [0.9, 1, 1], lk);
   for (const w of g.wisps) {
-    if (w.got >= 0 || Math.abs(w.x - camX) > 26) continue;
+    if (w.got >= 0 || w.gone || Math.abs(w.x - camX) > 26) continue;
     const y = w.y + Math.sin(t * 2 + w.x) * 0.12;
     spr([w.x, y, 0.1], 1.1, wispCol, 0.45, 0); spr([w.x, y, 0.12], 0.18, wispCore, 0.95, 1);
     for (let k = 0; k < 4; k++) { const an = t * 1.6 + k * 1.6 + w.x; spr([w.x + Math.cos(an) * 0.5, y + Math.sin(an * 1.3) * 0.35, 0.1 + Math.sin(an) * 0.3], 0.07, wispCore, 1.3, 1); }
@@ -921,7 +946,7 @@ function glowMesh(g, a, camR, camU, lk) {
   for (let k = 0; k < g.trail.length; k++) { const [x, y, age] = g.trail[k], f = Math.max(0, 1 - (t - age) / 0.45); if (f <= 0) continue;
     spr([x, y + 0.3, 0.3], 0.28 * f + 0.05, [1.0, 0.72, 0.45], 0.55 * f, 0); }
   // the wisps he has gathered circle him; at the end they drift to the cottage windows
-  const got = g.wisps.filter((w) => w.got >= 0).sort((u, v) => u.got - v.got);
+  const got = g.wisps.filter((w) => w.got >= 0 && !w.gone).concat(g.carried || []).sort((u, v) => u.got - v.got);
   got.forEach((w, k) => {
     let p = followerPos(g, k, got.length, cx, cy - 0.38, cz);
     const join = clamp((t - w.got) / 0.6, 0, 1); p = mixv([w.x, w.y, 0.1], p, easeIO(join));
@@ -1041,7 +1066,7 @@ function frame(g, lookKey, Wpx, Hpx, a) {
   const nW = g.count, lightK = Math.sqrt(L.lightK) * pos.fade;   // his own light: brighter at blue hour, but not so much that it bleaches what's near
   let pls = [[cx, cy + 0.7, pos.z - 0.2, 6.5 + 0.2 * nW, (1.05 + 0.025 * nW) * lightK, (0.62 + 0.022 * nW) * lightK, (0.38 + 0.02 * nW) * lightK]];
   const wl = mixv([1.1, 0.82, 0.5], [0.55, 0.95, 1.2], lk);
-  for (const w of g.wisps) if (w.got < 0 && Math.abs(w.x - cam.x) < 30) pls.push([w.x, w.y, 0.4, 3.2, wl[0] * 0.6 * L.lightK, wl[1] * 0.6 * L.lightK, wl[2] * 0.6 * L.lightK]);
+  for (const w of g.wisps) if (w.got < 0 && !w.gone && Math.abs(w.x - cam.x) < 30) pls.push([w.x, w.y, 0.4, 3.2, wl[0] * 0.6 * L.lightK, wl[1] * 0.6 * L.lightK, wl[2] * 0.6 * L.lightK]);
   for (const l of g.lanterns) if (l.lit >= 0 && Math.abs(l.x - cam.x) < 30) { const on = clamp((g.t - l.lit - 0.5) / 0.6, 0, 1); pls.push([l.x, groundH(l.x, -3.6) + 1.2, -3.0, 4.2, 1.1 * on, 0.75 * on, 0.42 * on]); }
   if (LV.lights) for (const p of LV.lights({ g, cam, lk, dive })) pls.push(p);
   const endGlow = g.mode === 'end' ? clamp((g.endT - 1.5) / 1.5, 0, 1) : 0;
@@ -1348,5 +1373,5 @@ const DRAWS = [
   { prog: 'world', dyn: 'clawd' },
   { prog: 'glow', dyn: 'glow', blend: 'add', depthWrite: false },
 ];
-return { LV, W, TOP, TU, DT, VS, LOOKS, LOOK_KEYS: ['auto', 'dusk', 'blue'], SH, DRAWS, SHADOW_DRAWS, SHADOW_SIZE: 2048, solidAt, plankAt, PLANKS, SLABS, WISPS, BENCH, HOUSE, DOOR_X, KILL_Y, REGIONS, LANTERNS, START, newGame, step, build: buildWorld, frame, pointerX, blueAt, onBench, onPlank, segAt, regionAt, PICKUPS, GATES, WATER, waterAt };
+return { LV, W, TOP, TU, DT, VS, LOOKS, LOOK_KEYS: ['auto', 'dusk', 'blue'], SH, DRAWS, SHADOW_DRAWS, SHADOW_SIZE: 2048, solidAt, plankAt, PLANKS, SLABS, WISPS, BENCH, HOUSE, DOOR_X, KILL_Y, REGIONS, LANTERNS, START, newGame, step, build: buildWorld, frame, pointerX, blueAt, onBench, onPlank, segAt, regionAt, PICKUPS, GATES, WATER, waterAt, EXITS, ENTRIES, exitAt };
 }
