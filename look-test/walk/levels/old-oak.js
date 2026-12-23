@@ -19,6 +19,7 @@ const L = {
   name: 'The Old Oak',
   subtitle: 'act 2: the Old Oak',
   endTitle: 'Home again.',
+  next: { key: 'mirror-lake', label: 'Go on to act 3: the Hollow and Mirror Lake' },
   width: 140, zb: -5.2, zf: 1.4,
   killY: -4,
   checks: { lockedX: 54.2 },                                    // check-walk25d.js: nothing past here before the glide

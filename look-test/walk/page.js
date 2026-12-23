@@ -192,6 +192,8 @@
         case 'sit': [0, 4, 7].forEach((s, i) => tone(hz(12 + s), 0.025, 0.4, 2.2, 'triangle', t0 + i * 0.12)); break;
         case 'stand': tone(hz(19), 0.025, 0.01, 0.2); break;
         case 'start': [0, 7, 12, 16].forEach((s, i) => tone(hz(12 + s), 0.03, 0.05, 1.8, 'triangle', t0 + i * 0.18)); break;
+        case 'stroke': { const n = noise(0.05, 0.01, 0.3, 500, 1.2, 'lowpass'); n.bf.frequency.exponentialRampToValueAtTime(1200, t0 + 0.25); break; }
+        case 'splash': noise(0.12, 0.004, 0.5, 900, 0.6); noise(0.06, 0.02, 0.8, 2600, 0.8); break;
         case 'glide': { const n = noise(0.035, 0.08, 0.6, 500, 0.6, 'lowpass'); n.bf.frequency.exponentialRampToValueAtTime(1500, t0 + 0.5); break; }
         case 'ability': [0, 7, 12, 19, 24].forEach((s, i) => { tone(hz(19 + s), 0.04, 0.02, 2.4, 'triangle', t0 + i * 0.09); tone(hz(31 + s), 0.015, 0.02, 1.6, 'sine', t0 + i * 0.09); }); break;
         case 'gate': { const n = noise(0.14, 0.02, 1.6, 180, 0.7, 'lowpass'); n.bf.frequency.exponentialRampToValueAtTime(90, t0 + 1.4); const o = tone(70, 0.12, 0.05, 1.5, 'triangle'); o.frequency.exponentialRampToValueAtTime(42, t0 + 1.3); noise(0.2, 0.002, 0.35, 260, 0.8, 'lowpass', t0 + 1.25); [0, 7, 12].forEach((s, i) => tone(hz(12 + s), 0.03, 0.1, 2.4, 'triangle', t0 + 1.4 + i * 0.15)); break; }

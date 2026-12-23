@@ -75,6 +75,10 @@ const SHAFTS = LV.shafts || [], TREES_BACK = LV.treesBack || [];
 //   gates:   [{ id, closed: [[x0, x1, y0, y1], ...], open: [...], lever: [x, y], kind }]   solid tiles while closed and
 //            once open; touching the lever opens it for good (put the lever on the far side for a shortcut)
 const PICKUPS = LV.pickups || [], GATES = LV.gates || [];
+//   water:   [{ x0, x1, top }]   deep water from the ground up to top: without 'swim' it puts him back where he last
+//            stood (like a pit); with it he sinks slowly and each jump press is a stroke up (out at the surface)
+const WATER = LV.water || [];
+const waterAt = (x, y) => { for (const w of WATER) if (x >= w.x0 && x < w.x1 && y < w.top) return w; return null; };
 let OPEN = {};                                               // the opened gates of the game being stepped (set in step())
 const KILL_Y = LV.killY ?? Math.min(...TOP) - 4;                         // fall below this and he's put back where he last stood
 // regions: each has an id, an x range and its own feel (undergrowth, trees, grass, flowers, sound)
@@ -154,15 +158,28 @@ function step(g, inp) {
     else if (onPlank(P)) { P.drop = 0.22; P.grounded = false; P.coyote = 0; g.events.push({ k: 'drop' }); }
   }
   P.drop = Math.max(0, P.drop - DT);
+  // swimming: in deep water with the swim ability, the jump press is a stroke and there's no clinging
+  const wet = WATER.length ? waterAt(P.x + TU.w / 2, P.y + TU.h * 0.4) : null, swim = !!wet && !!g.has.swim && g.mode === 'play';
+  if (swim) {
+    P.air = TU.airJumps; P.wall = 0; P.wallT = 0;
+    if (P.buffer > 0 && !P.grounded) {
+      const atTop = P.y + TU.h > wet.top - 0.45;
+      P.vy = atTop ? JUMPV * 0.85 : Math.min(5.2, Math.max(P.vy, 0) + 4.2); P.buffer = 0; P.coyote = 0;
+      g.bursts.push({ x: P.x + TU.w / 2, y: P.y + 0.3, t: g.t, kind: 'puff' }); g.events.push({ k: atTop ? 'jump' : 'stroke' });
+    }
+  }
+  if (!!wet !== !!P.wet && WATER.length) { g.events.push({ k: 'splash' }); g.bursts.push({ x: P.x + TU.w / 2, y: (wet || P.wet).top, t: g.t, kind: 'dust' }); }
+  P.wet = wet; P.swimming = swim;
   // horizontal
   const accel = TU.runMax / TU.accelTime * (P.grounded ? 1 : TU.airControl);
   if (dir) { P.vx = clamp(P.vx + dir * accel * DT, -TU.runMax, TU.runMax); P.face = dir; }
   else { const f = (P.grounded ? TU.groundFriction : TU.airFriction) * DT; P.vx = Math.abs(P.vx) <= f ? 0 : P.vx - Math.sign(P.vx) * f; }
   if (g.mode === 'end') P.vx = clamp(P.vx, -2.2, 2.2);      // he walks the last steps
+  if (swim) P.vx = clamp(P.vx, -TU.runMax * 0.6, TU.runMax * 0.6);
   // wall cling: airborne, falling, holding into a wall
   const touchL = overlaps(P.x - 0.06, P.y + 0.05, 0.06, TU.h - 0.1), touchR = overlaps(P.x + TU.w, P.y + 0.05, 0.06, TU.h - 0.1);
   const into = (dir < 0 && touchL) ? -1 : (dir > 0 && touchR) ? 1 : 0;
-  if (!P.grounded && into && P.vy <= 0) { P.wall = into; P.wallT = TU.wallCoyote; P.air = TU.airJumps; } else { P.wallT -= DT; if (P.wallT <= 0) P.wall = 0; }
+  if (!P.grounded && into && P.vy <= 0 && !swim) { P.wall = into; P.wallT = TU.wallCoyote; P.air = TU.airJumps; } else { P.wallT -= DT; if (P.wallT <= 0) P.wall = 0; }
   // jumps
   P.coyote = P.grounded ? TU.coyote : P.coyote - DT;
   if (P.buffer > 0) {
@@ -175,7 +192,9 @@ function step(g, inp) {
   P.held = !!inp.jumpHeld;
   // gravity
   let gr = GRAV * (P.vy < 0 ? TU.fallMult : 1);
+  if (swim) gr = GRAV * 0.12;                                  // he sinks slowly
   P.vy -= gr * DT;
+  if (swim) P.vy = clamp(P.vy * 0.985, -2.2, JUMPV);
   if (P.wall && P.vy < -TU.wallSlide) P.vy = -TU.wallSlide;
   // the leaf glide: holding jump on the way down once the double jump is spent
   const glide = !!g.has.glide && !P.grounded && !P.wall && P.vy < 0 && P.air === 0 && inp.jumpHeld && g.mode === 'play';
@@ -200,10 +219,11 @@ function step(g, inp) {
   if (P.grounded) {
     P.air = TU.airJumps;
     if (!wasGrounded) { P.land = 1; A.land = g.t; A.landV = -vyIn; A.sqV -= Math.min(9, -vyIn * 0.55); if (oldY - P.y > 0) g.bursts.push({ x: P.x + TU.w / 2, y: P.y, t: g.t, kind: 'dust' }); g.events.push({ k: 'land', v: -vyIn }); }
-    P.safeX = P.x; P.safeY = P.y;
+    if (!(WATER.length && !g.has.swim && waterAt(P.x + TU.w / 2, P.y + 0.15))) { P.safeX = P.x; P.safeY = P.y; }   // never a safe spot under water he can't swim in
   }
   P.land = Math.max(0, P.land - DT * 5); P.squash = Math.max(0, P.squash - DT * 5);
   if (P.y < KILL_Y) { P.x = P.safeX; P.y = P.safeY; P.vx = P.vy = 0; }
+  if (WATER.length && !g.has.swim && g.mode === 'play' && waterAt(P.x + TU.w / 2, P.y + 0.15)) { P.x = P.safeX; P.y = P.safeY; P.vx = P.vy = 0; P.wet = null; }   // can't swim yet: back to the shore
   P.phase += Math.abs(P.vx) * DT * 2.2;
   // wisps join Clawd and circle him
   for (const w of g.wisps) if (w.got < 0 && Math.abs(w.x - (P.x + TU.w / 2)) < 0.8 && Math.abs(w.y - (P.y + TU.h / 2)) < 0.9) {
@@ -652,6 +672,7 @@ function animate(g, dir) {
   A.cling += ((P.wall && !P.grounded ? 1 : 0) - A.cling) * 0.3;
   A.sit += ((A.sitting ? 1 : 0) - A.sit) * 0.07;
   A.glide += ((P.gliding ? 1 : 0) - A.glide) * 0.2;
+  A.swim = (A.swim || 0) + ((P.swimming && !P.grounded ? 1 : 0) - (A.swim || 0)) * 0.15;
   // which way he faces: a three-quarter view toward where he's going; his back to you on the bench and at the door
   let yawT = P.face * 0.55;
   if (g.mode === 'title') yawT = 0.25;
@@ -724,6 +745,13 @@ function propsMesh(M, g, a) {
         for (let i = 0; i <= 8; i++) { const v = i / 8; pts.push([lerp(top[0], end[0], v), lerp(top[1], end[1], v) - Math.sin(v * Math.PI) * 0.35 * u, z]); rads.push(0.035); }
         tube(M, pts, rads, 3, C.rock.map((v) => v * 0.6), 0, 0);
       }
+    } else if (gt.kind === 'ladder') {   // a root ladder: unrolls down from its top, rung by rung
+      const rs = (gt.open || []).slice().sort((p, q) => q[3] - p[3]), n = rs.length, top = rs.length ? rs[0][3] + 1 : 0;
+      rs.forEach((r, k) => { const v = clamp(u * (n + 1) - k, 0, 1); if (v <= 0) return;
+        const cx = (r[0] + r[1]) / 2, y = r[3] - 0.3 + (1 - v) * 2.5;
+        tube(M, [[r[0] - 0.1, y, -0.6], [cx, y - 0.12, -0.6], [r[1] + 0.1, y, -0.6]], [0.22, 0.28, 0.22], 6, C.bark, 10, 0); });
+      if (n && u > 0) { const bot = lerp(top, rs[n - 1][2], clamp(u * 1.08, 0, 1));
+        for (const sx of [rs[0][0] - 0.05, rs[0][1] + 0.05]) tube(M, [[sx, top, -0.7], [sx + 0.1, (top + bot) / 2, -0.75], [sx, bot, -0.7]], [0.09, 0.08, 0.06], 5, C.barkDark, 10, 0); }
     } else for (const r of gt.closed || []) {   // a root gate: sinks into the ground
       for (let x = r[0]; x < r[1]; x += 0.5) tube(M, [[x + 0.25, r[2] - 0.2 - u * (r[3] - r[2]), -1.6], [x + 0.25 + Math.sin(x * 3) * 0.15, r[2] + (r[3] - r[2]) * 0.55 - u * (r[3] - r[2]), -1.4], [x + 0.25, r[3] - u * (r[3] - r[2]), -1.6]], [0.28, 0.22, 0.08], 6, C.barkDark, 10, 0);
     }
@@ -1283,5 +1311,5 @@ const DRAWS = [
   { prog: 'world', dyn: 'clawd' },
   { prog: 'glow', dyn: 'glow', blend: 'add', depthWrite: false },
 ];
-return { LV, W, TOP, TU, DT, VS, LOOKS, LOOK_KEYS: ['auto', 'dusk', 'blue'], SH, DRAWS, SHADOW_DRAWS, SHADOW_SIZE: 2048, solidAt, plankAt, PLANKS, SLABS, WISPS, BENCH, HOUSE, DOOR_X, KILL_Y, REGIONS, LANTERNS, START, newGame, step, build: buildWorld, frame, pointerX, blueAt, onBench, onPlank, segAt, regionAt, PICKUPS, GATES };
+return { LV, W, TOP, TU, DT, VS, LOOKS, LOOK_KEYS: ['auto', 'dusk', 'blue'], SH, DRAWS, SHADOW_DRAWS, SHADOW_SIZE: 2048, solidAt, plankAt, PLANKS, SLABS, WISPS, BENCH, HOUSE, DOOR_X, KILL_Y, REGIONS, LANTERNS, START, newGame, step, build: buildWorld, frame, pointerX, blueAt, onBench, onPlank, segAt, regionAt, PICKUPS, GATES, WATER, waterAt };
 }
