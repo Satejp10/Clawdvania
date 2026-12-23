@@ -525,8 +525,9 @@ function buildWorld(q) {
   }
   // grass blades: thick tufts, longer at the back and front edges, leaning over the front lip; tall in the meadow
   const blades = Math.round((lo ? 2600 : 7000) * (W + 20) / 104 * 0.85);
-  for (let i = 0; i < blades; i++) {
+  for (let i = 0; i < blades * 1.25; i++) {
     const x = -10 + R() * (W + 20), r = R(), meadow = regionAt(x).tallGrass ? 1 : 0;
+    if (!meadow && i >= blades) continue;          // the extra quarter goes to tall-grass regions
     const z = r < 0.5 ? lerp(ZB + 0.05, -0.9, Math.pow(R(), 0.8)) : r < 0.8 ? lerp(0.55, ZF - 0.2, R()) : lerp(ZF - 0.35, ZF + 0.02, R());
     const y = groundH(x, z), edge = sstep(ZF - 0.5, ZF, z);
     // in front of Clawd's line the grass stays short so it never hides him; tall at the back, taller in the meadow
@@ -539,14 +540,14 @@ function buildWorld(q) {
   }
   // wildflowers where a region has them: small heads on thin stems
   const FLOWER = [[1.0, 0.92, 0.78], [1.0, 0.82, 0.36], [0.78, 0.62, 1.0], [1.0, 0.56, 0.62]];
-  for (let i = 0; i < (lo ? 900 : 2400); i++) {
+  for (let i = 0; i < (lo ? 1600 : 4400); i++) {
     const x = R() * W, z = R() < 0.65 ? lerp(ZB + 0.2, -1.2, R()) : lerp(0.6, ZF - 0.2, R());
     if (R() > (regionAt(x).flowers || 0)) continue;
     if (Math.abs(z) < 0.5) continue;
     const y = groundH(x, z), h = 0.25 + R() * 0.45, col = FLOWER[Math.floor(R() * 4)], lean = (R() - 0.5) * 0.15;
     const ia = vtx(M, [x - 0.012, y - 0.02, z], [0, 0.4, 1], C.grass, 5, 0), ib = vtx(M, [x + 0.012, y - 0.02, z], [0, 0.4, 1], C.grass, 5, 0), ic = vtx(M, [x + lean, y + h, z], [0, 0.4, 1], C.grass, 5, 1);
     M.i.push(ia, ib, ic);
-    ell(M, [x + lean, y + h + 0.03, z], 0.07, 0.05, 0.07, 6000 + i, col, 15, 2, 5, 0.2);
+    const hs = 0.08 + R() * 0.06; ell(M, [x + lean, y + h + 0.03, z], hs, hs * 0.7, hs, 6000 + i, col, 15, 2, 5, 0.2);
   }
   // the stone lanterns along the path: a post, a lamp box with a lit window (the light itself is a glow), a cap
   for (const lx of LANTERNS) {
@@ -628,7 +629,10 @@ function animate(g, dir) {
   // the legs: a phase that advances with distance, so planted feet don't slide; steps make a sound
   const before = Math.floor(A.legPh / Math.PI);
   if (P.grounded && !A.sitting) A.legPh += speed * DT * Math.PI / STRIDE;
-  if (P.grounded && Math.floor(A.legPh / Math.PI) !== before && speed > 0.6) g.events.push({ k: 'step', v: runK });
+  if (P.grounded && Math.floor(A.legPh / Math.PI) !== before && speed > 0.6) {
+    g.events.push({ k: 'step', v: runK });
+    if (runK > 0.75 && Math.floor(A.legPh / Math.PI) % 2) g.bursts.push({ x: P.x + TU.w / 2 - P.face * 0.35, y: P.y, t: g.t, kind: 'kick' });   // little puffs behind a run
+  }
   A.stride += ((P.grounded && speed > 0.15 ? 1 : 0) - A.stride) * (speed > 0.15 ? 0.3 : 0.12);
   // squash and stretch: a spring, kicked by take-offs and landings
   A.sqV += (-170 * A.sq - 11 * A.sqV) * DT; A.sq += A.sqV * DT;
@@ -705,9 +709,11 @@ function clawdMesh(g, a) {
   const landK = Math.max(0, 1 - (t - A.land) / 0.18) * clamp(A.landV / 14, 0, 1);
   for (const sd of [-1, 1]) {
     const pump = Math.sin(A.legPh + (sd > 0 ? 0 : Math.PI)) * 0.05 * stride;
+    // idle fidget: every few seconds one claw gives a little wave (two clacks)
+    const fid = A.idle > 3 ? (A.idle - 3) % 5.5 : 9, wave = sd === P.face && fid < 0.9 ? Math.sin(fid / 0.9 * Math.PI) * (0.6 + 0.4 * Math.sin(fid * 22)) : 0;
     const up = air * (0.08 + 0.1 * Math.max(0, -kv)) - landK * 0.08 + A.sit * -0.05 + (A.cling ? 0.06 : 0);
     const out = air * 0.04 + landK * 0.05;
-    const cl = at(sd * (bw / 2 + 0.07 + out), -0.02 + up + pump, 0.02 + A.sit * 0.12);
+    const cl = at(sd * (bw / 2 + 0.07 + out + wave * 0.06), -0.02 + up + pump + wave * 0.22, 0.02 + A.sit * 0.12 + wave * 0.08);
     rbox(M, cl, 0.17 * s, 0.14 * s, 0.22 * s, R, coral, 4, 0);
     // a little pincer notch on top
     rbox(M, appR(R, [sd * 0.05, 0.08, 0.06]).map((v, i) => v + cl[i]), 0.06 * s, 0.05 * s, 0.1 * s, R, coralDk, 4, 0);
@@ -831,6 +837,7 @@ function glowMesh(g, a, camR, camU, lk) {
     const age = t - b.t;
     if (b.kind === 'wisp') { for (let k = 0; k < 14; k++) { const an = k / 14 * Math.PI * 2, r = age * 3.4; spr([b.x + Math.cos(an) * r, b.y + Math.sin(an) * r, 0.2], 0.13 * (1 - age), wispCore, 1.4 * Math.max(0, 1 - age), 1); } spr([b.x, b.y, 0.2], 2.2 * (1 - age), wispCol, 0.8 * Math.max(0, 1 - age), 0); }
     else if (b.kind === 'puff') { for (let k = 0; k < 8; k++) { const an = Math.PI * (1.1 + k / 7 * 0.8), r = age * 2.4; spr([b.x + Math.cos(an) * r, b.y + Math.sin(an) * r * 0.5, 0.1], 0.12 * Math.max(0, 1 - age * 2), [1, 0.85, 0.7], 1.0 * Math.max(0, 1 - age * 2), 1); } }
+    else if (b.kind === 'kick') { for (let k = 0; k < 4; k++) { const r = age * 1.2 * (0.5 + k * 0.2); spr([b.x - g.p.face * r * 0.5, b.y + 0.06 + age * 0.5 + k * 0.03, 0.15 * k - 0.2], 0.05, fcol, 0.5 * Math.max(0, 1 - age * 3), 1); } }
     else { for (let k = 0; k < 8; k++) { const d = k < 4 ? -1 : 1, r = age * 1.6 * (0.4 + (k % 4) * 0.25); spr([b.x + d * r, b.y + 0.08 + age * 0.4, 0.2 * (k % 4) - 0.3], 0.07, fcol, 0.8 * Math.max(0, 1 - age * 2.5), 1); } }
   }
   return packMesh(M);
