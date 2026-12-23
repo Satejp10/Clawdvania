@@ -18,6 +18,7 @@ const L = {
   act: 3,
   subtitle: 'act 3: the Hollow and Mirror Lake',
   endTitle: 'Home, with the lake in reach.',
+  next: { key: 'lighthouse', label: 'Go on to act 4: the lighthouse cliffs' },
   width: 160, zb: -5.2, zf: 1.4,
   killY: -40,
   startHas: { glide: { t: 0 } },                                 // he keeps act 2's key

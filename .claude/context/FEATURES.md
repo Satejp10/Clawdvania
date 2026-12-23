@@ -271,6 +271,18 @@ mossy boulders framing them, a darker throat and teal drips. Swimming: his body 
 and his claws do a breast stroke on each press. Sound: a rush of air while gliding, lapping near water, a
 muffle under it, bubbles on a stroke. Before and after videos in `review/rough-art/`.
 
+### Act 4: the lighthouse cliffs and the wisp light
+
+*Asked 2026-12-23 (the 24-hour plan, milestone 4, "if time remains"): the lighthouse cliffs branch from the plan.*
+
+**Built 2026-12-23, draft PR (branch `claude/lighthouse`, after the world and map PRs), not merged yet.**
+`look-test/walk/levels/lighthouse.js`, the room east of the Old Oak's far bank (`?level=lighthouse` on its own).
+Up a cliff path to a cliff top with a bench, a glide over a rough sea to a headland, up the lighthouse's stairs
+to the lamp for the **wisp light**: ghost paths (`needs: 'light'` on planks and blocks, an engine feature) glow
+into being where there was a shimmer. A ghost bridge low over the sea is the way home and the lock; a ghost
+ladder leads into a sea cave. The lighthouse's beam turns over the sea. 14 wisps. Checked like the other acts
+and in the world search. Video in `review/act4/`.
+
 ### A WebGL pass on the look and the animation
 
 *Proposed 2026-11-18 (Box, `overhaul-direction-2026-11-18.md`) and held back until the Canvas 2D

@@ -14,11 +14,12 @@ No install, no build step, nothing to download: it runs in the browser from plai
 
 Clawd the crab walks home at dusk, in 2.5D with real 3D light, in the spirit of *Ori*, and in three acts after the level design of *Dark Souls* and *Hollow Knight*: each act gives Clawd a new ability that opens a new way, and a shortcut back home.
 
-The main page plays the three acts as **one valley joined at the cottage**: walk home through act 1, go in and rest, then head east past the cottage to the Old Oak or down the back path to the Hollow. What you find, open and collect stays found, and the cottage door and the benches are where you rest. Each act can still be played on its own:
+The main page plays the three acts as **one valley joined at the cottage**: walk home through act 1, go in and rest, then head east past the cottage to the Old Oak (and on to the lighthouse cliffs) or down the back path to the Hollow. What you find, open and collect stays found, and the cottage door and the benches are where you rest. Each act can still be played on its own:
 
 - **[Act 1: the walk home](https://satejp10.github.io/Clawdvania/?level=walk-home)**: the meadow, the grove, an optional ravine, a lantern path into blue hour, the bench and the cottage.
 - **[Act 2: the Old Oak](https://satejp10.github.io/Clawdvania/?level=old-oak)**: climb the oak for the leaf glide, cross the gorge, and lower the drawbridge home.
 - **[Act 3: the Hollow and Mirror Lake](https://satejp10.github.io/Clawdvania/?level=mirror-lake)**: glide to an island to learn to swim, swim under the rock wall, and drop the root ladder home.
+- **[Act 4: the lighthouse cliffs](https://satejp10.github.io/Clawdvania/?level=lighthouse)**: glide over the sea to the old lighthouse, take the lamp's spark, and walk home on the ghost bridge it shows.
 
 Arrows or A and D move, Space jumps (again in the air for the double jump), hold into a wall to cling, Down drops through a bridge, sits on a bench, and goes through a door or the back gate. Press **Q** for the map of the valley, **Tab** for the Acts menu: the valley, or any act on its own; your abilities, opened shortcuts and wisps are kept in the browser. Built for a computer for now, and still untested on phones. The code is in [`look-test/walk/`](look-test/walk/), and [`ENGINE.md`](look-test/walk/ENGINE.md) says how to add a level, an ability, a look or an animation.
 

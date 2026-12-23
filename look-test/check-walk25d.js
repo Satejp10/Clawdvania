@@ -121,19 +121,19 @@ if (process.argv[2] === 'page') {
 // ---- page, for several addresses ----
 {
   let bad = 0, last = '';
-  for (const search of ['', '?room=old-oak&has=glide', '?room=mirror-lake&entry=west', '?q=low', '?look=dusk', '?look=BLUE', '?look=auto&q=low', '?look=', '?look=x', '?mute=1', '?level=test-room', '?level=old-oak', '?level=mirror-lake', '?level=mirror-lake&has=glide,swim&open=all', '?fresh=1']) {
+  for (const search of ['', '?room=old-oak&has=glide', '?room=mirror-lake&entry=west', '?q=low', '?look=dusk', '?look=BLUE', '?look=auto&q=low', '?look=', '?look=x', '?mute=1', '?level=test-room', '?level=old-oak', '?level=mirror-lake', '?level=mirror-lake&has=glide,swim&open=all', '?level=lighthouse', '?room=lighthouse&has=glide,light', '?fresh=1']) {
     try { last = execFileSync(process.execPath, [__filename, 'page', search], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim().split('\n').pop(); }
     catch (e) { bad++; console.log('   page ' + JSON.stringify(search) + ': ' + ((e.stderr || '').split('\n').find((l) => /Error/.test(l)) || e.message)); }
   }
-  report(!bad, 'page', bad ? bad + ' of 15 addresses failed' : '15 addresses; ' + last);
+  report(!bad, 'page', bad ? bad + ' of 17 addresses failed' : '17 addresses; ' + last);
 }
 
 // ---- the map, drawn from the level data with every room seen, through a stand-in for Canvas 2D ----
 {
   try { const out = JSON.parse(execFileSync(process.execPath, [path.join(__dirname, 'map-preview.js'), '--all'], { encoding: 'utf8', maxBuffer: 1 << 28 }));
     const texts = out.ops.filter((o) => o.k === 'text').map((o) => o.t), shapes = out.ops.length;
-    const rooms = ['The walk home', 'The Old Oak', 'The Hollow and Mirror Lake'].filter((r) => !texts.some((t) => t.startsWith(r)));
-    report(!rooms.length && shapes > 500, 'map', rooms.length ? 'rooms missing on the map: ' + rooms.join(', ') : `${shapes} shapes for three rooms, every room named`); }
+    const rooms = ['The walk home', 'The Old Oak', 'The Hollow and Mirror Lake', 'The lighthouse cliffs'].filter((r) => !texts.some((t) => t.startsWith(r)));
+    report(!rooms.length && shapes > 500, 'map', rooms.length ? 'rooms missing on the map: ' + rooms.join(', ') : `${shapes} shapes for four rooms, every room named`); }
   catch (e) { report(false, 'map', (e.stderr || e.message || '').split('\n').find((l) => /Error/.test(l)) || e.message); }
 }
 
@@ -173,7 +173,7 @@ function softlock(r, goal) {
   return r.nodes.filter((n, i) => live.has(i) && !ok.has(i));
 }
 const fmt = (ns) => ns.slice(0, 5).map((n) => n.P.x.toFixed(1) + ',' + n.P.y.toFixed(2)).join(' ');
-for (const key of ['old-oak', 'mirror-lake']) {
+for (const key of ['old-oak', 'mirror-lake', 'lighthouse']) {
   if (process.env.ONLY && process.env.ONLY !== key) continue;
   const E = S.loadEngine(key), LV = E.LV, t0 = Date.now();
   const at = (x, y) => { const P = E.newGame('play').p; P.x = P.px = P.safeX = x - E.TU.w / 2; P.y = P.py = P.safeY = y; return P; };
@@ -187,14 +187,16 @@ for (const key of ['old-oak', 'mirror-lake']) {
   const keyGoal = new Set(); A.gotFrom.forEach((s) => s.forEach((i) => keyGoal.add(i)));
   const stuckA = softlock(A, keyGoal);
   report(!missKeys.length && !past.length && !stuckA.length, key + ':key', `${A.nodes.length} places before the key; key ${missKeys.length ? 'MISSING' : 'reachable'}; past the lock without it: ${past.length ? past.length + ', e.g. ' + fmt(past) : 'none'}; ${stuckA.length ? stuckA.length + ' stuck, e.g. ' + fmt(stuckA) : 'every place reaches the key'}`);
-  // 2
+  // 2 (a level with no gates, like the lighthouse whose lock is a ghost path, skips straight to 3 from the key)
   const pk0 = E.PICKUPS[0], B = S.explore(E, at(pk0.x, Math.floor(pk0.y - 0.6) + 0), { world: { has: allHas, opened: {} } });
+  if (E.GATES.length) {
   const missLever = E.GATES.filter((gt) => gt.lever && !B.openedFrom.has(gt.id));
   const leverGoal = new Set(); B.openedFrom.forEach((s) => s.forEach((i) => leverGoal.add(i)));
   const stuckB = softlock(B, leverGoal);
   report(!missLever.length && !stuckB.length, key + ':lever', `${B.nodes.length} places with the key; lever ${missLever.length ? 'MISSING' : 'reachable from the far side'}; ${stuckB.length ? stuckB.length + ' stuck, e.g. ' + fmt(stuckB) : 'every place reaches the lever'}`);
+  }
   // 3
-  const gt0 = E.GATES[0], Cc = S.explore(E, at(gt0.lever[0], Math.floor(gt0.lever[1])), { world: { has: allHas, opened: allOpen } });
+  const gt0 = E.GATES[0], Cc = gt0 ? S.explore(E, at(gt0.lever[0], Math.floor(gt0.lever[1])), { world: { has: allHas, opened: allOpen } }) : B;
   const stuckC = softlock(Cc, Cc.doorFrom), wisps = new Set([...A.wisps, ...B.wisps, ...Cc.wisps]);
   const missW = E.WISPS.map((w, i) => i).filter((i) => !wisps.has(i));
   report(Cc.doorFrom.size > 0 && !stuckC.length && !missW.length, key + ':home', `${Cc.nodes.length} places with the gate open; door ${Cc.doorFrom.size ? 'yes' : 'NO'}; wisps ${E.WISPS.length - missW.length} of ${E.WISPS.length}${missW.length ? ' (missing ' + missW.map((i) => E.WISPS[i].join(',')).join(' ') + ')' : ''}; ${stuckC.length ? stuckC.length + ' stuck, e.g. ' + fmt(stuckC) : 'every place gets home'}; ${((Date.now() - t0) / 1000).toFixed(0)} s`);
@@ -223,7 +225,7 @@ if (!process.env.ONLY || process.env.ONLY === 'world') {
     const locked = LV.checks.locked || ((xx) => xx > LV.checks.lockedX);
     if (locked(x, P.y) && P.y > r.E.KILL_Y + 1) early.push(r.room + ' ' + x.toFixed(1) + ',' + P.y.toFixed(1));
   }
-  report(!early.length, 'world:keys', early.length ? early.length + ' places past a lock before its key, e.g. ' + early.slice(0, 5).join('; ') : `no place past the gorge before the glide, none past the hanging wall before swimming; ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+  report(!early.length, 'world:keys', early.length ? early.length + ' places past a lock before its key, e.g. ' + early.slice(0, 5).join('; ') : `no place past the gorge before the glide, past the hanging wall before swimming, or over the sea before the light; ${((Date.now() - t0) / 1000).toFixed(0)} s`);
 }
 // ---- the scripted run ----
 {

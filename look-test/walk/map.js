@@ -58,7 +58,10 @@ function draw(ctx, w, h, s) {
     for (const sl of L.slabs || []) if (seenAny(room, (sl.x0 + sl.x1) / 2)) { ctx.fillStyle = LAND; ctx.fillRect(X(room, sl.x0), Y(room, sl.y1), (sl.x1 - sl.x0) * k, (sl.y1 - sl.y0) * ky);
       ctx.strokeStyle = EDGE; ctx.lineWidth = Math.max(1, k * 0.3); ctx.beginPath(); ctx.moveTo(X(room, sl.x0), Y(room, sl.y1)); ctx.lineTo(X(room, sl.x1), Y(room, sl.y1)); ctx.stroke(); }
     ctx.strokeStyle = 'rgba(255,244,220,0.85)'; ctx.lineWidth = Math.max(1, k * 0.35);
-    for (const p of L.planks || []) if (seenAny(room, (p.x0 + p.x1) / 2)) { ctx.beginPath(); ctx.moveTo(X(room, p.x0), Y(room, p.y)); ctx.lineTo(X(room, p.x1), Y(room, p.y)); ctx.stroke(); }
+    for (const p of L.planks || []) if (seenAny(room, (p.x0 + p.x1) / 2)) {   // ghost paths: a faint dash until he has what shows them, then teal
+      const ghost = !!p.needs, lit = ghost && (s.has || {})[p.needs];
+      ctx.save(); if (ghost) { ctx.strokeStyle = lit ? TEAL : 'rgba(114,224,210,0.35)'; if (!lit) ctx.setLineDash([k * 0.5, k * 0.7]); }
+      ctx.beginPath(); ctx.moveTo(X(room, p.x0), Y(room, p.y)); ctx.lineTo(X(room, p.x1), Y(room, p.y)); ctx.stroke(); ctx.restore(); }
     for (const wt of L.water || []) for (let x = wt.x0; x < wt.x1; x++) if (seenAny(room, x)) { ctx.fillStyle = WATER; ctx.fillRect(X(room, x), Y(room, wt.top), k + 0.6, (wt.top - T[x]) * ky); }
     // the shortcuts: shut (a red dash) or open (a solid line in teal)
     for (const gt of L.gates || []) { const rects = opened[gt.id] ? gt.open : gt.closed; const any = (gt.closed.concat(gt.open)).some((r) => seenAny(room, (r[0] + r[1]) / 2)); if (!any) continue;

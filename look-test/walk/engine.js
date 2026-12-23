@@ -89,6 +89,9 @@ const EXITS = LV.exits || [], ENTRIES = LV.entries || {};
 const exitAt = (P, doors, has) => { const cx = P.x + 14 / 32, cy = P.y + 10 / 32;
   for (const e of EXITS) if (cx >= e.x0 && cx < e.x1 && cy >= (e.y0 ?? -1e9) && cy < (e.y1 ?? 1e9) && (doors === undefined || !!e.door === doors) && (!has || !e.needs || has[e.needs])) return e; return null; };
 let OPEN = {};                                               // the opened gates of the game being stepped (set in step())
+// ghost paths: a slab or plank with needs: 'light' is there only once he has that ability (and drawn by the engine,
+// faint before, glowing after); HAS is the abilities of the game being stepped (set in step())
+let HAS = {};
 const KILL_Y = LV.killY ?? Math.min(...TOP) - 4;                         // fall below this and he's put back where he last stood
 // regions: each has an id, an x range and its own feel (undergrowth, trees, grass, flowers, sound)
 const REGIONS = LV.regions;
@@ -100,11 +103,11 @@ const blueAt = (x) => sstep(LV.lookBlend[0], LV.lookBlend[1], x);   // 0 = the f
 function solidAt(cx, cy) {
   if (cx < 0 || cx >= W) return true;
   if (cy < TOP[cx]) return true;
-  for (const s of SLABS) if (cx >= s.x0 && cx < s.x1 && cy >= s.y0 && cy < s.y1) return true;
+  for (const s of SLABS) if (cx >= s.x0 && cx < s.x1 && cy >= s.y0 && cy < s.y1 && (!s.needs || HAS[s.needs])) return true;
   for (const gt of GATES) for (const r of (OPEN[gt.id] ? gt.open : gt.closed) || []) if (cx >= r[0] && cx < r[1] && cy >= r[2] && cy < r[3]) return true;
   return false;
 }
-function plankAt(cx, cy) { for (const p of PLANKS) if (cx >= p.x0 && cx < p.x1 && cy === p.y - 1) return p; return null; }
+function plankAt(cx, cy) { for (const p of PLANKS) if (cx >= p.x0 && cx < p.x1 && cy === p.y - 1 && (!p.needs || HAS[p.needs])) return p; return null; }
 
 // ---------------------------------------------------------------------------
 // movement: the game's TUNING, in tiles (16 px = 1 tile)
@@ -148,9 +151,9 @@ function overlaps(x, y, w, h) {
   return false;
 }
 const onBench = (P) => !!BENCH && P.grounded && P.x + TU.w / 2 > BENCH.x0 && P.x + TU.w / 2 < BENCH.x1;
-const onPlank = (P) => P.grounded && PLANKS.some((pl) => P.x + TU.w > pl.x0 && P.x < pl.x1 && Math.abs(P.y - pl.y) < 1e-3) && !overlaps(P.x, P.y - 0.05, TU.w, 0.05);
+const onPlank = (P) => P.grounded && PLANKS.some((pl) => (!pl.needs || HAS[pl.needs]) && P.x + TU.w > pl.x0 && P.x < pl.x1 && Math.abs(P.y - pl.y) < 1e-3) && !overlaps(P.x, P.y - 0.05, TU.w, 0.05);
 function step(g, inp) {
-  const P = g.p, A = g.a; g.t += DT; OPEN = g.opened;
+  const P = g.p, A = g.a; g.t += DT; OPEN = g.opened; HAS = g.has;
   P.px = P.x; P.py = P.y; g.cam.px = g.cam.x; g.cam.py = g.cam.y; g.cam.pzoom = g.cam.zoom; g.cam.pdive = g.cam.dive; g.cam.plift = g.cam.lift; g.cam.pwet = g.cam.wet || 0;
   g.events.length = 0;
   // title: Clawd naps in the meadow until any key or click; the end: he walks in at the door by himself
@@ -238,7 +241,7 @@ function step(g, inp) {
     if (P.vy < 0) { P.y = Math.floor(P.y) + 1; P.grounded = true; } else P.y = Math.floor(P.y + TU.h) - TU.h - 1e-4;
     P.vy = 0;
   } else if (P.vy <= 0 && P.drop <= 0) {
-    for (const pl of PLANKS) if (P.x + TU.w > pl.x0 && P.x < pl.x1 && oldY >= pl.y - 1e-4 && P.y < pl.y) { P.y = pl.y; P.vy = 0; P.grounded = true; }
+    for (const pl of PLANKS) if ((!pl.needs || HAS[pl.needs]) && P.x + TU.w > pl.x0 && P.x < pl.x1 && oldY >= pl.y - 1e-4 && P.y < pl.y) { P.y = pl.y; P.vy = 0; P.grounded = true; }
   }
   if (P.grounded) {
     P.air = TU.airJumps;
@@ -522,7 +525,7 @@ function buildWorld(q) {
   heightGrid(M, bxs, bzs, bh, C.grass.map((c) => c * 0.8), 1);
   // floating mossy rocks for the slabs, with roots hanging under them
   for (const s of SLABS) {
-    if (s.hidden) continue;           // drawn by the level itself (an oak trunk, a cliff)
+    if (s.hidden || s.needs) continue;           // drawn by the level itself (an oak trunk, a cliff), or a ghost path (in propsMesh)
     const cx = (s.x0 + s.x1) / 2, w = (s.x1 - s.x0) / 2 + 0.25;
     ell(M, [cx, s.y1 - 0.5, -0.2], w, 1.25, 1.5, 40 + s.x0, C.rock, 0, 9, 14, 0.16, 0.6);
     for (let k = 0; k < 5; k++) { const x = s.x0 + (k + 0.5 + (R() - 0.5) * 0.6) / 5 * (s.x1 - s.x0), z = -0.6 + R() * 1.0, len = 1.2 + R() * 2.2, pts = [], rads = [];
@@ -531,7 +534,7 @@ function buildWorld(q) {
   }
   // planks: mossy log bridges with posts behind the play plane
   for (const p of PLANKS) {
-    if (p.hidden) continue;
+    if (p.hidden || p.needs) continue;
     for (const [lz, lr] of [[-0.45, 0.3], [0.22, 0.27]]) { const pts = [], rads = [], n = Math.max(8, Math.round((p.x1 - p.x0) * 1.5));
       for (let k = 0; k <= n; k++) { const t = k / n; pts.push([p.x0 - 0.25 + t * (p.x1 - p.x0 + 0.5), p.y - lr + 0.02 + Math.sin(t * Math.PI) * -0.04 * (p.x1 - p.x0) / 5, lz]); rads.push(lr * (0.9 + 0.1 * Math.sin(t * 9 + p.x0))); }
       tube(M, pts, rads, 8, C.bark, 10, 0); }
@@ -606,9 +609,9 @@ function buildWorld(q) {
   // moss cushions: on the front lip, at the back edge, on the floating rocks and on the log bridges
   for (let x = -10; x < W + 10; x += lo ? 1.6 : 0.9) { const z = ZF - 0.35 - R() * 0.3; if (R() > growth(x) + 0.3) continue; mossPad(M, [x + R() * 0.6, groundH(x, z) - 0.05, z], 0.35 + R() * 0.4, 0.22 + R() * 0.15, 3000 + Math.round(x * 10)); }
   for (let x = -10; x < W + 10; x += lo ? 2.2 : 1.3) { const z = ZB + 0.3 + R() * 0.9; if (R() > growth(x) + 0.3) continue; mossPad(M, [x + R() * 0.6, groundH(x, z) - 0.05, z], 0.45 + R() * 0.5, 0.35 + R() * 0.3, 3500 + Math.round(x * 10), C.mossDeep); }
-  for (const sl of SLABS) { if (sl.hidden) continue; for (let k = 0; k < 6; k++) { const x = sl.x0 + 0.3 + R() * (sl.x1 - sl.x0 - 0.6), z = -1.2 + R() * 2; mossPad(M, [x, sl.y1 - 0.05, z], 0.4 + R() * 0.3, 0.3 + R() * 0.2, 4000 + sl.x0 * 10 + k); }
+  for (const sl of SLABS) { if (sl.hidden || sl.needs) continue; for (let k = 0; k < 6; k++) { const x = sl.x0 + 0.3 + R() * (sl.x1 - sl.x0 - 0.6), z = -1.2 + R() * 2; mossPad(M, [x, sl.y1 - 0.05, z], 0.4 + R() * 0.3, 0.3 + R() * 0.2, 4000 + sl.x0 * 10 + k); }
     shrooms(M, sl.x1 - 0.5, sl.y1 - 0.02, -0.9, 4, 0.16, 4100 + sl.x0); }
-  for (const p of PLANKS) if (!p.hidden) for (let x = p.x0; x < p.x1; x += 0.8) mossPad(M, [x + R() * 0.4, p.y - 0.06, -0.55 + R() * 0.2], 0.22 + R() * 0.15, 0.16, 4200 + Math.round(x * 10));
+  for (const p of PLANKS) if (!p.hidden && !p.needs) for (let x = p.x0; x < p.x1; x += 0.8) mossPad(M, [x + R() * 0.4, p.y - 0.06, -0.55 + R() * 0.2], 0.22 + R() * 0.15, 0.16, 4200 + Math.round(x * 10));
   // ferns: fronds fanning out at the back of the walkway
   for (let i = 0; i < (lo ? 70 : 160); i++) {
     const x = R() * W, z = lerp(ZB + 0.4, -2.0, R()), y = groundH(x, z), nf = 5 + Math.floor(R() * 4), sz = 0.6 + R() * 0.6;
@@ -817,6 +820,14 @@ function propsMesh(M, g, a) {
     const yb = Math.floor(pk.y - 0.6), sp = t * 0.8, bob = Math.sin(t * 1.7) * 0.08;
     tube(M, [[pk.x, yb - 0.1, -0.6], [pk.x, yb + 0.25, -0.6]], [0.42, 0.36], 8, C.bark, 10, 0);
     if (pk.ability === 'glide') card(M, [pk.x, pk.y - 0.35 + bob, -0.4], [Math.cos(sp), 0, Math.sin(sp)], [0, 1, 0], 0.8, 1.3, [Math.sin(sp), 0, -Math.cos(sp)], C.leafWarm.map((v) => v * 1.5), 0, 12);
+    if (pk.ability === 'light') box(M, pk.x - 0.16, pk.y - 0.26 + bob, -0.56, pk.x + 0.16, pk.y + 0.06 + bob, -0.24, [1, 0.95, 0.75], 6, 1.2);   // the lamp's spark (it glows by its sprites too)
+  }
+  // ghost paths: once he has the light they glow into being, a teal log or block where there was only a shimmer
+  for (const p of PLANKS.concat(SLABS)) if (p.needs && g.has[p.needs]) {
+    const k = easeIO((t - (g.has[p.needs].t ?? -100)) / 1.4), y1 = p.y !== undefined ? p.y : p.y1, y0 = p.y !== undefined ? p.y - 0.42 : p.y0;
+    if (k <= 0.02) continue;
+    const pulse = 0.85 + 0.15 * Math.sin(t * 1.6 + p.x0), col = [0.35 * pulse * k, 0.95 * pulse * k, 0.9 * pulse * k];
+    box(M, p.x0 + 0.05, lerp(y1 - 0.06, y0, k), -1.05, p.x1 - 0.05, y1, 0.35, col, 6, 0.8);   // material 6 shines by its last value
   }
   // the leaf he glides under, held over his head like an umbrella
   const A = g.a, P = g.p;
@@ -966,6 +977,11 @@ function glowMesh(g, a, camR, camU, lk) {
   if (HOUSE) for (const wx of [HOUSE.x - 1.15, HOUSE.x + 1.15]) spr([wx, HOUSE.y + 1.2, HOUSE.z + 1.5], 0.9 + 0.4 * endGlow, [1, 0.7, 0.36], 0.25 + 0.35 * lk + endGlow * 0.35, 0);
   if (HOUSE && endGlow > 0) spr([HOUSE.x, HOUSE.y + 0.65, HOUSE.z + 1.4], 0.8 * endGlow, [1, 0.75, 0.42], 0.5 * endGlow, 0);
   if (LV.glow) LV.glow(spr, { g, t, lk, camX });
+  for (const p of PLANKS.concat(SLABS)) if (p.needs && Math.abs((p.x0 + p.x1) / 2 - camX) < 30) {
+    const y = p.y !== undefined ? p.y : p.y1, lit = !!g.has[p.needs];
+    for (let x = p.x0 + 0.3; x < p.x1; x += 0.8) { const ph = Math.sin(t * (lit ? 1.2 : 0.7) + x * 2.3);
+      spr([x, y - 0.1, -0.3], lit ? 0.9 : 0.35, [0.45, 1, 0.92], lit ? 0.12 + 0.04 * ph : Math.max(0, ph) * 0.18, 0); }
+  }
   for (const pk of PICKUPS) if (!g.has[pk.ability] && Math.abs(pk.x - camX) < 26) { spr([pk.x, pk.y, -0.2], 1.8, [1, 0.85, 0.45], 0.45 + 0.1 * Math.sin(t * 2), 0); spr([pk.x, pk.y, -0.1], 0.25, [1, 0.95, 0.8], 0.9, 1); }
   for (const gt of GATES) if (gt.lever && !g.opened[gt.id] && Math.abs(gt.lever[0] - camX) < 26) spr([gt.lever[0] + 0.4 * (gt.dir || 1), Math.floor(gt.lever[1] - 0.5) + 1.2, -0.8], 0.7, [1, 0.6, 0.3], 0.35 + 0.15 * Math.sin(t * 3), 0);
   for (const l of g.lanterns) { if (Math.abs(l.x - camX) > 26) continue; const ly = groundH(l.x, -3.6) + 1.12;
