@@ -37,7 +37,7 @@ if (process.argv[2] === 'plan') {
     const goal = kind === 'wisp' ? (res) => res.hit.has(i) : kind === 'bench' ? (res) => res.bench && Math.abs(res.P.vx) < 0.5
       : kind === 'ability' ? (res) => res.got.has(i) : kind === 'gate' ? (res) => res.opened.has(i) : (res) => res.door;
     const gx = kind === 'wisp' ? E.WISPS[i][0] : kind === 'bench' ? (E.BENCH.x0 + E.BENCH.x1) / 2 : kind === 'ability' ? E.PICKUPS.find((p) => p.ability === i).x
-      : kind === 'gate' ? E.GATES.find((gt) => gt.id === i).lever[0] : E.LV.endWhen && E.HOUSE ? E.HOUSE.x : E.DOOR_X + 1;
+      : kind === 'gate' ? E.GATES.find((gt) => gt.id === i).lever[0] : E.LV.endWhen ? (E.HOUSE ? E.HOUSE.x : E.START[0]) : E.DOOR_X + 1;
     const r = S.planTo(E, real.p, goal, { maxPops: 6000, gx, world: { has: Object.assign({}, real.has), opened: Object.assign({}, real.opened) } });
     if (!r) { console.log('could not plan', kind, i, 'from x', real.p.x.toFixed(2)); continue; }
     for (const seg of r.path) for (const inp of seg) push(inp);

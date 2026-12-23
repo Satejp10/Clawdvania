@@ -132,6 +132,27 @@ calls marked *default* are mine and can change in one line.
   slowly and each jump press strokes up, out at the surface), a `ladder` gate kind that unrolls rung by
   rung, `startHas`, `checks.locked(x, y)`.
 
+### Act 4: the lighthouse cliffs (built 2026-12-23 evening, `look-test/walk/levels/lighthouse.js`)
+
+```
+ path    cliff (ledges up)   cliff top, bench          the sea (too rough to swim)          headland          lighthouse
+ ____    __|‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾|  ~~~ glide across ~~~   . ghost bridge .  |‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾[ lamp: LIGHT ]
+                                                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ : [sea cave] |      stairs up the tower
+```
+
+- In the world: east of the Old Oak's far bank, so it needs the glide to reach. On its own: `?level=lighthouse`.
+- **The key** (ability gate): the wisp light, the lamp's spark at the top of the lighthouse, up stone stairs on
+  its face. It's passive: ghost paths (planks and blocks with `needs: 'light'`) are solid and glowing only once he
+  has it; before, a faint shimmer shows where they'll be.
+- **The lock and the way home:** a ghost bridge low over the sea, stepping up from the headland to the cliff top.
+  Before the light, the only way over is a glide off the cliff top, and the only way back a glide off the
+  lighthouse's gallery. A sea cave under the headland, with two wisps, is reached only down a ghost ladder.
+- No lever this time: the ghost bridge is both the lock the key opens and the shortcut home.
+- The sea is a pit, not water (so swimming can't get under the ghost paths).
+- Checked: before the light, nothing over the sea or in the cave is reached and every place reaches the light;
+  with it, every place gets home and all 14 wisps are reachable. In the world search, nothing over the sea is
+  reached in any state without the light.
+
 ## WORLD-STATUS (2026-12-23)
 
 | Act | Level | Holds | Key | Shortcut | Ends |
@@ -139,6 +160,7 @@ calls marked *default* are mine and can change in one line.
 | 1 | `walk-home` | meadow, grove, optional ravine, lantern path, bench overlook, cottage; 16 wisps; dusk to blue hour | none (teaches run, jumps, cling, drop) | none (ungated by design) | at the cottage door |
 | 2 | `old-oak` | the cottage garden, the Old Oak's climb, a gorge, a cliff with a cave, a far bank; 14 wisps; blue hour | leaf glide, on top of the oak; the gorge needs it | drawbridge over the gorge, lowered by a lever in the cave beyond | back at the cottage door |
 | 3 | `mirror-lake` | the garden, the Hollow (teal valley), Mirror Lake with an island, a hanging wall, the far shore, a high path back; 14 wisps | swim, on the island (reached by glide); the wall needs it | root ladder from the high path's end to the Hollow floor | back at the cottage door |
+| 4 | `lighthouse` | the cliff path, the cliff top and its bench, the sea, the headland, the lighthouse, a sea cave; 14 wisps; blue hour; the sea behind | the wisp light, at the lamp; the ghost bridge and the cave need it | the ghost bridge home over the sea (the lock is the shortcut) | back at the path's west end (in the world: west to the Old Oak) |
 
 Each act's ending card offers the next. Each level is checked by `check-walk25d.js` (reach, soft-locks,
 the key before the lock, the lever from the far side, home after) and has a scripted video run.
@@ -182,8 +204,9 @@ shut or open, wisps per room. No mapmaker or quill (Hollow Knight's way of earni
   the glide leaf have no sound beyond a splash and a stroke.
 - Only act 1 has been played in a real browser (see item 2 below); the cloud browser here has no
   WebGL2. Since 2026-12-23 (draft PR #46) the 2.5D walk is the main page, `index.html`.
-- The plan's other act 2 branch (the lighthouse cliffs), wisp light and Mirror Lake's own region are
-  not built; the Old Oak's zipline to the overlook isn't either.
+- The lighthouse cliffs and the wisp light are built (act 4); Mirror Lake's own region and the Old Oak's
+  zipline to the overlook aren't. The light shows ghost paths only in act 4 so far; ghost paths in older
+  rooms (a secret in the ravine, say) would give it a reason to go back.
 
 **The three things to fix next** (worked on 2026-12-23, round 4, draft PR on top of #43):
 1. A save: done for this browser (`localStorage`): abilities carry into every act, opened shortcuts

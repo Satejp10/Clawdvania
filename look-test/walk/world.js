@@ -38,8 +38,9 @@ const W = {
     'old-oak': {
       label: 'The Old Oak',
       house: null, endWhen: null, next: null, startHas: {},
-      exits: [{ id: 'west', x0: -50, x1: 0.75, to: ['walk-home', 'east'], label: 'west, home' }],
-      entries: { west: [1.7, 4, 1] },
+      exits: [{ id: 'west', x0: -50, x1: 0.75, to: ['walk-home', 'east'], label: 'west, home' },
+        { id: 'east', x0: 139.3, x1: 200, to: ['lighthouse', 'west'], label: 'east, to the lighthouse cliffs' }],
+      entries: { west: [1.7, 4, 1], east: [138.2, 4, -1] },
       map: { x: 300, y: 6 },
     },
     'mirror-lake': {
@@ -48,6 +49,13 @@ const W = {
       exits: [{ id: 'west', x0: -50, x1: 0.75, to: ['walk-home', 'gate'], label: 'up the back path, home' }],
       entries: { west: [1.7, 4, 1] },
       map: { x: 286, y: -30 },
+    },
+    'lighthouse': {
+      label: 'The lighthouse cliffs',
+      endWhen: null, next: null, startHas: {},
+      exits: [{ id: 'west', x0: -50, x1: 0.75, to: ['old-oak', 'east'], label: 'west, to the Old Oak' }],
+      entries: { west: [1.7, 4, 1] },
+      map: { x: 440, y: 6 },
     },
   },
 };

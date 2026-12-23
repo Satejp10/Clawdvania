@@ -85,6 +85,10 @@ it through `startHas`. The save carries every ability a player has picked up int
    then proves, in three states of the world, that the key comes before the lock, that the lever is
    reachable from the far side, and that every place still gets home.
 
+A passive key can work without new moves: a plank or slab with `needs: '<ability>'` is a ghost path, solid only
+once he has that ability (the engine keeps it out of the static world, draws a shimmer before and a glowing log or
+block after, and the map draws it dashed, then teal). Act 4's wisp light works this way.
+
 Gates are the other half of a lock: `gates: [{ id, kind, closed, open, lever, dir }]`, solid
 rectangles while closed and while open, a lever that opens them for good. Kinds drawn by the engine:
 `drawbridge` (with `hinge`, `length`), `ladder` (rungs unroll from the top), anything else a root gate.
