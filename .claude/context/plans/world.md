@@ -156,14 +156,19 @@ the key before the lock, the lever from the far side, home after) and has a scri
 - The plan's other act 2 branch (the lighthouse cliffs), wisp light and Mirror Lake's own region are
   not built; the Old Oak's zipline to the overlook isn't either.
 
-**The three things to fix next:**
-1. A save (`localStorage`): wisps, abilities and opened gates per level, and the acts joined at the
-   cottage as one world with a door per branch, so the shortcuts pay off and act 3 starts from what
-   act 2 actually gave.
-2. A real-browser pass on a computer (the owner's), with an on-screen frame-time readout, then
-   whatever it shows, before any more content.
-3. Art for the level-drawn pieces: a proper cliff and cave kit and underwater rendering (a tinted
-   volume, caustics, Clawd's swim stroke), so acts 2 and 3 match act 1's finish.
+**The three things to fix next** (worked on 2026-12-23, round 4, draft PR on top of #43):
+1. A save: done for this browser (`localStorage`): abilities carry into every act, opened shortcuts
+   stay open in their act, each act keeps its best run; the Acts menu (Tab) jumps to any act and can
+   forget the save. Not yet: one continuous world joined at the cottage (each act is still its own page).
+2. A real-browser pass: still needs a person's browser. To make that pass quick, the page now shows
+   average and worst frame times, and the Acts menu copies a report (level, detail, size, frame times,
+   GPU, browser) to paste back.
+3. Art for the level-drawn pieces: an engine cliff and cave kit (`rockMass`: strata, boulders, a mossy
+   lip, roots) now draws act 2's cliff and act 3's wall; under water the look turns (a close
+   green-blue haze, dimmer key light, a cooler grade), bubbles rise from Clawd and his legs paddle.
+   Still rough: the lake's surface and the cave mouth.
+
+How to add a level, an ability, a look or an animation: `look-test/walk/ENGINE.md`.
 
 ## The skeleton: engine apart from content
 

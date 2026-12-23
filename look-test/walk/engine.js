@@ -118,7 +118,7 @@ function newGame(mode) {
     // Clawd's animation state, stepped with the simulation (see animate())
     a: { yaw: 0.55, legPh: 0, stride: 0, blink: 2.5, blinkT: 0, glance: 0, glanceT: 4, flip: -1, takeoff: -1, land: 0, landV: 0, sq: 0, sqV: 0,
       lean: 0, sit: 0, sitT: 0, sitting: false, idle: 0, cling: 0, run: 0, air: 0, wake: 0, glide: 0 },
-    cam: { x: START[0] + 6, y: START[1] + 1, px: START[0] + 6, py: START[1] + 1, zoom: 1.75, pzoom: 1.75, dive: 0, pdive: 0, lift: 2.5, plift: 2.5 },
+    cam: { x: START[0] + 6, y: START[1] + 1, px: START[0] + 6, py: START[1] + 1, zoom: 1.75, pzoom: 1.75, dive: 0, pdive: 0, lift: 2.5, plift: 2.5, wet: 0, pwet: 0 },
     wisps: WISPS.map(([x, y]) => ({ x, y, got: -1 })),
     lanterns: LANTERNS.map((x) => ({ x, lit: -1 })),
     bursts: [], trail: [], sparks: [],
@@ -132,7 +132,7 @@ const onBench = (P) => !!BENCH && P.grounded && P.x + TU.w / 2 > BENCH.x0 && P.x
 const onPlank = (P) => P.grounded && PLANKS.some((pl) => P.x + TU.w > pl.x0 && P.x < pl.x1 && Math.abs(P.y - pl.y) < 1e-3) && !overlaps(P.x, P.y - 0.05, TU.w, 0.05);
 function step(g, inp) {
   const P = g.p, A = g.a; g.t += DT; OPEN = g.opened;
-  P.px = P.x; P.py = P.y; g.cam.px = g.cam.x; g.cam.py = g.cam.y; g.cam.pzoom = g.cam.zoom; g.cam.pdive = g.cam.dive; g.cam.plift = g.cam.lift;
+  P.px = P.x; P.py = P.y; g.cam.px = g.cam.x; g.cam.py = g.cam.y; g.cam.pzoom = g.cam.zoom; g.cam.pdive = g.cam.dive; g.cam.plift = g.cam.lift; g.cam.pwet = g.cam.wet || 0;
   g.events.length = 0;
   // title: Clawd naps in the meadow until any key or click; the end: he walks in at the door by himself
   if (g.mode === 'title') {
@@ -262,6 +262,7 @@ function step(g, inp) {
   C.zoom += (zoomT - C.zoom) * (A.sitting ? 0.012 : g.mode === 'end' ? 0.01 : 0.03);
   C.lift += ((g.mode === 'title' ? 2.5 : A.sitting ? 3.2 : 0) - C.lift) * 0.02;
   C.dive += (sstep(3.5, -3.5, P.y) - C.dive) * 0.04;
+  C.wet = (C.wet || 0) + ((P.swimming && P.wet && P.y + TU.h < P.wet.top ? 1 : 0) - (C.wet || 0)) * 0.08;   // under water: the look turns
 }
 
 // ---------------------------------------------------------------------------
@@ -313,6 +314,28 @@ const C = {
   grass: [0.60, 0.72, 0.26], plaster: [0.80, 0.72, 0.62], roof: [0.46, 0.27, 0.27], clawd: [0.88, 0.48, 0.34], eye: [0.08, 0.05, 0.07],
   cap: [0.98, 0.46, 0.16], stem: [0.85, 0.78, 0.66], moss: [0.62, 0.74, 0.20], mossDeep: [0.36, 0.50, 0.16], fern: [0.30, 0.42, 0.18], far1: [0.30, 0.40, 0.30], far2: [0.36, 0.40, 0.40], far3: [0.44, 0.42, 0.50],
 };
+// a mass of rock for a level's cliffs, walls and overhangs (the cliff and cave kit): a dark core, strata
+// that step out along the face, boulders, a rounded and mossy lip on top and roots under any overhang.
+// Keep z1 at or below 1.2 so the face never thins in the see-through around Clawd.
+function rockMass(M, x0, x1, y0, y1, z0, z1, seed, lo, opts = {}) {
+  const R = rng(seed), rock = opts.col || C.rock, wide = x1 - x0, tall = y1 - y0;
+  box(M, x0, y0, z0, x1, y1, z1 - 0.4, rock.map((v) => v * 0.55), 0, 0);
+  for (let y = y0 + 0.6; y < y1 - 0.4; y += 1.2 + R() * 1.6) {            // strata: slabs that step in and out
+    const out = 0.15 + R() * 0.35, k = 0.6 + 0.3 * R();
+    box(M, x0 - out * 0.6, y, z0, x1 + out * 0.6, y + 0.5 + R() * 0.9, z1 - 0.4 + out, rock.map((v) => v * k), 0, 0, 'tbfklr');
+  }
+  for (let i = 0; i < Math.round((lo ? 0.5 : 1) * (wide * tall) / 3); i++) {   // boulders on the face and the sides
+    const side = R(), x = side < 0.15 ? x0 + R() * 0.2 : side < 0.3 ? x1 - R() * 0.2 : x0 + R() * wide, y = y0 + 0.4 + R() * (tall - 0.8), r = 0.35 + R() * 0.7;
+    ell(M, [x, y, side < 0.3 ? z0 + R() * (z1 - z0) : z1 - 0.2 - R() * 0.2], r * 1.2, r * 0.75, side < 0.3 ? r : 0.35, seed + 50 + i, rock.map((v) => v * (0.45 + 0.35 * R())), 0, 5, 8, 0.35);
+  }
+  for (let x = x0 + 0.3; x < x1; x += 1.2 + R() * 0.8) ell(M, [x, y1 - 0.25, z1 - 0.3], 0.8 + R() * 0.5, 0.4, 0.45, seed + 400 + Math.round(x * 10), rock, 0, 5, 8, 0.3);   // the lip
+  for (let k = 0; k < Math.round(wide * 1.3); k++) mossPad(M, [x0 + 0.4 + R() * (wide - 0.8), y1 - 0.03, z0 + 0.6 + R() * (z1 - z0 - 1)], 0.4 + R() * 0.4, 0.35, seed + 600 + k);
+  if (opts.roots !== false) for (let k = 0; k < Math.round(wide * (lo ? 1 : 2)); k++) {   // roots hanging from the underside
+    const x = x0 + 0.3 + R() * (wide - 0.6), z = z0 + 0.5 + R() * (z1 - z0 - 0.6), len = 0.5 + R() * 2.2, pts = [], rads = [];
+    for (let u = 0; u <= 6; u++) { const t = u / 6; pts.push([x + Math.sin(t * 3 + k) * 0.15, y0 - 0.05 - t * len, z]); rads.push(0.045 * (1 - t * 0.6)); }
+    tube(M, pts, rads, 4, C.barkDark, 10, 0);
+  }
+}
 // a tube along a path, with a radius at each point: trunks, branches, roots and vines
 function tube(M, pts, rads, sides, col, m, e = 0) {
   const base = M.v.length / VS;
@@ -489,7 +512,7 @@ function buildWorld(q) {
       tube(M, pts, rads, 8, C.bark, 10, 0); }
   }
   // the level's own pieces (bridges' ropes, a valley, a ravine's walls ...), built with the same tools
-  if (LV.decorate) LV.decorate({ M, R, lo, C, W, ZB, ZF, TOP, bh, groundH, colTopG, box, tube, ell, quad, tri, card, mossPad, shrooms, heightGrid, leafClump, vtx, h1, fbm1, lerp, sstep, clamp, norm, cross, sub });
+  if (LV.decorate) LV.decorate({ M, R, lo, C, W, ZB, ZF, TOP, bh, groundH, colTopG, box, tube, ell, quad, tri, card, mossPad, shrooms, heightGrid, leafClump, rockMass, vtx, h1, fbm1, lerp, sstep, clamp, norm, cross, sub });
   // trees: a bent, tapering trunk with a flared root base, a few branches and a cloud of leaf clumps
   const tree = (x, z, base, s, seed, opt = {}) => {
     const Rt = rng(seed), h = (opt.h || 9) * s, r = 0.55 * s, pts = [], rads = [];
@@ -847,6 +870,9 @@ function clawdMesh(g, a) {
       // air: tucked on the way up, spread at the apex, reaching down when falling; gripping the wall on a cling
       const spread = hipsX[i] * (0.5 + 0.6 * (1 - Math.abs(kv)));
       const airF = [hip[0] + spread - P.vx * 0.012, hip[1] - legH * (kv > 0 ? 0.55 : 0.9 + 0.7 * -kv), hip[2] + (kv > 0 ? -0.05 : 0.05)];
+      const sw = A.swim || 0;          // swimming: the legs paddle in pairs, quicker on a stroke
+      if (sw > 0.01) { const ph = t * (7 + 5 * clamp(P.vy / 4, 0, 1)) + (i % 2) * Math.PI + (i > 1 ? 0.6 : 0);
+        airF[0] += Math.sin(ph) * 0.16 * sw * (hipsX[i] < 0 ? -1 : 1); airF[1] += (Math.cos(ph) * 0.07 - 0.05) * sw; }
       foot = mixv(gnd, airF, air);
       if (A.cling > 0.05) {
         const wx = P.wall > 0 ? P.x + TU.w + 0.02 : P.x - 0.02;
@@ -948,6 +974,9 @@ function glowMesh(g, a, camR, camU, lk) {
     const f = (h1(i * 4.1) + t * 0.03 * (0.5 + h1(i))) % 1, px = sx - 2.2 + f * 4.8 + Math.sin(t + i) * 0.2, py = ty - f * 12;
     spr([px, py, sz + f * 1.5], 0.04, [1, 0.85, 0.6], 0.9 * (1 - lk) * (0.5 + 0.5 * Math.sin(t * 2 + i)), 1); }
   // bursts: wisp pick-ups, double-jump puffs, landing dust
+  // bubbles: a thin stream from Clawd while he swims under the surface
+  if (g.p.swimming && g.p.wet) for (let k = 0; k < 6; k++) { const u = ((t * 0.7 + k / 6) % 1), bx = cx + Math.sin(k * 2.3 + t * 3) * 0.15 + u * 0.2 * g.p.face, by = cy + 0.3 + u * 2.2;
+    if (by < g.p.wet.top) spr([bx, by, cz + 0.2], 0.05 + 0.03 * (k % 2), [0.7, 0.95, 1], 0.9 * (1 - u), 1); }
   for (const b of g.bursts) {
     const age = t - b.t;
     if (b.kind === 'wisp') { for (let k = 0; k < 14; k++) { const an = k / 14 * Math.PI * 2, r = age * 3.4; spr([b.x + Math.cos(an) * r, b.y + Math.sin(an) * r, 0.2], 0.13 * (1 - age), wispCore, 1.4 * Math.max(0, 1 - age), 1); } spr([b.x, b.y, 0.2], 2.2 * (1 - age), wispCol, 0.8 * Math.max(0, 1 - age), 0); }
@@ -987,6 +1016,13 @@ function frame(g, lookKey, Wpx, Hpx, a) {
   const L = {}; for (const k in LOOKS.dusk) L[k] = typeof LOOKS.dusk[k] === 'number' ? lerp(LOOKS.dusk[k], LOOKS.blue[k], lk) : mixv(LOOKS.dusk[k], LOOKS.blue[k], lk);
   // down in the ravine: darker, and the mushrooms glow
   L.capGlow = Math.max(L.capGlow, dive * 0.9); L.pool = lerp(L.pool, 0.7, dive); L.sunCol = L.sunCol.map((c) => c * (1 - 0.45 * dive));
+  // under water: a thick green-blue haze close in, dimmer key light, a cooler grade and more bloom on what glows
+  const wet = lerp(Cm.pwet || 0, Cm.wet || 0, a);
+  if (wet > 0.001) {
+    L.fog = mixv(L.fog, [0.02, 0.2, 0.24], 0.8 * wet); L.fogHi = mixv(L.fogHi, [0.02, 0.14, 0.2], 0.8 * wet); L.glowFog = mixv(L.glowFog, [0.1, 0.5, 0.5], 0.6 * wet);
+    L.fogNF = [lerp(L.fogNF[0], 12, wet), lerp(L.fogNF[1], 42, wet)]; L.sunCol = L.sunCol.map((c) => c * (1 - 0.55 * wet));
+    L.gain = mixv(L.gain, [0.82, 1.04, 1.1], wet); L.bloom = lerp(L.bloom, L.bloom * 1.4, wet); L.capGlow = Math.max(L.capGlow, wet);
+  }
   const wide = clamp((zoom - 1) / 0.9, 0, 1), vista = wide * vistaK(cam.x);
   const sway = Math.sin(g.t * 0.35) * 0.15;
   // at the overlook the camera climbs and looks down over the valley
