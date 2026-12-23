@@ -178,8 +178,9 @@ shut or open, wisps per room. No mapmaker or quill (Hollow Knight's way of earni
 - Art made of boxes and blobs where the level draws its own pieces: act 2's cliff and cave, act 3's
   hanging wall and lake (the water is a surface behind Clawd's line plus a glow, no real underwater look),
   the oak's crown. The engine's ground, trees, grass and light are the finished part.
-- Swimming has no animation of its own (he uses his air pose) and no breath or current; water and
-  the glide leaf have no sound beyond a splash and a stroke.
+- Swimming has its own pose since 2026-12-23 evening (the body tips into the swim, bobs, and the claws do a
+  breast stroke on each press), but no breath or current. Sound: a rush of air while gliding, lapping near
+  water, everything muffled under it, bubbles on a stroke.
 - Only act 1 has been played in a real browser (see item 2 below); the cloud browser here has no
   WebGL2. Since 2026-12-23 (draft PR #46) the 2.5D walk is the main page, `index.html`.
 - The plan's other act 2 branch (the lighthouse cliffs), wisp light and Mirror Lake's own region are
@@ -198,7 +199,9 @@ shut or open, wisps per room. No mapmaker or quill (Hollow Knight's way of earni
 3. Art for the level-drawn pieces: an engine cliff and cave kit (`rockMass`: strata, boulders, a mossy
    lip, roots) now draws act 2's cliff and act 3's wall; under water the look turns (a close
    green-blue haze, dimmer key light, a cooler grade), bubbles rise from Clawd and his legs paddle.
-   Still rough: the lake's surface and the cave mouth.
+   The lake's surface and the cave mouths had a pass on 2026-12-23 evening: reeds and foam along the shores,
+   lily pads with pale flowers, glints and a moon path on the water, a soft water line in front; rock teeth,
+   boulders, a darker throat and glowing drips at both mouths of act 2's cave. Videos in `review/rough-art/`.
 
 How to add a level, an ability, a look or an animation: `look-test/walk/ENGINE.md`.
 
