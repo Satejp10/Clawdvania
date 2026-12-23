@@ -24,10 +24,12 @@ as suggestions and don't get built unasked.
 
 The current build, as facts rather than rules:
 
-- **The main page** (`index.html`, v0.6, from draft PR #46) is the 2.5D walk in three acts: the
-  page loads `look-test/walk/engine.js`, the levels in `look-test/walk/levels/` and
-  `look-test/walk/page.js` (how to extend it: `look-test/walk/ENGINE.md`; the world plan:
-  `.claude/context/plans/world.md`). Its check is `node look-test/check-walk25d.js`.
+- **The main page** (`index.html`, v0.6, from PR #46) is the 2.5D walk in three acts, played as
+  one world joined at the cottage (`look-test/walk/world.js`; `?level=<key>` plays one act on its
+  own): the page loads `look-test/walk/engine.js`, the levels in `look-test/walk/levels/`, the world
+  and `look-test/walk/page.js` (how to extend it: `look-test/walk/ENGINE.md`; the world plan:
+  `.claude/context/plans/world.md`). Its check is `node look-test/check-walk25d.js` (`ONLY=world`
+  for the joined world).
 - **The 2D game** (v0.5, live 2026-12-22 to 2026-12-23) is now `v05.html`, one self-contained
   file: vanilla JS drawing the world with WebGL2 and the HUD with Canvas 2D, with no engine,
   library, build step or asset files, and it runs from `file://`. Playing it needs nothing

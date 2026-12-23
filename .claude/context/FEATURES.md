@@ -6,7 +6,7 @@ built, so each idea is judged on its merits. The details live in the linked plan
 [`LOG.md`](LOG.md) and [`AUDIT.md`](../../AUDIT.md); this file is the index. When a feature
 changes state, or the owner suggests a new one, update this file in the same commit.
 
-Last updated 2026-12-23, with the 2.5D walk in three acts made the main page in draft PR #46 (v0.6, not merged yet), v0.5 (the WebGL game in three looks) moving to `v05.html`, v0.4 kept at `v04.html`, earlier 2.5D trials, and a world plan.
+Last updated 2026-12-23, with the three acts joined into one world at the cottage (draft PR, not merged yet), the 2.5D walk in three acts made the main page in PR #46 (v0.6), v0.5 (the WebGL game in three looks) moving to `v05.html`, v0.4 kept at `v04.html`, earlier 2.5D trials, and a world plan.
 
 ## Built
 
@@ -226,12 +226,26 @@ and an animation.
 This replaces "Keep it a trial" (2026-12-21). He had just played act 1 on a computer (Brave on
 Windows, Full detail, 1700 by 956: 4.2 ms a frame on average, 8.4 ms at worst).*
 
-**Built 2026-12-23, draft PR #46, not merged yet:** `index.html` is the 2.5D walk in three acts
+**Built 2026-12-23, PR #46, merged 2026-12-23:** `index.html` is the 2.5D walk in three acts
 (the same page as the trial, loading `look-test/walk/`), with link previews from `docs/walk-25d.jpg`.
 v0.5 moves to `v05.html`; `webgl.html` and `looks.html` now redirect there, and
 `look-test/walk-25d.html` redirects to the main page, keeping its `?level=` and other settings. The
 save stays (same site, same browser storage). The 2D checks (`verify.js`, `mouse-check.js`, the
 poster-pass `check.js`) default to `v05.html`; `check-walk25d.js` checks `index.html`.
+
+### One world joined at the cottage
+
+*Asked 2026-12-23 (the owner, "whats next ? 24 hours to go", with the coordinator's plan): join acts 1 to
+3 into one world with the cottage as the hub, keep the save and the Acts menu, and keep the old act links.*
+
+**Built 2026-12-23, draft PR (branch `claude/world-hub`), not merged yet.** The main page plays the acts
+as rooms of one world (`look-test/walk/world.js`): act 1's cottage is the hub; east past it is the Old Oak,
+and the back gate (Down, once he has the glide) leads to the Hollow and Mirror Lake. A short fade between
+rooms. The cottage door (Down) is a rest: the wisps he carries go in, the game saves, he comes back out at
+blue hour; benches are rest points too. Wisps found stay found; keys and shortcuts carry, as in the acts.
+The Acts menu (Tab) has the valley at the top and each act on its own below, with room links for testing;
+`?level=` plays an act on its own, `?room=` and `?entry=` start the world in a room. Checked as one world by
+`check-walk25d.js` (reach, soft-locks, keys before locks). Plan: `plans/world.md`.
 
 ### Rough pieces finished: the lake, the cave mouths, swimming, sounds
 

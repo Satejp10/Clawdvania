@@ -582,6 +582,15 @@ Entry format:
 - checked: `verify.js` (on `v05.html`) PASS, `mouse-check.js` PASS, `check-walk25d.js` on the new `index.html`.
 - not checked: the new main page in a real browser (none here runs WebGL2).
 
+## 2026-12-23 — One world joined at the cottage (milestone 1 of the 24-hour run)
+
+- asked (the owner, 19:33 UTC: "whats next ? 24 hours to go", with the coordinator's plan): join acts 1 to 3 into one world with the cottage as the hub, keep the save, the Acts menu and the old act links; then a map, the rough art, and the lighthouse cliffs if time remains; each milestone its own draft PR from main.
+- did: `look-test/walk/world.js` (rooms, exits, entries, map places); engine exits and entries (walk off an edge, or Down at a door; the cottage door is a rest), `newGame(mode, at)`, wisps that stay found; the page switches rooms with a short fade, saves found wisps, the wisps not yet taken home, where he rested and the rooms he has seen, and shows a hint at doors. Act 1's cottage is the hub: east past it to the Old Oak's room, the back gate (Down) to the Hollow's room. The Acts menu lists the valley first, then each act on its own (`?level=` as before), with room links for testing (`?room=`, `?entry=`). The back gate gets a small arch in act 1.
+- found by the new world search: a player who dropped into the Hollow without the glide could never get back up (act 3 was built around the glide). Fixed by keeping the back gate shut until he has the glide (`needs` on an exit), with a hint that says why; so the Old Oak comes first.
+- tools: `walk-search.js` searches can be resumed from new places, and `exploreWorld()` searches the whole world from the start in every state of keys and gates a player can reach, sharing a room's search between states that are the same for it. `check-walk25d.js` adds world:reach, world:softlock and world:keys, and page checks for the room switches. `render-world.js` and `render-world.sh` record the joins as one video (`review/world/`).
+- checked: the world search: 20 room states, about 32,000 places; the cottage door, both keys, both levers, every exit and all 44 wisps reachable; home reachable from every place in every state; nothing past the gorge before the glide or past the hanging wall before swimming.
+- not checked: a real browser (none here runs WebGL2), the fade and hint on a real page, the save across a real reload.
+
 ## 2026-12-23 — The rough pieces: lake, cave mouths, swimming, sounds (milestone 3)
 
 - asked: the 24-hour plan's third step, the rough pieces in WORLD-STATUS: the lake's surface, the cave mouth, a swim pose, water and glide sounds.

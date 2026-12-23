@@ -1,9 +1,12 @@
 // Clawdvania 2.5D page: plays a level with WebGL2 (the same way look-test/render-walk25d.py draws it offline),
 // with keys, mouse and touch, generated sound, and the title and ending cards. Needs walk/engine.js and a level.
 (function () {
-  const qs0 = new URLSearchParams(location.search), levels = window.CLAWDVANIA_LEVELS || {};
-  const LEVEL = levels[qs0.get('level')] ? qs0.get('level') : 'walk-home';
-  const E = makeEngine(levels[LEVEL]);
+  const qs0 = new URLSearchParams(location.search), levels = window.CLAWDVANIA_LEVELS || {}, WORLD = window.CLAWDVANIA_WORLD;
+  // the world (walk/world.js) unless the address names one act (?level=old-oak plays that act on its own, as before);
+  // in the world, LEVEL is the room Clawd is in, and E and LV change when he goes through an exit
+  const inWorld = !!WORLD && !levels[qs0.get('level')];
+  let LEVEL = inWorld ? WORLD.start[0] : levels[qs0.get('level')] ? qs0.get('level') : 'walk-home';
+  let E = null, LV = null;
 
   // ---- the save: what Clawd carries between acts (abilities), the shortcuts opened in each act, the best run
   // of each act. Kept in this browser (localStorage); ?fresh=1 plays without it, the Acts menu can forget it.
@@ -13,29 +16,60 @@
     write() { if (qs0.get('fresh') === '1') return; try { localStorage.setItem(SAVE_KEY, JSON.stringify(this.data)); } catch (e) { /* private mode: play on without saving */ } },
     forget() { this.data = {}; try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* ignore */ } },
   };
+  const W = () => (Save.data.world = Save.data.world || { wisps: {}, carried: [], rested: false, visited: {} });
+  // the room as a level: its own data, the world's changes on top, the night look once he has rested at home
+  function loadRoom(room) { LEVEL = room; LV = WORLD.roomLevel(levels, room, { night: W().rested }); E = makeEngine(LV); W().visited[room] = true; }
+  if (inWorld) {
+    const at = W().at, room = qs0.get('room');
+    loadRoom(levels[room] && WORLD.rooms[room] ? room : at && WORLD.rooms[at.room] ? at.room : WORLD.start[0]);
+  } else { E = makeEngine(levels[LEVEL]); LV = E.LV; }
+  // where a new game in this room starts: ?entry=, the save's rest point in this room, or the world's start
+  function startAt(entry) {
+    if (!inWorld) return null;
+    const pick = (k) => E.ENTRIES[k] ? { x: E.ENTRIES[k][0], y: E.ENTRIES[k][1], face: E.ENTRIES[k][2] } : null;
+    const at = W().at;
+    return pick(entry) || pick(qs0.get('entry')) || (at && at.room === LEVEL && pick(at.entry)) || pick(WORLD.start[0] === LEVEL ? WORLD.start[1] : Object.keys(E.ENTRIES)[0]);
+  }
   // a new game of this level, with what the save holds (and ?has=glide,swim or ?open=all for testing)
-  function newGame(mode) {
-    const g = E.newGame(mode), d = Save.data, long = { t: -100 };
+  function newGame(mode, entry) {
+    const g = E.newGame(mode, startAt(entry)), d = Save.data, long = { t: -100 };
     for (const a of Object.keys(d.has || {})) g.has[a] = long;
     for (const id of Object.keys((d.opened || {})[LEVEL] || {})) g.opened[id] = long;
     for (const a of (qs0.get('has') || '').split(',').filter(Boolean)) g.has[a] = long;
     if (qs0.get('open') === 'all') for (const gt of E.GATES) g.opened[gt.id] = long;
+    if (inWorld) {                                           // wisps found in this room before stay found; the ones not yet taken home follow him
+      const w = W(), mine = w.wisps[LEVEL] || [];
+      for (const i of mine) if (g.wisps[i]) g.wisps[i].gone = true;
+      g.carried = w.carried.filter(([r]) => r !== LEVEL).map(() => ({ x: g.p.x, y: g.p.y + 0.4, got: 0 }));
+      for (const [r, i] of w.carried) if (r === LEVEL && g.wisps[i]) { g.wisps[i].gone = false; g.wisps[i].got = 0; }
+      g.count = worldCount();
+      g.autoRest = !w.rested;                                // the first time home, he walks in at the door as the walk home ends
+    }
     return g;
   }
+  function worldCount() { let n = 0; for (const k in W().wisps) n += W().wisps[k].length; return n; }
+  function worldWisps() { let n = 0; for (const k in WORLD.rooms) n += (levels[k].wisps || []).length; return n; }
   function remember(e, g) {
     const d = Save.data;
     if (e.k === 'ability') { (d.has = d.has || {})[e.a] = true; Save.write(); }
     if (e.k === 'gate') { d.opened = d.opened || {}; (d.opened[LEVEL] = d.opened[LEVEL] || {})[e.id] = true; Save.write(); }
+    if (inWorld) {
+      const w = W();
+      if (e.k === 'wisp' && e.i >= 0) { (w.wisps[LEVEL] = w.wisps[LEVEL] || []).push(e.i); w.carried.push([LEVEL, e.i]); Save.write(); }
+      if (e.k === 'sit') { w.at = { room: LEVEL, entry: 'bench' }; Save.write(); }
+      if (e.k === 'end') { w.carried = []; w.rested = true; w.at = { room: LEVEL, entry: 'door' }; w.rests = (w.rests || 0) + 1; Save.write(); }
+      return;
+    }
     if (e.k === 'end') { d.acts = d.acts || {}; const b = d.acts[LEVEL] || {};
       d.acts[LEVEL] = { done: true, wisps: Math.max(b.wisps || 0, g.count), of: E.WISPS.length, time: b.time ? Math.min(b.time, g.playT) : g.playT }; Save.write(); }
   }
   const cv = document.getElementById('view'), busy = document.getElementById('busy'), stage = document.getElementById('stage');
   const titleEl = document.getElementById('title'), endEl = document.getElementById('ending');
   // the cards and messages come from the level (a level may name the next one)
-  const LV = E.LV;
-  if (LV.subtitle) titleEl.querySelector('.sub').textContent = LV.subtitle;
-  if (LV.endTitle) endEl.querySelector('h1').textContent = LV.endTitle;
-  if (LV.next) { const a = document.createElement('p'); a.className = 'hint'; a.innerHTML = '<a href="?level=' + encodeURIComponent(LV.next.key) + '" style="color:inherit">' + LV.next.label + '</a> (or press N)'; endEl.appendChild(a); }
+  if (inWorld) { titleEl.querySelector('.sub').textContent = W().rested ? 'the valley, at blue hour' : 'the walk home'; endEl.querySelector('.hint').textContent = 'Press any key or click to go back out'; }
+  else if (LV.subtitle) titleEl.querySelector('.sub').textContent = LV.subtitle;
+  if (!inWorld && LV.endTitle) endEl.querySelector('h1').textContent = LV.endTitle;
+  if (!inWorld && LV.next) { const a = document.createElement('p'); a.className = 'hint'; a.innerHTML = '<a href="?level=' + encodeURIComponent(LV.next.key) + '" style="color:inherit">' + LV.next.label + '</a> (or press N)'; endEl.appendChild(a); }
   const toast = document.createElement('div');
   toast.style.cssText = 'position:absolute;left:50%;top:14%;transform:translateX(-50%);padding:10px 18px;border-radius:10px;background:rgba(10,14,30,.62);color:#fff3dc;font:15px/1.4 system-ui,sans-serif;text-align:center;opacity:0;transition:opacity .6s;pointer-events:none;max-width:80%';
   (titleEl.parentNode || document.body).appendChild(toast);
@@ -165,13 +199,14 @@
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE0);
     return f;
   }
-  function build() {
-    busy.style.display = 'flex'; busy.textContent = 'Building the walk…';
+  function build(done, quiet) {
+    if (!quiet) { busy.style.display = 'flex'; busy.textContent = 'Building the walk…'; }
     setTimeout(() => {
       const M = E.build(quality);
       if (statics) for (const k in statics) for (const c of statics[k]) { gl.deleteBuffer(c.vb); gl.deleteBuffer(c.ib); gl.deleteVertexArray(c.vao); }
       statics = {}; for (const k in M) statics[k] = M[k].map((c) => upload(c));
       busy.style.display = 'none';
+      if (done) done();
     }, 30);
   }
 
@@ -274,7 +309,30 @@
   const lookName = { auto: 'Follows the walk: painted dusk, then blue hour near home', dusk: 'Painted dusk', blue: 'Blue hour' };
   function setLook(k) { look = k; document.querySelectorAll('[data-look]').forEach((b) => b.classList.toggle('on', b.dataset.look === k)); document.getElementById('lookName').textContent = lookName[k]; }
   setLook(look);
-  function restart() { game = newGame('play'); endShown = false; endEl.classList.remove('on'); }
+  // R: a fresh walk of the act; in the world, back to where he came into this room (or, after resting, out of the cottage door)
+  let cameIn;                                                 // the entry he came into this room by (in the world)
+  function restart() {
+    if (inWorld && game.mode === 'end') { cameIn = 'door'; game = newGame('play', 'door'); }
+    else game = newGame('play', inWorld ? cameIn : undefined);
+    endShown = false; endEl.classList.remove('on');
+  }
+  // going through an exit: a short fade to black, the next room is built, and he walks in at its entry
+  const fadeEl = document.createElement('div');
+  fadeEl.style.cssText = 'position:absolute;inset:0;background:#05050a;opacity:0;transition:opacity .28s ease;pointer-events:none;z-index:4';
+  stage.appendChild(fadeEl);
+  let moving = false, switching = false;
+  function goThrough(exit) {
+    if (moving || !exit.to) return; moving = true; fadeEl.style.opacity = 1;
+    setTimeout(() => {
+      const [room, entry] = exit.to;
+      switching = true; loadRoom(room); Save.write();
+      cameIn = entry; game = newGame('play', entry);
+      build(() => { switching = false; fadeEl.style.opacity = 0; moving = false; }, true);
+    }, 300);
+  }
+  const hintEl = document.createElement('div');
+  hintEl.style.cssText = 'position:absolute;left:50%;bottom:9%;transform:translateX(-50%);padding:6px 14px;border-radius:9px;background:rgba(10,14,30,.55);color:#fff3dc;font:14px/1.3 system-ui,sans-serif;opacity:0;transition:opacity .4s;pointer-events:none;white-space:nowrap';
+  stage.appendChild(hintEl);
   function begin() { S.start(); input.start = true; }
   addEventListener('keydown', (e) => {
     const act = KEYMAP[e.code];
@@ -285,7 +343,7 @@
     if (act === 'right') input.right = true;
     if (act === 'jump') { input.jumpHeld = true; input.jumpPressed = true; }
     if (act === 'down') input.downPressed = true;
-    if (e.code === 'KeyR') restart();
+    if (e.code === 'KeyR' || (inWorld && game.mode === 'end' && endShown && !['Tab', 'KeyM', 'KeyL'].includes(e.code))) restart();
     if (e.code === 'KeyN' && LV.next && game.mode === 'end') location.search = '?level=' + encodeURIComponent(LV.next.key);
     if (e.code === 'KeyL') setLook(E.LOOK_KEYS[(E.LOOK_KEYS.indexOf(look) + 1) % E.LOOK_KEYS.length]);
     if (e.code === 'KeyM') document.getElementById('mute').textContent = S.toggle() ? 'Sound off (M)' : 'Sound on (M)';
@@ -351,23 +409,27 @@
   const ft = [];                                             // frame times (ms) of the last few seconds, for the readout and the report
   function loop(now) {
     requestAnimationFrame(loop);
-    if (!statics) { last = now; return; }
+    if (!statics || switching) { last = now; return; }
     ft.push(now - last); if (ft.length > 300) ft.shift();
     const dt = Math.min((now - last) / 1000, 0.25);
     acc = Math.min(acc + dt, 0.25); last = now;
     if (menu.style.display === 'flex') acc = 0;                // the Acts menu pauses the game
     while (acc >= E.DT) {
       steerMouse(); E.step(game, input); input.jumpPressed = false; input.downPressed = false; input.start = false; acc -= E.DT;
-      for (const e of game.events) { S.event(e, game); remember(e, game); const m = LV.messages && LV.messages[e.k === 'ability' ? 'ability:' + e.a : e.k === 'gate' ? 'gate:' + e.id : '']; if (m) say(m, 5); }
+      for (const e of game.events) { S.event(e, game); remember(e, game); if (e.k === 'exit') goThrough(game.exit); const m = LV.messages && LV.messages[e.k === 'ability' ? 'ability:' + e.a : e.k === 'gate' ? 'gate:' + e.id : '']; if (m) say(m, 5); }
     }
     if (toastT > 0) { toastT -= dt; if (toastT <= 0) toast.style.opacity = 0; }
     S.tick(game, dt);
     draw(game, acc / E.DT);
     countEl.textContent = game.count;
+    if (inWorld) { const ex = game.mode === 'play' ? E.exitAt(game.p, true) : null, shut = ex && ex.needs && !game.has[ex.needs];
+      hintEl.style.opacity = ex ? 1 : 0; if (ex) hintEl.textContent = shut ? ex.lockedLabel || 'Shut for now.' : '▼ ' + ex.label; }
     titleEl.classList.toggle('on', game.mode === 'title');
     if (game.mode === 'end' && game.endT > 3.1 && !endShown) {
       endShown = true; const m = Math.floor(game.playT / 60), s = Math.round(game.playT % 60);
-      document.getElementById('endWisps').textContent = game.count + ' of ' + E.WISPS.length;
+      document.getElementById('endWisps').textContent = inWorld ? game.count + ' of ' + worldWisps() : game.count + ' of ' + E.WISPS.length;
+      if (inWorld) { const d = Save.data, all = (d.opened || {})['old-oak'] && d.opened['old-oak'].bridge && (d.opened || {})['mirror-lake'] && d.opened['mirror-lake'].ladder;
+        endEl.querySelector('h1').textContent = all ? 'The valley is joined.' : W().rests > 1 ? 'Home again.' : 'Home.'; }
       document.getElementById('endTime').textContent = m + ':' + String(s).padStart(2, '0');
       endEl.classList.add('on');
     }
@@ -382,25 +444,37 @@
   menu.style.cssText = 'position:absolute;inset:6% 12%;display:none;flex-direction:column;gap:10px;padding:18px 22px;border-radius:14px;background:rgba(12,10,22,.9);color:#efe3cf;font:14px/1.45 system-ui,sans-serif;overflow:auto;z-index:5';
   stage.appendChild(menu);
   const glInfo = (() => { try { const x = gl.getExtension('WEBGL_debug_renderer_info'); return String(x && x.UNMASKED_RENDERER_WEBGL ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); } catch (e) { return 'unknown GPU'; } })();
-  function act(key) { const q = new URLSearchParams(location.search); q.set('level', key); q.delete('has'); q.delete('open'); return '?' + q.toString(); }
+  function act(key) { const q = new URLSearchParams(location.search); q.set('level', key); for (const k of ['has', 'open', 'room', 'entry']) q.delete(k); return '?' + q.toString(); }
+  function worldLink(extra) { const q = new URLSearchParams(location.search); for (const k of ['level', 'has', 'open', 'room', 'entry', 'fresh']) q.delete(k); for (const k in extra || {}) q.set(k, extra[k]); const s = q.toString(); return s ? '?' + s : '?'; }
+  function worldRow() {
+    if (!WORLD) return '';
+    const w = W(), d = Save.data, rooms = Object.keys(WORLD.rooms), keys = Object.keys(d.has || {});
+    const opened = []; for (const k of rooms) for (const id of Object.keys((d.opened || {})[k] || {})) opened.push(id);
+    return '<a href="' + worldLink() + '" style="display:block;padding:8px 12px;border-radius:9px;text-decoration:none;color:inherit;background:' + (inWorld ? '#d9775733' : '#ffffff0d') + '">'
+      + '<b>The valley: every act joined at the cottage</b>' + (inWorld ? ' (playing, in ' + WORLD.rooms[LEVEL].label + ')' : '')
+      + '<br><span style="color:#b9aac9">' + worldCount() + ' of ' + worldWisps() + ' wisps found; keys: ' + (keys.length ? keys.join(', ') : 'none yet') + '; shortcuts: ' + (opened.length ? opened.join(', ') : 'none yet')
+      + '; ' + (w.rested ? 'rested at home ' + w.rests + (w.rests === 1 ? ' time' : ' times') : 'not home yet') + '</span></a>';
+  }
   function drawMenu() {
     const d = Save.data, keys = Object.keys(levels).sort((a, b) => (levels[a].act || 99) - (levels[b].act || 99));
-    const row = (k) => { const L = levels[k], a = (d.acts || {})[k], here = k === LEVEL;
+    const row = (k) => { const L = levels[k], a = (d.acts || {})[k], here = !inWorld && k === LEVEL;
       return '<a href="' + act(k) + '" style="display:block;padding:8px 12px;border-radius:9px;text-decoration:none;color:inherit;background:' + (here ? '#d9775733' : '#ffffff0d') + '">'
-        + '<b>' + (L.act ? 'Act ' + L.act + ': ' : 'Test: ') + L.name + '</b>' + (here ? ' (playing)' : '')
+        + '<b>' + (L.act ? 'Act ' + L.act + ': ' : 'Test: ') + L.name + '</b>' + (L.act && WORLD ? ' (on its own)' : '') + (here ? ' (playing)' : '')
         + '<br><span style="color:#b9aac9">' + (a ? 'Done, best ' + a.wisps + ' of ' + a.of + ' wisps in ' + Math.floor(a.time / 60) + ':' + String(Math.round(a.time % 60)).padStart(2, '0') : 'Not finished yet') + '</span></a>'; };
     const st = frameStats(300), has = Object.keys(d.has || {});
     menu.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center"><b style="font:600 22px Georgia,serif">Acts</b><button id="mClose">Close (Tab)</button></div>'
-      + keys.filter((k) => levels[k].act).map(row).join('')
+      + worldRow() + keys.filter((k) => levels[k].act).map(row).join('')
       + '<div style="color:#b9aac9">Carried between acts: ' + (has.length ? has.join(', ') : 'nothing yet') + '. Shortcuts opened: ' + (Object.entries(d.opened || {}).map(([k, o]) => Object.keys(o).map((id) => id + ' (' + (levels[k] ? levels[k].name : k) + ')').join(', ')).filter(Boolean).join(', ') || 'none') + '.</div>'
       + '<details><summary style="cursor:pointer">Testing</summary><div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">'
       + keys.filter((k) => !levels[k].act).map(row).join('')
-      + '<div><a href="' + act(LEVEL) + '&has=glide,swim" style="color:#f0b48a">Play this act with every ability</a> · <a href="' + act(LEVEL) + '&open=all" style="color:#f0b48a">with every gate open</a> · <a href="' + act(LEVEL) + '&fresh=1" style="color:#f0b48a">without the save</a></div>'
+      + (inWorld ? '<div>Rooms: ' + Object.keys(WORLD.rooms).map((k) => '<a href="' + worldLink({ room: k }) + '" style="color:#f0b48a">' + WORLD.rooms[k].label + '</a>').join(' · ') + '</div>'
+        + '<div><a href="' + worldLink({ room: LEVEL, has: 'glide,swim' }) + '" style="color:#f0b48a">This room with every ability</a> · <a href="' + worldLink({ room: LEVEL, open: 'all' }) + '" style="color:#f0b48a">with every gate open</a> · <a href="' + worldLink({ fresh: 1 }) + '" style="color:#f0b48a">the world without the save</a></div>'
+        : '<div><a href="' + act(LEVEL) + '&has=glide,swim" style="color:#f0b48a">Play this act with every ability</a> · <a href="' + act(LEVEL) + '&open=all" style="color:#f0b48a">with every gate open</a> · <a href="' + act(LEVEL) + '&fresh=1" style="color:#f0b48a">without the save</a></div>')
       + '<div style="font-variant-numeric:tabular-nums">Frame times, last 5 s: ' + st.avg.toFixed(1) + ' ms average, ' + st.p95.toFixed(1) + ' ms at 95%, worst ' + st.worst.toFixed(1) + ' ms; ' + quality + ' detail; ' + Wp + 'x' + Hp + ' pixels; ' + glInfo + '</div>'
       + '<div><button id="mCopy">Copy a report</button> <button id="mForget">Forget the save</button></div></div></details>';
     menu.querySelector('#mClose').onclick = toggleMenu;
     menu.querySelector('#mForget').onclick = () => { Save.forget(); drawMenu(); };
-    menu.querySelector('#mCopy').onclick = () => { const r = ['Clawdvania 2.5D report', 'level ' + LEVEL, 'quality ' + quality + ', ' + Wp + 'x' + Hp, 'frames: ' + st.avg.toFixed(1) + ' ms avg, ' + st.p95.toFixed(1) + ' ms p95, ' + st.worst.toFixed(1) + ' ms worst', 'GPU ' + glInfo, navigator.userAgent].join('\n');
+    menu.querySelector('#mCopy').onclick = () => { const r = ['Clawdvania 2.5D report', (inWorld ? 'world, room ' : 'level ') + LEVEL, 'quality ' + quality + ', ' + Wp + 'x' + Hp, 'frames: ' + st.avg.toFixed(1) + ' ms avg, ' + st.p95.toFixed(1) + ' ms p95, ' + st.worst.toFixed(1) + ' ms worst', 'GPU ' + glInfo, navigator.userAgent].join('\n');
       (navigator.clipboard ? navigator.clipboard.writeText(r) : Promise.reject()).then(() => say('Report copied.', 2), () => say(r.replace(/\n/g, '<br>'), 8)); };
   }
   function toggleMenu() { const on = menu.style.display !== 'flex'; if (on) drawMenu(); menu.style.display = on ? 'flex' : 'none'; }
@@ -408,7 +482,7 @@
   const bar = document.querySelector && document.querySelector('.bar'); if (bar && bar.insertBefore) bar.insertBefore(actsBtn, bar.firstChild);
   addEventListener('keydown', (e) => { if (e.code === 'Tab') { e.preventDefault(); toggleMenu(); } });
 
-  window.CLAWDVANIA_PAGE = { save: Save, newGame, remember, frameStats, level: LEVEL };   // for checks and for poking at in the console
+  window.CLAWDVANIA_PAGE = { save: Save, newGame, remember, frameStats, level: LEVEL, inWorld, get room() { return LEVEL; }, get game() { return game; }, set game(g) { game = g; }, E: () => E, goThrough, worldCount };   // for checks and for poking at in the console
   build();
   requestAnimationFrame(loop);
 })();
