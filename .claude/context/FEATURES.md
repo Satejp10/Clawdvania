@@ -6,7 +6,7 @@ built, so each idea is judged on its merits. The details live in the linked plan
 [`LOG.md`](LOG.md) and [`AUDIT.md`](../../AUDIT.md); this file is the index. When a feature
 changes state, or the owner suggests a new one, update this file in the same commit.
 
-Last updated 2026-12-22, with v0.5 (the WebGL game in three looks) live, v0.4 kept at `v04.html`, and a 2.5D look trial.
+Last updated 2026-12-22, with v0.5 (the WebGL game in three looks) live, v0.4 kept at `v04.html`, a 2.5D look trial, and two playable 2.5D room trials (room and grove).
 
 ## Built
 
@@ -107,6 +107,36 @@ start-up bug; fixed in PR #36 (merged 2026-12-21), checked by `look-test/check-2
 **Picked 2026-12-21:** "paited dusk and blue hour seems to be the waay" for 2.5D (thick oil and
 toon outline are out for 2.5D). Asked whether 2.5D should become the main game: "Keep it a
 trial". The game stays 2D.
+
+### A playable 2.5D room in depth (second 2.5D trial)
+
+*Asked 2026-12-22: the owner said v0.5 and the first 2.5D trial don't feel different from flat
+2D, and shared a Swordigo clip to show what 2.5D means to him: real 3D blocks seen a little
+from above, a deep walkway, pillars in front of and behind the character, hard light and a pool
+of light around the character.*
+
+**Built 2026-12-22, in review as a draft PR, not yet seen running in a browser**
+(`look-test/room-25d.html`, plan in `plans/room-25d.md`): one playable room, start to cottage,
+built from 3D blocks under a camera tilted down about 13 degrees, with a shadow map, a
+colonnade on the back of the walkway, a second row further back, dark foreground pillars and a
+light pool that follows Clawd. Painted dusk on the walk out turns into blue hour near home.
+Keys, touch buttons and the mouse scheme from v0.5. Video, stills and `compare-v05.jpg` are in
+`review/room-25d/`. A trial; the live game is unchanged. Swordigo is only the idea; none of its
+art, characters or levels is used.
+
+### A 2.5D grove lit from behind (third 2.5D trial)
+
+*Asked 2026-12-22: the owner felt the room trial took too much of Swordigo's lighting and
+atmosphere and wanted a more visually pleasing look, with an Ori and the Will of the Wisps clip as
+the reference.*
+
+**Built 2026-12-22, in review as a draft PR, not yet seen running in a browser**
+(`look-test/grove-25d.html`, plan in `plans/grove-25d.md`): the same room and camera, rebuilt as
+mossy rounded ground, big trees with puffy canopies, floating mossy rocks and log bridges, lit
+from behind with coloured haze, backlit leaves and grass, depth blur, bloom, light shafts, a light
+trail behind Clawd and fireflies. Painted dusk, then blue hour near home. Video, stills and
+`side-by-side.mp4` (against the room trial) are in `review/grove-25d/`. Ori is only the
+reference; none of its art or footage is used here.
 
 ### A WebGL pass on the look and the animation
 
