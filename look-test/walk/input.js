@@ -1,5 +1,5 @@
 // Clawdvania 2.5D: input. Keys, mouse, the on-screen buttons and a gamepad all end up in one object that the page hands
-// to the engine's step() (walk/engine.js): { left, right, jumpHeld, jumpPressed, downPressed, mouseDir, start }.
+// to the engine's step() (walk/engine.js): { left, right, jumpHeld, jumpPressed, downPressed, downHeld, mouseDir, start }.
 //
 //   const I = CLAWDVANIA_INPUT({ stage, view, wake, command, paused, atRest, steer });
 //     wake()            the first key or click (starts the sound and the walk)
@@ -15,12 +15,12 @@ const COMMANDS = { KeyR: 'restart', KeyL: 'look', KeyM: 'mute', KeyQ: 'map', Tab
 // the standard gamepad: A jumps, B or down on the pad is Down, Y or Back opens the map, Start the menu
 const PAD = { 0: 'jump', 1: 'down', 13: 'down', 14: 'left', 15: 'right' }, PAD_COMMANDS = { 3: 'map', 8: 'map', 9: 'menu' };
 root.CLAWDVANIA_INPUT = function (o) {
-  const state = { left: false, right: false, jumpHeld: false, jumpPressed: false, downPressed: false, mouseDir: 0, start: false };
+  const state = { left: false, right: false, jumpHeld: false, jumpPressed: false, downPressed: false, downHeld: false, mouseDir: 0, start: false };
   // what is held down now, by where it comes from ('ArrowLeft', 'touch:left', 'pad:14' ...): letting go of D doesn't
   // stop him while Right is still down
   const held = new Map();
   const any = (act) => { for (const a of held.values()) if (a === act) return true; return false; };
-  function sync() { state.left = any('left'); state.right = any('right'); state.jumpHeld = any('jump'); }
+  function sync() { state.left = any('left'); state.right = any('right'); state.jumpHeld = any('jump'); state.downHeld = any('down'); }
   function press(src, act) {
     held.set(src, act); sync();
     if (o.paused()) return;

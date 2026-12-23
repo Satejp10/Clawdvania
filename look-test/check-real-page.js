@@ -62,6 +62,13 @@ T.save = () => {
   const r = pg.page().reportText(); need(/The Old Oak: [\d.]+ ms average/.test(r) && /1 of \d+ wisps/.test(r), 'the report says nothing about the room: ' + r); pg.key('Tab'); clean(pg); pg.close();
   return 'a wisp, the glide, the bench and the map come back after a reload; the report covers rooms from before it';
 };
+T.falls = () => {
+  const pg = open({ search: '?room=old-oak&q=low&fresh=1' }); pg.settle(); pg.blind = true; put(pg, 34, 4); pg.key('ArrowRight'); let t = 0, back = 0, dark = 0;
+  for (let i = 0; i < 400 && !back; i++) { pg.frame(); if (G(pg).blink > 0) { t++; dark = Math.max(dark, 1); } else if (t) back = 1; } pg.keyup('ArrowRight');
+  need(back, 'he never came back from the gorge'); need(t <= 38, 'it took ' + (t / 60).toFixed(2) + ' s to come back'); const x = G(pg).p.x + 14 / 16; need(x < 39.6 && G(pg).p.y === 4, 'he came back at the lip: x ' + x.toFixed(2)); need(/fell at x/.test(pg.page().reportText()), 'the report does not say where he fell');
+  put(pg, 38.5, 4); const c0 = G(pg).cam.y; pg.key('ArrowDown'); pg.run(80); const down = c0 - G(pg).cam.y; pg.keyup('ArrowDown'); need(down > 2.5, 'holding Down does not look over the edge'); clean(pg); pg.close();
+  return `back in ${(t / 60).toFixed(1)} s, ${(40 - x).toFixed(1)} tiles clear of the edge; holding Down looks ${down.toFixed(1)} tiles further down`;
+};
 T.recover = async () => {
   const pg = open({ search: '?q=low&fresh=1' }), wait = () => new Promise((f) => setTimeout(f, 30)); pg.settle(); pg.tap('KeyD'); pg.run(4); need(picture(pg).lit > 0.15, 'nearly black before anything happened');
   const x = pg.gl.getExtension('WEBGL_lose_context'); x.loseContext(); await wait(); need(pg.gl.isContextLost(), 'the context was not lost'); pg.checkGL = false; pg.run(3); need(pg.doc.getElementById('busy').style.display === 'flex', 'nothing said that the picture was gone');
@@ -72,7 +79,13 @@ T.recover = async () => {
   return 'a lost graphics context comes back with its picture; a hidden tab goes quiet and lets go of the keys; no WebGL2 says so';
 };
 
-if (process.argv[2] && T[process.argv[2]]) { Promise.resolve().then(T[process.argv[2]]).then((m) => { console.log('PASS ' + process.argv[2].padEnd(12) + m); process.exit(0); }).catch((e) => { console.log('FAIL ' + process.argv[2].padEnd(12) + e.message + (process.env.TRACE ? '\n' + e.stack : '')); process.exit(1); }); }
+// what a player sees: along each act's scripted run, Clawd stays well inside the picture, isn't hidden, and stands out
+for (const level of ['walk-home', 'old-oak', 'mirror-lake', 'lighthouse']) T['sight:' + level] = () => {
+  const m = require('./eye.js').measure(level, { level, W: 384, H: 216 }, 90);
+  need(m.lo > 0.12 && m.hi < 0.88, 'he leaves the picture: ' + m.text); need(m.hid <= m.looks * 0.05, 'he is hidden: ' + m.text); need(m.faint <= m.looks * 0.1, 'he does not stand out: ' + m.text); return m.text;
+};
+
+if (process.argv.length === 3 && T[process.argv[2]]) { Promise.resolve().then(T[process.argv[2]]).then((m) => { console.log('PASS ' + process.argv[2].padEnd(18) + m); process.exit(0); }).catch((e) => { console.log('FAIL ' + process.argv[2].padEnd(18) + e.message + (process.env.TRACE ? '\n' + e.stack : '')); process.exit(1); }); }
 else {
   const names = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(T); let next = 0, failed = 0, live = 0;
   const go = () => { while (live < 4 && next < names.length) { const n = names[next++]; live++; let out = ''; const p = spawn(process.execPath, [__filename, n], { stdio: ['ignore', 'pipe', 'pipe'] }); p.stdout.on('data', (d) => { out += d; }); p.stderr.on('data', (d) => { out += d; });

@@ -227,6 +227,16 @@ async function world() {
   }
   report(!early.length, 'world:keys', early.length ? early.length + ' places past a lock before its key, e.g. ' + early.slice(0, 5).join('; ') : `no place past the gorge before the glide, past the hanging wall before swimming, or over the sea before the light; ${((Date.now() - t0) / 1000).toFixed(0)} s`);
 }
+// ---- the camera: along every act's scripted run he stays well inside the picture, and on a long way down there's ground in view ----
+function camera() {
+  const routes = { 'walk-home': 'walk-25d', 'old-oak': 'act2', 'mirror-lake': 'act3', lighthouse: 'act4' }, out = []; let bad = 0;
+  for (const level in routes) { const f = path.join(__dirname, '..', '.claude/context/review', routes[level], 'route.json'); if (!fs.existsSync(f)) continue;
+    const E = S.loadEngine(level), g = E.newGame('title'); let lo = 1, hi = 0;
+    for (const inp of JSON.parse(fs.readFileSync(f, 'utf8'))) { E.step(g, Object.assign({}, S.NOIN, inp)); if (g.mode !== 'play') continue; const V = E.view(g, 1280, 720, 1).VP, x = g.p.x + E.TU.w / 2, y = g.p.y + 0.35, sy = 1 - ((V[1] * x + V[5] * y + V[13]) / (V[3] * x + V[7] * y + V[15]) + 1) / 2; lo = Math.min(lo, sy); hi = Math.max(hi, sy); }
+    if (g.mode !== 'end') { bad++; out.push(level + ': the scripted run no longer gets home'); }
+    if (lo < 0.15 || hi > 0.86) bad++; out.push(level + ' ' + (lo * 100).toFixed(0) + ' to ' + (hi * 100).toFixed(0) + '%'); }
+  report(!bad, 'camera', 'where he is between the top and the bottom of the picture: ' + out.join('; '));
+}
 // ---- the scripted run ----
 function scripted() {
   const route = path.join(__dirname, '..', '.claude/context/review/walk-25d/route.json');
@@ -237,7 +247,7 @@ function scripted() {
 }
 (async () => {
   if (!process.env.ONLY || process.env.ONLY === 'world') await world();
-  scripted();
+  camera(); scripted();
   console.log(failed ? failed + ' failed' : 'all passed');
   process.exit(failed ? 1 : 0);
 })();

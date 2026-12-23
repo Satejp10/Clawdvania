@@ -303,6 +303,17 @@ tab in about a minute. What it changed in the game:
   stays in the browser until he copies it.
 - The page is split: `walk/draw.js` (renderer), `walk/sound.js`, `walk/input.js`, `walk/build-worker.js`, `walk/page.js`.
 
+**2. See where you're going (built 2026-12-23).** Measured with the page's own renderer (`look-test/eye.js`):
+
+- The camera goes ahead of a fall and hurries when he gets away from it, with a wider view on a long drop: he was at 92 to 96% of
+  the picture's height on every long fall, now 83% at most, with the ground coming into view. Holding Down on firm ground looks
+  over the edge (*default*).
+- A pit or deep water puts him back with a short dip of the picture, where he last stood with footing on both sides, not on the lip.
+- The dark trunks nearest the camera dissolve as they near the middle, so they frame the view instead of crossing it.
+- Clawd at dusk: a deeper coral, a softer halo and a little shade behind him. He was hard to pick out in 33 of 105 looks along
+  act 1, now in 1 of 28. The top of his shell no longer burns out to white at blue hour. The two looks themselves are unchanged.
+- The Hollow, the lake and the ravine floor are teal and readable instead of near black; the earth bank has stones in it.
+
 ### A WebGL pass on the look and the animation
 
 *Proposed 2026-11-18 (Box, `overhaul-direction-2026-11-18.md`) and held back until the Canvas 2D

@@ -145,6 +145,8 @@ function newGame(mode, at) {
     Object.assign(g.cam, { x: at.x + 1.6 * P.face, px: at.x + 1.6 * P.face, y: at.y + 1.6, py: at.y + 1.6, zoom: 1, pzoom: 1, lift: 0, plift: 0 }); g.a.yaw = P.face > 0 ? 0.55 : Math.PI - 0.55; }
   return g;
 }
+// puts the camera somewhere at once (a cut, not a move)
+function cameraTo(g, x, y) { const C = g.cam; x = clamp(x, 6.5, W - 6.5); Object.assign(C, { x, px: x, y, py: y, zoom: 1, pzoom: 1, lift: 0, plift: 0 }); C.dive = C.pdive = sstep(3.5, -3.5, g.p.y); C.wet = C.pwet = 0; }
 // leaving the room (the page loads the next one) or, at the cottage door, going in to rest (the walk's 'end')
 function leave(g, e) {
   g.exit = e;
@@ -157,10 +159,19 @@ function overlaps(x, y, w, h) {
 }
 const onBench = (P) => !!BENCH && P.grounded && P.x + TU.w / 2 > BENCH.x0 && P.x + TU.w / 2 < BENCH.x1;
 const onPlank = (P) => P.grounded && PLANKS.some((pl) => (!pl.needs || HAS[pl.needs]) && P.x + TU.w > pl.x0 && P.x < pl.x1 && Math.abs(P.y - pl.y) < 1e-3) && !overlaps(P.x, P.y - 0.05, TU.w, 0.05);
+// is there something to stand on at x, at the height y (rock, or a log)?
+const footing = (x, y) => { const cx = Math.floor(x), cy = Math.round(y); return Math.abs(cy - y) < 0.02 && (solidAt(cx, cy - 1) || !!plankAt(cx, cy - 1)) && !solidAt(cx, cy); };
+const BLINK = 0.6;                                           // seconds: the picture dips, he is put back, the picture returns
 function step(g, inp) {
   const P = g.p, A = g.a; g.t += DT; OPEN = g.opened; HAS = g.has;
   P.px = P.x; P.py = P.y; g.cam.px = g.cam.x; g.cam.py = g.cam.y; g.cam.pzoom = g.cam.zoom; g.cam.pdive = g.cam.dive; g.cam.plift = g.cam.lift; g.cam.pwet = g.cam.wet || 0;
   g.events.length = 0;
+  if (g.blink > 0) {                                           // put back after a fall: nothing moves, and keys count again once the picture is back
+    const was = g.blink; g.blink = Math.max(0, was - DT);
+    if (was > BLINK / 2 && g.blink <= BLINK / 2) { P.x = P.px = P.safeX; P.y = P.py = P.safeY; P.vx = P.vy = 0; P.grounded = true; P.wet = null; P.swimming = P.gliding = false; P.wall = 0; P.air = TU.airJumps; P.buffer = P.coyote = 0; P.footY = P.y; g.trail.length = 0; if (!g.bare) { cameraTo(g, P.x + TU.w / 2 + P.face * 1.6, P.y + 1.6); g.a.air = g.a.glide = 0; } }
+    if (!g.bare) animate(g, 0);
+    return;
+  }
   // title: Clawd naps in the meadow until any key or click; the end: he walks in at the door by himself
   if (g.mode === 'title') {
     if (inp.start || inp.jumpPressed || inp.left || inp.right) { g.mode = 'play'; g.events.push({ k: 'start' }); A.wake = 1; inp = { left: false, right: false, jumpHeld: false, jumpPressed: false, mouseDir: 0 }; }
@@ -251,11 +262,14 @@ function step(g, inp) {
   if (P.grounded) {
     P.air = TU.airJumps;
     if (!wasGrounded) { P.land = 1; A.land = g.t; A.landV = -vyIn; A.sqV -= Math.min(9, -vyIn * 0.55); if (oldY - P.y > 0) g.bursts.push({ x: P.x + TU.w / 2, y: P.y, t: g.t, kind: 'dust' }); g.events.push({ k: 'land', v: -vyIn }); }
-    if (!(WATER.length && !g.has.swim && waterAt(P.x + TU.w / 2, P.y + 0.15))) { P.safeX = P.x; P.safeY = P.y; }   // never a safe spot under water he can't swim in
+    P.footY = P.y;
+    // where a fall puts him back: the last place with footing on both sides of him, so he doesn't come back teetering on the
+    // lip he fell off (a ledge too narrow for that counts once he's well away from the last one); never under water he can't swim in
+    if (!(WATER.length && !g.has.swim && waterAt(P.x + TU.w / 2, P.y + 0.15)) && (Math.abs(P.safeY - P.y) > 0.5 || Math.abs(P.safeX - P.x) > 3 || (footing(P.x - 0.7, P.y) && footing(P.x + TU.w + 0.7, P.y)))) { P.safeX = P.x; P.safeY = P.y; }
   }
   P.land = Math.max(0, P.land - DT * 5); P.squash = Math.max(0, P.squash - DT * 5);
-  if (P.y < KILL_Y) { g.events.push({ k: 'fall', x: P.x, y: P.safeY }); P.x = P.safeX; P.y = P.safeY; P.vx = P.vy = 0; }
-  if (WATER.length && !g.has.swim && g.mode === 'play' && waterAt(P.x + TU.w / 2, P.y + 0.15)) { g.events.push({ k: 'fall', x: P.x, y: P.safeY }); P.x = P.safeX; P.y = P.safeY; P.vx = P.vy = 0; P.wet = null; }   // can't swim yet: back to the shore
+  // a pit, or deep water he can't swim in yet: a blink, and he's back where he last stood firm
+  if (P.y < KILL_Y || (WATER.length && !g.has.swim && g.mode === 'play' && waterAt(P.x + TU.w / 2, P.y + 0.15))) { g.blink = BLINK; g.events.push({ k: 'fall', x: P.x, y: P.footY ?? P.safeY }); }
   P.phase += Math.abs(P.vx) * DT * 2.2;
   // wisps join Clawd and circle him
   for (const w of g.wisps) if (w.got < 0 && !w.gone && Math.abs(w.x - (P.x + TU.w / 2)) < 0.8 && Math.abs(w.y - (P.y + TU.h / 2)) < 0.9) {
@@ -283,18 +297,22 @@ function step(g, inp) {
   if (g.bare) return;
   animate(g, dir);
   // camera: a lead in the facing direction; rises about half as much as a jump (more once he's well above his footing),
-  // dives with him into the ravine, pulls back at the bench, pushes in at the door, wide on the title card
-  const C = g.cam, ref = P.safeY;
+  // pulls back at the bench, pushes in at the door, wide on the title card. On the way down it goes ahead of him, further the
+  // longer he falls or glides, so where he will land is in view; and it hurries when he gets away from it. Holding Down
+  // while he stands still looks over the edge.
+  const C = g.cam, ref = P.footY ?? P.safeY, below = ref - P.y;
+  g.peek = inp.downHeld && P.grounded && !A.sitting && g.mode === 'play' && Math.abs(P.vx) < 0.5 ? (g.peek || 0) + DT : 0;
+  const look = (P.grounded || P.wall ? 0 : sstep(0.8, 6, below) * (P.gliding ? 3.4 : 4.6)) + sstep(0.35, 0.7, g.peek) * 4.2;
   let fy;
-  if (P.grounded || P.wall) fy = P.y + 1.6;
-  else if (P.y < ref - 0.8) fy = P.y + 1.6 + 0.6;                  // falling below his footing: follow him down
+  if (P.grounded || P.wall || below > 0.8) fy = P.y + 1.6 - look;
   else { const up = Math.max(0, P.y - ref); fy = ref + 1.6 + 0.45 * up + 0.45 * Math.max(0, up - 2.6); }
-  const lead = A.sitting ? 0 : g.mode === 'title' ? 3 : P.face * 1.6 + P.vx * 0.12;
+  const lead = A.sitting ? 0 : g.mode === 'title' ? 3 : P.face * 1.6 + P.vx * (P.gliding ? 0.3 : 0.12);
   const fx = P.x + TU.w / 2 + lead;
   const dx = fx - C.x; if (Math.abs(dx) > 0.6) C.x += (dx - Math.sign(dx) * 0.6) * 0.09;
-  C.y += (fy - C.y) * (P.grounded ? 0.06 : P.y < ref - 0.8 ? 0.09 : 0.05);
+  const ey = fy - C.y, falling = !P.grounded && !P.wall && below > 0.8;
+  C.y += ey * Math.min(0.3, (P.grounded ? 0.06 : falling ? 0.085 : 0.05) + 0.05 * Math.max(0, Math.abs(ey) - 1.5));
   C.x = clamp(C.x, 6.5, W - 6.5);
-  const zoomT = g.mode === 'title' ? 1.75 : A.sitting ? 1.9 : g.mode === 'end' ? 0.82 : 1;
+  const zoomT = g.mode === 'title' ? 1.75 : A.sitting ? 1.9 : g.mode === 'end' ? 0.82 : 1 + 0.16 * sstep(3, 12, falling ? below : 0);   // a long way down: a wider view
   C.zoom += (zoomT - C.zoom) * (A.sitting ? 0.012 : g.mode === 'end' ? 0.01 : 0.03);
   C.lift += ((g.mode === 'title' ? 2.5 : A.sitting ? 3.2 : 0) - C.lift) * 0.02;
   C.dive += (sstep(3.5, -3.5, P.y) - C.dive) * 0.04;
@@ -968,8 +986,8 @@ function glowMesh(g, a, camR, camU, lk) {
   // Clawd's glow and a short trail of light behind him
   const pos = clawdPos(g, a), cx = pos.x, cy = pos.y + 0.38 + g.a.sit * 0.4, cz = pos.z, fd = pos.fade;
   // the glow sits just behind him, so his body stands against it with a lit rim
-  spr([cx, cy, cz - 0.7], 2.9, [1.0, 0.6, 0.38], (0.38 + 0.06 * lk) * fd, 0);
-  spr([cx, cy + 0.05, cz - 0.6], 1.05, [1.0, 0.82, 0.62], 0.75 * fd, 0);
+  spr([cx, cy, cz - 0.7], 2.9, [1.0, 0.6, 0.38], (0.14 + 0.30 * lk) * fd, 0);   // softer at dusk, where a bright halo is as bright as he is
+  spr([cx, cy + 0.05, cz - 0.6], 1.05, [1.0, 0.82, 0.62], (0.32 + 0.43 * lk) * fd, 0);
   for (let k = 0; k < g.trail.length; k++) { const [x, y, age] = g.trail[k], f = Math.max(0, 1 - (t - age) / 0.45); if (f <= 0) continue;
     spr([x, y + 0.3, 0.3], 0.28 * f + 0.05, [1.0, 0.72, 0.45], 0.55 * f, 0); }
   // the wisps he has gathered circle him; at the end they drift to the cottage windows
@@ -1066,20 +1084,10 @@ const LOOKS = {
 const CAM_DIST = 16.5;   // the grove trial used 19.5; closer, so his animation reads (default, change freely)
 const SUNDIR = norm([-0.38, 0.62, -0.69]);   // the key light comes from behind, low and to the left: rims and backlit leaves
 
-function frame(g, lookKey, Wpx, Hpx, a) {
-  const P = g.p, Cm = g.cam, cam = { x: lerp(Cm.px, Cm.x, a), y: lerp(Cm.py, Cm.y, a) };
+// the camera of one frame: where it is and its matrices (frame() uses it, and the tools that only need the view)
+function view(g, Wpx, Hpx, a) {
+  const Cm = g.cam, cam = { x: lerp(Cm.px, Cm.x, a), y: lerp(Cm.py, Cm.y, a) };
   const zoom = lerp(Cm.pzoom, Cm.zoom, a), dive = lerp(Cm.pdive, Cm.dive, a), lift = lerp(Cm.plift, Cm.lift, a);
-  const lk = lookKey === 'dusk' ? 0 : lookKey === 'blue' ? 1 : blueAt(cam.x);
-  const L = {}; for (const k in LOOKS.dusk) L[k] = typeof LOOKS.dusk[k] === 'number' ? lerp(LOOKS.dusk[k], LOOKS.blue[k], lk) : mixv(LOOKS.dusk[k], LOOKS.blue[k], lk);
-  // down in the ravine: darker, and the mushrooms glow
-  L.capGlow = Math.max(L.capGlow, dive * 0.9); L.pool = lerp(L.pool, 0.7, dive); L.sunCol = L.sunCol.map((c) => c * (1 - 0.45 * dive));
-  // under water: a thick green-blue haze close in, dimmer key light, a cooler grade and more bloom on what glows
-  const wet = lerp(Cm.pwet || 0, Cm.wet || 0, a);
-  if (wet > 0.001) {
-    L.fog = mixv(L.fog, [0.02, 0.2, 0.24], 0.8 * wet); L.fogHi = mixv(L.fogHi, [0.02, 0.14, 0.2], 0.8 * wet); L.glowFog = mixv(L.glowFog, [0.1, 0.5, 0.5], 0.6 * wet);
-    L.fogNF = [lerp(L.fogNF[0], 12, wet), lerp(L.fogNF[1], 42, wet)]; L.sunCol = L.sunCol.map((c) => c * (1 - 0.55 * wet));
-    L.gain = mixv(L.gain, [0.82, 1.04, 1.1], wet); L.bloom = lerp(L.bloom, L.bloom * 1.4, wet); L.capGlow = Math.max(L.capGlow, wet);
-  }
   const wide = clamp((zoom - 1) / 0.9, 0, 1), vista = wide * vistaK(cam.x);
   const sway = Math.sin(g.t * 0.35) * 0.15;
   // at the overlook the camera climbs and looks down over the valley
@@ -1087,8 +1095,23 @@ function frame(g, lookKey, Wpx, Hpx, a) {
   const at = [cam.x, cam.y + 0.45 + lift * 0.85 + 1.2 * wide - dive * 1.4 - 7 * vista, -1.2 - 7 * wide - 14 * vista];
   const NEAR = 0.3, FAR = 300;
   const V = lookAt(eye, at, [0, 1, 0]), Pm = persp(38 * Math.PI / 180, Wpx / Hpx, NEAR, FAR), VP = mul4(Pm, V);
+  return { cam, zoom, dive, lift, wide, vista, eye, at, V, VP, NEAR, FAR };
+}
+function frame(g, lookKey, Wpx, Hpx, a) {
+  const P = g.p, Cm = g.cam, { cam, zoom, dive, wide, vista, eye, V, VP, NEAR, FAR } = view(g, Wpx, Hpx, a);
+  const lk = lookKey === 'dusk' ? 0 : lookKey === 'blue' ? 1 : blueAt(cam.x);
+  const L = {}; for (const k in LOOKS.dusk) L[k] = typeof LOOKS.dusk[k] === 'number' ? lerp(LOOKS.dusk[k], LOOKS.blue[k], lk) : mixv(LOOKS.dusk[k], LOOKS.blue[k], lk);
+  // down in the ravine: darker, and the mushrooms glow
+  L.capGlow = Math.max(L.capGlow, dive * 0.9); L.pool = lerp(L.pool, 0.8, dive); L.sunCol = L.sunCol.map((c) => c * (1 - 0.35 * dive));
+  // under water: a thick green-blue haze close in, dimmer key light, a cooler grade and more bloom on what glows
+  const wet = lerp(Cm.pwet || 0, Cm.wet || 0, a);
+  if (wet > 0.001) {
+    L.fog = mixv(L.fog, [0.02, 0.2, 0.24], 0.8 * wet); L.fogHi = mixv(L.fogHi, [0.02, 0.14, 0.2], 0.8 * wet); L.glowFog = mixv(L.glowFog, [0.1, 0.5, 0.5], 0.6 * wet);
+    L.fogNF = [lerp(L.fogNF[0], 12, wet), lerp(L.fogNF[1], 42, wet)]; L.sunCol = L.sunCol.map((c) => c * (1 - 0.55 * wet));
+    L.gain = mixv(L.gain, [0.82, 1.04, 1.1], wet); L.bloom = lerp(L.bloom, L.bloom * 1.4, wet); L.capGlow = Math.max(L.capGlow, wet);
+  }
   const camR = [V[0], V[4], V[8]], camU = [V[1], V[5], V[9]];
-  const SM = 2048, ext = 28 * Math.max(1, 0.75 * zoom);
+  const SM = g.dof === false ? 1024 : 2048, ext = 28 * Math.max(1, 0.75 * zoom);
   const lc = [cam.x, cam.y + 2, -2];
   const LV0 = lookAt([lc[0] + SUNDIR[0] * 60, lc[1] + SUNDIR[1] * 60, lc[2] + SUNDIR[2] * 60], lc, [0, 1, 0]);
   const tx = 2 * ext / SM, o = xf(LV0, [0, 0, 0]);
@@ -1110,16 +1133,18 @@ function frame(g, lookKey, Wpx, Hpx, a) {
     uVP: VP, uLVP: LVP, uInvVP: inv4(VP), uCam: eye, uTime: g.t, uTexel: 1 / SM,
     uSunDir: SUNDIR, uSunCol: L.sunCol, uFill: L.fill, uSkyCol: L.sky, uGndCol: L.gnd, uShade: L.shade, uRim: L.rim, uFogCol: L.fog, uFogHi: L.fogHi,
     uFog: [L.fogNF[0] + (CAM_DIST * zoom - 19.5) + 10 * vista, L.fogNF[1] + (CAM_DIST * zoom - 19.5) + 55 * vista], uGlowFog: L.glowFog,
-    uGrassA: L.grassA, uGrassB: L.grassB, uLeafK: L.leafK, uCapGlow: L.capGlow, uDive: dive, uPool: [cx, cy, pos.z, L.pool], uPL: PL, uPC: PC,
+    uGrassA: L.grassA, uGrassB: L.grassB, uLeafK: L.leafK, uCapGlow: L.capGlow, uDive: dive, uWarm: 1 - lk, uPool: [cx, cy, pos.z, L.pool], uPL: PL, uPC: PC,
     uSkyTop: L.skyTop, uSkyHor: L.skyHor, uSkyLow: L.skyLow, uCloud: L.cloud, uSunSky: norm(L.sunSky), uGlow: L.glow, uDisc: L.disc, uStars: L.stars,
   };
+  const dip = g.blink > 0 ? sstep(0, 1, Math.abs(g.blink / BLINK - 0.5) * 2) : 1;   // the picture goes dark and back while he's put back
   const focus = Math.hypot(eye[0] - cx, eye[1] - cy, eye[2] - pos.z);
   const vis = [], svis = [];
   CHUNKS.forEach((c, i) => { if (inView(VP, c.box)) vis.push(i); if (inView(LVP, c.box)) svis.push(i); });
   return {
     lk, VP, vis, svis, shadow: { uLVP: LVP }, scene,
     dyn: { clawd: clawdMesh(g, a), glow: glowMesh(g, a, camR, camU, lk) },
-    post: [{ prog: 'post', u: { uRes: [Wpx, Hpx], uGain: L.gain, uLift: L.lift, uVig: L.vig, uSat: L.sat, uBloom: L.bloom, uTime: g.t, uNF: [NEAR, FAR], uFocus: focus, uDof: g.dof === false ? 0 : 1 } }],
+    post: [{ prog: 'post', u: { uRes: [Wpx, Hpx], uGain: L.gain.map((v) => v * dip), uLift: L.lift.map((v) => v * dip), uVig: L.vig, uSat: L.sat, uBloom: L.bloom, uTime: g.t, uNF: [NEAR, FAR], uFocus: focus, uDof: g.dof === false ? 0 : 1,
+      uHold: (() => { const w = VP[3] * cx + VP[7] * cy + VP[15], q = [(VP[0] * cx + VP[4] * cy + VP[12]) / w, (VP[1] * cx + VP[5] * cy + VP[13]) / w]; return [q[0] / 2 + 0.5, q[1] / 2 + 0.5, 0.19 / zoom, 0.55 * (1 - lk) * (g.mode === 'title' ? 0.4 : 1) * pos.fade]; })() } }],
   };
 }
 // the world x under a screen point, on Clawd's plane (for the mouse)
@@ -1135,6 +1160,7 @@ const NOISE = `
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3. - 2. * f);
   return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y); }
+float door(vec2 p) { return fract(52.9829189 * fract(dot(floor(p), vec2(.06711056, .00583715)))); }   // an even screen-door pattern
 float fbm(vec2 p) { float a = 0., m = .5; for (int i = 0; i < 4; i++) { a += m * noise(p); p *= 2.03; m *= .5; } return a; }
 `;
 const HEAD = '#version 300 es\nprecision highp float;\n';
@@ -1199,7 +1225,7 @@ bool cutOut(vec2 uv, float shape) {
   return abs(uv.x - .5) > w;
 }
 uniform vec3 uSunDir, uSunCol, uFill, uSkyCol, uGndCol, uShade, uRim, uFogCol, uFogHi, uGlowFog, uCam, uGrassA, uGrassB, uLeafK, uSunSky;
-uniform vec2 uFog; uniform vec4 uPool; uniform float uTexel, uTime, uCapGlow, uDive;
+uniform vec2 uFog; uniform vec4 uPool; uniform float uTexel, uTime, uCapGlow, uDive, uWarm;
 uniform vec4 uPL[8]; uniform vec4 uPC[8];
 float shadowAt() {
   vec3 p = vL.xyz / vL.w * .5 + .5;
@@ -1215,7 +1241,12 @@ void main() {
   if (vW.z > uPool.z + 1.6 && (mat < 3.5 || mat > 9.5 && mat < 10.5 || mat > 11.5 && mat < 12.5)) {   // see-through: whatever stands between the camera and Clawd thins to a screen door around him
     float t = (vW.z - uCam.z) / (uPool.z - uCam.z); vec2 q = uCam.xy + (uPool.xy - uCam.xy) * t;
     float d = length((vW.xy - q) * vec2(.8, 1.)) / max(t, .05);
-    if (hash(floor(gl_FragCoord.xy)) < smoothstep(3., 1.9, d) * 1.02) discard;
+    if (door(gl_FragCoord.xy) < smoothstep(3., 1.9, d) * 1.02) discard;
+  }
+  if (vW.z > 3.6 && mat > 9.5 && mat < 10.5) {   // the dark trunks nearest the camera frame the view: they dissolve as they near its middle, and above and below they fade out
+    vec2 p0 = (vW.xy - uCam.xy) * uCam.z / max(uCam.z - vW.z, .1);                 // where they cross Clawd's plane, seen from the camera
+    float mid = 1. - smoothstep(5.2, 8.6, abs(p0.x)), up = p0.y + uCam.y - uPool.y;   // (the roots along the bottom edge stay)
+    if (door(gl_FragCoord.xy) < mid * smoothstep(-3.4, -2.2, up) * 1.02) discard;
   }
   vec3 V = normalize(uCam - vW);
   if (mat < .5) {                       // mossy rock: moss on whatever faces up
@@ -1224,7 +1255,9 @@ void main() {
     if (vM.y > 50.) {                   // the walkway's earth bank: darker the further below the lip
       float below = vM.y - 100. - vW.y;
       alb *= mix(.7, 1.05, fbm(vec2(vW.x * 1.5, vW.y * 4.)));
-      ao = clamp(1. - below * .32, .12, 1.);
+      float stone = smoothstep(.56, .66, fbm(vW.xy * vec2(.55, .8) + 11.)), seam = abs(fbm(vec2(vW.x * .35, vW.y * 1.1) + 3.) - .5);   // stones set in the earth, and darker seams between the layers
+      alb = mix(alb * mix(.6, 1., smoothstep(.0, .05, seam)), vec3(.34, .32, .36) * mix(.75, 1.15, noise(vW.xy * 3.)), stone * .8);
+      ao = clamp(1. - below * .3, .2, 1.);
       alb = mix(alb, uGrassA * .8, smoothstep(.45, .05, below) * .8);
     } else {
       alb = mix(alb, mix(uGrassA, uGrassB, fbm(vW.xz * 4.)) * .7, moss);
@@ -1253,8 +1286,8 @@ void main() {
     alb *= mix(.62, 1.12, leafy) * uLeafK;
     alb *= 1. + .25 * smoothstep(.2, .9, n.y);
     wrap = .6; trans = .8 * leafy;
-  } else if (mat < 4.5) {               // Clawd
-    wrap = .35; spec = .25;
+  } else if (mat < 4.5) {               // Clawd: deeper coral at dusk, where everything around him glows orange
+    wrap = .35; spec = .25; alb *= mix(vec3(1.), vec3(.90, .70, .62), uWarm);
   } else if (mat < 5.5) {               // grass blades
     alb = mix(uGrassA * .55, uGrassB * 1.15, vM.y) * (alb / vec3(.6, .72, .26));
     n = normalize(vec3(0., 1., .5)); ao = mix(.5, 1., vM.y); wrap = .5; trans = vM.y;
@@ -1314,10 +1347,10 @@ void main() {
   float rim = pow(1. - max(dot(n, V), 0.), 2.5) * (.4 + .6 * max(dot(n, vec3(L.x, 0., L.z) * -1. + vec3(0., .3, 0.)), 0.) + .3);
   col += uRim * rim * (mat > 3.5 && mat < 4.5 ? .5 : .22) * (.4 + .6 * sh) * ao;
   // Clawd gets a bright warm-white rim all round, so he reads against the dusk's oranges and the blue hour
-  if (mat > 3.5 && mat < 4.5) col += vec3(1., .88, .72) * pow(1. - max(dot(n, V), 0.), 3.) * 1.1;
+  if (mat > 3.5 && mat < 4.5) col += vec3(1., .82, .62) * pow(1. - max(dot(n, V), 0.), 3.) * (1.1 - .75 * max(n.y, 0.));
   if (mat > 5.5 && mat < 6.5) col = alb * vM.y;
   if (mat > 10.5 && mat < 11.5) col += alb * uCapGlow * .9;      // mushroom caps glow at night
-  if (mat > 3.5 && mat < 4.5) col += alb * .2;
+  if (mat > 3.5 && mat < 4.5) col += alb * mix(.2, .1, uWarm);
   if (mat > 13.5 && mat < 14.5) col = alb * .85 + uGlowFog * pow(max(dot(reflect(-V, vec3(0., 1., 0.)), uSunSky), 0.), 30.) * .9;
   if (mat > 14.5 && mat < 15.5) col += alb * uCapGlow * .25;
   // foreground: dark and soft (the depth blur does the rest), not black
@@ -1330,7 +1363,7 @@ void main() {
   fogc = mix(fogc, uGlowFog, pow(max(dot(-V, uSunSky), 0.), 6.) * .5);
   // down in a ravine: the haze turns deep teal and the light drops, so its fungi and Clawd carry the scene
   float deepK = smoothstep(1.5, -5., vW.y) * uDive;
-  fogc = mix(fogc, vec3(.05, .13, .17), deepK * .85); col *= 1. - .4 * deepK * (1. - fg);
+  fogc = mix(fogc, vec3(.05, .21, .27), deepK * .85); col *= 1. - .18 * deepK * (1. - fg);
   col = mix(col, fogc, f * (1. - fg) * .92);
   // low mist in the dip and over the back terrace
   float mist = smoothstep(2.5, -.5, vW.y) * smoothstep(-1., -6., vW.z) * .5;
@@ -1353,7 +1386,7 @@ void main() {
   post: {
     vs: FULL,
     fs: HEAD + NOISE + `in vec2 vUV; out vec4 oC;
-uniform sampler2D uTex, uDepth; uniform vec2 uRes, uNF; uniform vec3 uGain, uLift, uVig; uniform float uSat, uBloom, uTime, uFocus, uDof;
+uniform sampler2D uTex, uDepth; uniform vec2 uRes, uNF; uniform vec3 uGain, uLift, uVig; uniform float uSat, uBloom, uTime, uFocus, uDof; uniform vec4 uHold;
 vec3 T(vec2 p) { return texture(uTex, p).rgb; }
 float lu(vec3 c) { return dot(c, vec3(.299, .587, .114)); }
 float dist(vec2 p) { float d = texture(uDepth, p).r * 2. - 1.; return 2. * uNF.x * uNF.y / (uNF.y + uNF.x - d * (uNF.y - uNF.x)); }
@@ -1379,6 +1412,8 @@ void main() {
       float kk = coc(dist(uv + o)); float w = clamp(kk * 1.5, .1, 1.); acc += T(uv + o) * w; wsum += w; }
     c = mix(c, acc / wsum, smoothstep(.02, .25, k));
   }
+  // at dusk what lies behind Clawd darkens a little round him, so he stands out from the glow
+  if (uHold.w > .001) { vec2 hd = (uv - uHold.xy) * vec2(uRes.x / uRes.y, 1.); float hk = exp(-dot(hd, hd) / (uHold.z * uHold.z)) * smoothstep(uFocus + .4, uFocus + 2.5, dist(uv)); c *= 1. - uHold.w * hk * vec3(1., .8, .55); }
   // bloom: a tight glow and a wide one
   vec3 bl = vec3(0.), bw = vec3(0.);
   for (int i = 0; i < 12; i++) { float an = float(i) * 2.39996; vec2 dd = vec2(cos(an), sin(an));
@@ -1405,5 +1440,5 @@ const DRAWS = [
   { prog: 'world', dyn: 'clawd' },
   { prog: 'glow', dyn: 'glow', blend: 'add', depthWrite: false },
 ];
-return { LV, W, TOP, TU, DT, VS, LOOKS, LOOK_KEYS: ['auto', 'dusk', 'blue'], SH, DRAWS, SHADOW_DRAWS, SHADOW_SIZE: 2048, solidAt, plankAt, PLANKS, SLABS, WISPS, BENCH, HOUSE, DOOR_X, KILL_Y, REGIONS, LANTERNS, START, newGame, step, build: buildWorld, adopt, frame, pointerX, blueAt, onBench, onPlank, segAt, regionAt, PICKUPS, GATES, WATER, waterAt, EXITS, ENTRIES, exitAt };
+return { LV, W, TOP, TU, DT, VS, LOOKS, LOOK_KEYS: ['auto', 'dusk', 'blue'], SH, DRAWS, SHADOW_DRAWS, SHADOW_SIZE: 2048, solidAt, plankAt, PLANKS, SLABS, WISPS, BENCH, HOUSE, DOOR_X, KILL_Y, REGIONS, LANTERNS, START, newGame, step, build: buildWorld, adopt, frame, view, HEADFS: HEAD, pointerX, blueAt, onBench, onPlank, segAt, regionAt, PICKUPS, GATES, WATER, waterAt, EXITS, ENTRIES, exitAt };
 }

@@ -619,3 +619,9 @@ Entry format:
 - tools: the search is about three times faster (physics only, a tile grid) and the world search runs a thread per processor: 50 s instead of about 15 minutes, with the same places and wisps (79,755 places, 58 of 58).
 - checked: `check-real-page.js` all passed, no script, shader or WebGL error at any address, 18 room changes at the fade's own length with nothing left behind on the card; `check-walk25d.js` for each act and the world, all passed.
 - not checked: a real browser and graphics card, a real gamepad, the sound by ear.
+
+## 2026-12-23 — See where you're going (next stretch, milestone 2)
+
+- did: `look-test/eye.js` (the engine and `walk/draw.js` on real WebGL2 without the page: stills, sheets, videos, and `measure`: how much of Clawd is hidden and how far his colour is from what's around him). Camera ahead of falls and glides, wider on a long drop, Down looks over an edge; `g.blink` puts him back after a fall, clear of the lip (`footing()`; `P.footY` is now the camera's last footing, `P.safeX/Y` only the place to come back to); foreground trunks dissolve near the middle; Clawd deeper at dusk with a shade behind him (`uWarm`, `uHold`); the deep brighter; stones in the bank.
+- checked: every act's scripted run still gets home; he stays between 24 and 83% of the picture's height (was up to 96%); hidden in none of 114 looks, faint in 2 (was 42 of 424); the world search unchanged (58 of 58 wisps, home from every place); the page coming back from the gorge in 0.6 s, 0.7 tiles or more clear of the edge.
+- not checked: how the new camera feels; a person has to say.
