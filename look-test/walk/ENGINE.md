@@ -51,7 +51,9 @@ level's own when it's played in the world:
   Every room with a bench also gets a `bench` entry, where he wakes after resting there.
 - `house: null` takes the cottage out of a room that isn't the hub; `startHas: {}` (he has only what he found),
   `endWhen: null` and `door: undefined` make a room that never ends; `night` holds fields for after the first rest.
-- `map: { x, y }` places the room on the world map.
+- `map: { x, y }` places the room on the world map (`walk/map.js` draws every room from its level data:
+  ground, slabs, planks, water, gates, the bench, the exits). Keep rooms from overlapping there; check with
+  `node look-test/map-preview.js --all | python3 look-test/map-preview.py /tmp/map.jpg`.
 
 Then add the room to `index.html`'s scripts if it's a new level, give one of the existing rooms an exit to it, and run
 `ONLY=world node look-test/check-walk25d.js`: it searches the whole world from the start in every state of the keys and

@@ -304,7 +304,7 @@
     if (moving || !exit.to) return; moving = true; fadeEl.style.opacity = 1;
     setTimeout(() => {
       const [room, entry] = exit.to;
-      switching = true; loadRoom(room); Save.write();
+      saveSeen(); switching = true; loadRoom(room); Save.write();
       cameIn = entry; game = newGame('play', entry);
       build(() => { switching = false; fadeEl.style.opacity = 0; moving = false; }, true);
     }, 300);
@@ -341,7 +341,7 @@
     const r = cv.getBoundingClientRect(); mouse.sx = (e.clientX - r.left) / r.width * 2 - 1; mouse.sy = 1 - (e.clientY - r.top) / r.height * 2;
     const b = e.buttons;
     if (b === 0) mouse.armed = true;
-    else if (!mouse.down && e.target.closest && (e.target.closest('.bar') || e.target.closest('.tbtn') || e.target.closest('#acts'))) mouse.armed = false;
+    else if (!mouse.down && e.target.closest && (e.target.closest('.bar') || e.target.closest('.tbtn') || e.target.closest('#acts') || e.target.closest('#map'))) mouse.armed = false;
     if (b !== 0 && !mouse.down && mouse.armed && game.mode !== 'play') { begin(); if (game.mode === 'end' && endShown) restart(); mouse.armed = false; }
     mouse.down = b !== 0;
     const walk = mouse.armed && (b & 1) !== 0, jump = mouse.armed && (b & 6) !== 0;
@@ -392,11 +392,13 @@
     ft.push(now - last); if (ft.length > 300) ft.shift();
     const dt = Math.min((now - last) / 1000, 0.25);
     acc = Math.min(acc + dt, 0.25); last = now;
-    if (menu.style.display === 'flex') acc = 0;                // the Acts menu pauses the game
+    if (menu.style.display === 'flex' || mapOpen()) acc = 0;   // the Acts menu and the map pause the game
+    if (mapOpen()) drawMap(now);
     while (acc >= E.DT) {
       steerMouse(); E.step(game, input); input.jumpPressed = false; input.downPressed = false; input.start = false; acc -= E.DT;
       for (const e of game.events) { S.event(e, game); remember(e, game); if (e.k === 'exit') goThrough(game.exit); const m = LV.messages && LV.messages[e.k === 'ability' ? 'ability:' + e.a : e.k === 'gate' ? 'gate:' + e.id : '']; if (m) say(m, 5); }
     }
+    trackSeen(dt);
     if (toastT > 0) { toastT -= dt; if (toastT <= 0) toast.style.opacity = 0; }
     S.tick(game, dt);
     draw(game, acc / E.DT);
@@ -442,7 +444,7 @@
         + '<br><span style="color:#b9aac9">' + (a ? 'Done, best ' + a.wisps + ' of ' + a.of + ' wisps in ' + Math.floor(a.time / 60) + ':' + String(Math.round(a.time % 60)).padStart(2, '0') : 'Not finished yet') + '</span></a>'; };
     const st = frameStats(300), has = Object.keys(d.has || {});
     menu.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center"><b style="font:600 22px Georgia,serif">Acts</b><button id="mClose">Close (Tab)</button></div>'
-      + worldRow() + keys.filter((k) => levels[k].act).map(row).join('')
+      + worldRow() + (inWorld && MAP ? '<div><button id="mMap">Open the map (Q)</button></div>' : '') + keys.filter((k) => levels[k].act).map(row).join('')
       + '<div style="color:#b9aac9">Carried between acts: ' + (has.length ? has.join(', ') : 'nothing yet') + '. Shortcuts opened: ' + (Object.entries(d.opened || {}).map(([k, o]) => Object.keys(o).map((id) => id + ' (' + (levels[k] ? levels[k].name : k) + ')').join(', ')).filter(Boolean).join(', ') || 'none') + '.</div>'
       + '<details><summary style="cursor:pointer">Testing</summary><div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">'
       + keys.filter((k) => !levels[k].act).map(row).join('')
@@ -452,6 +454,7 @@
       + '<div style="font-variant-numeric:tabular-nums">Frame times, last 5 s: ' + st.avg.toFixed(1) + ' ms average, ' + st.p95.toFixed(1) + ' ms at 95%, worst ' + st.worst.toFixed(1) + ' ms; ' + quality + ' detail; ' + Wp + 'x' + Hp + ' pixels; ' + glInfo + '</div>'
       + '<div><button id="mCopy">Copy a report</button> <button id="mForget">Forget the save</button></div></div></details>';
     menu.querySelector('#mClose').onclick = toggleMenu;
+    const mm = menu.querySelector('#mMap'); if (mm) mm.onclick = () => toggleMap(true);
     menu.querySelector('#mForget').onclick = () => { Save.forget(); drawMenu(); };
     menu.querySelector('#mCopy').onclick = () => { const r = ['Clawdvania 2.5D report', (inWorld ? 'world, room ' : 'level ') + LEVEL, 'quality ' + quality + ', ' + Wp + 'x' + Hp, 'frames: ' + st.avg.toFixed(1) + ' ms avg, ' + st.p95.toFixed(1) + ' ms p95, ' + st.worst.toFixed(1) + ' ms worst', 'GPU ' + glInfo, navigator.userAgent].join('\n');
       (navigator.clipboard ? navigator.clipboard.writeText(r) : Promise.reject()).then(() => say('Report copied.', 2), () => say(r.replace(/\n/g, '<br>'), 8)); };
@@ -461,7 +464,42 @@
   const bar = document.querySelector && document.querySelector('.bar'); if (bar && bar.insertBefore) bar.insertBefore(actsBtn, bar.firstChild);
   addEventListener('keydown', (e) => { if (e.code === 'Tab') { e.preventDefault(); toggleMenu(); } });
 
-  window.CLAWDVANIA_PAGE = { save: Save, newGame, remember, frameStats, level: LEVEL, inWorld, get room() { return LEVEL; }, get game() { return game; }, set game(g) { game = g; }, E: () => E, goThrough, worldCount };   // for checks and for poking at in the console
+  // ---- the map (Q or the Map button, also from the Acts menu): the rooms he has seen, drawn from the level data
+  // (walk/map.js). What he has seen is kept in the save, a bit for every two tiles of every room.
+  const MAP = window.CLAWDVANIA_MAP, seenSets = {};
+  if (inWorld && MAP) for (const k in (W().seen || {})) seenSets[k] = MAP.unpack(W().seen[k]);
+  let seenDirty = false, seenT = 0;
+  function saveSeen() { if (!seenDirty) return; const o = W().seen = W().seen || {}; for (const k in seenSets) o[k] = MAP.pack(seenSets[k]); Save.write(); seenDirty = false; }
+  function trackSeen(dt) {
+    if (!inWorld || !MAP || game.mode !== 'play') return;
+    if (MAP.markSeen(seenSets, LEVEL, game.p.x + E.TU.w / 2)) seenDirty = true;
+    seenT += dt; if (seenT > 3) { seenT = 0; saveSeen(); }
+  }
+  const mapCv = document.createElement('canvas'); mapCv.id = 'map';
+  mapCv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:none;z-index:5;cursor:pointer';
+  stage.appendChild(mapCv);
+  const mapOpen = () => mapCv.style.display === 'block';
+  function drawMap(t) {
+    const ctx = mapCv.getContext && mapCv.getContext('2d'); if (!ctx) return;
+    const r = stage.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2), w = Math.round(r.width * dpr), h = Math.round(r.height * dpr);
+    if (mapCv.width !== w || mapCv.height !== h) { mapCv.width = w; mapCv.height = h; }
+    const d = Save.data, found = {}; for (const k in WORLD.rooms) found[k] = ((W().wisps || {})[k] || []).length;
+    const has = Object.assign({}, d.has || {}, game.has), opened = JSON.parse(JSON.stringify(d.opened || {}));
+    for (const id in game.opened) (opened[LEVEL] = opened[LEVEL] || {})[id] = true;
+    MAP.draw(ctx, w, h, { seen: seenSets, at: { room: LEVEL, x: game.p.x + E.TU.w / 2, y: game.p.y }, has, opened, found, rest: W().at, t: t / 1000 });
+  }
+  function toggleMap(force) {
+    if (!inWorld || !MAP) return;
+    const on = force === undefined ? !mapOpen() : force;
+    if (on && menu.style.display === 'flex') toggleMenu();
+    if (on) { saveSeen(); drawMap(performance.now()); }
+    mapCv.style.display = on ? 'block' : 'none';
+  }
+  mapCv.addEventListener('pointerdown', (e) => { e.stopPropagation(); toggleMap(false); });
+  addEventListener('keydown', (e) => { if (e.code === 'KeyQ' || (e.code === 'Escape' && mapOpen())) { e.preventDefault(); toggleMap(e.code === 'Escape' ? false : undefined); } });
+  if (inWorld && MAP) { const mb = document.createElement('button'); mb.textContent = 'Map (Q)'; mb.onclick = () => toggleMap(); if (bar && bar.insertBefore) bar.insertBefore(mb, bar.firstChild); }
+
+  window.CLAWDVANIA_PAGE = { save: Save, newGame, remember, frameStats, level: LEVEL, inWorld, get room() { return LEVEL; }, get game() { return game; }, set game(g) { game = g; }, E: () => E, goThrough, worldCount, toggleMap, mapOpen, seenSets };   // for checks and for poking at in the console
   build();
   requestAnimationFrame(loop);
 })();

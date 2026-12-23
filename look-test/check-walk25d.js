@@ -22,7 +22,7 @@ if (process.argv[2] === 'page') {
   const h = fs.readFileSync(path.join(__dirname, PAGE), 'utf8');
   const s = [...h.matchAll(/<script src="([^"]+)"><\/script>/g)].map((m) => fs.readFileSync(path.join(path.dirname(path.join(__dirname, PAGE)), m[1]), 'utf8')).join('\n;\n');
   const listeners = {};
-  const el = () => ({ style: {}, dataset: {}, classList: { toggle() {}, add() {}, remove() {} }, addEventListener() {}, querySelector: () => el(), appendChild() {}, parentNode: null, getBoundingClientRect: () => ({ left: 0, top: 0, width: 1280, height: 720 }), textContent: '', value: '' });
+  const el = () => ({ style: {}, dataset: {}, getContext: () => gl, classList: { toggle() {}, add() {}, remove() {} }, addEventListener() {}, querySelector: () => el(), appendChild() {}, parentNode: null, getBoundingClientRect: () => ({ left: 0, top: 0, width: 1280, height: 720 }), textContent: '', value: '' });
   const els = {}; const document = { getElementById: (id) => (els[id] = els[id] || el()), querySelectorAll: () => [], querySelector: () => el(), createElement: () => el(), body: el() };
   let Cn = 0x1000; const stats = {}; const consts = {};
   const gl = new Proxy({}, { get(t, k) {
@@ -104,6 +104,14 @@ if (process.argv[2] === 'page') {
     put(298, 10); walk('ArrowRight', 40);
     if (!(pg.game.wisps[0].gone || pg.game.wisps[0].got >= 0)) throw new Error('world: the garden wisp came back');
     if (pg.game.count < 1) throw new Error('world: the count forgot the wisp');
+    // the map: Q opens it (the game pauses) and draws every seen room; Q again closes it; what he saw is saved
+    fire('keydown', { code: 'KeyQ' }); tick(20);
+    if (!pg.mapOpen()) throw new Error('map: Q did not open it');
+    const x0 = pg.game.p.x; tick(20); if (pg.game.p.x !== x0) throw new Error('map: the game ran under the map');
+    fire('keydown', { code: 'KeyQ' }); tick(5);
+    if (pg.mapOpen()) throw new Error('map: Q did not close it');
+    if (!pg.save.data.world.seen || !pg.save.data.world.seen['walk-home'] || !pg.save.data.world.seen['old-oak']) throw new Error('map: what he saw was not saved');
+    console.log('map: Q opens and closes it, the game waits under it, and the rooms seen are saved');
     console.log('world: east to the Old Oak, home, the back gate shut without the glide, with it down to the Hollow, home, and the wisp stays found');
   }
   console.log('played ~5 s; busy:', els.busy.style.display, 'sounds started:', sounds, 'uniform calls:', Object.values(stats).reduce((a, b) => a + b, 0));
@@ -118,6 +126,15 @@ if (process.argv[2] === 'page') {
     catch (e) { bad++; console.log('   page ' + JSON.stringify(search) + ': ' + ((e.stderr || '').split('\n').find((l) => /Error/.test(l)) || e.message)); }
   }
   report(!bad, 'page', bad ? bad + ' of 15 addresses failed' : '15 addresses; ' + last);
+}
+
+// ---- the map, drawn from the level data with every room seen, through a stand-in for Canvas 2D ----
+{
+  try { const out = JSON.parse(execFileSync(process.execPath, [path.join(__dirname, 'map-preview.js'), '--all'], { encoding: 'utf8', maxBuffer: 1 << 28 }));
+    const texts = out.ops.filter((o) => o.k === 'text').map((o) => o.t), shapes = out.ops.length;
+    const rooms = ['The walk home', 'The Old Oak', 'The Hollow and Mirror Lake'].filter((r) => !texts.some((t) => t.startsWith(r)));
+    report(!rooms.length && shapes > 500, 'map', rooms.length ? 'rooms missing on the map: ' + rooms.join(', ') : `${shapes} shapes for three rooms, every room named`); }
+  catch (e) { report(false, 'map', (e.stderr || e.message || '').split('\n').find((l) => /Error/.test(l)) || e.message); }
 }
 
 // ---- reach and soft-lock, at full strength and handicapped ----

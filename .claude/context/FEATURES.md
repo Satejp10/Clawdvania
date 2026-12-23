@@ -247,6 +247,19 @@ The Acts menu (Tab) has the valley at the top and each act on its own below, wit
 `?level=` plays an act on its own, `?room=` and `?entry=` start the world in a room. Checked as one world by
 `check-walk25d.js` (reach, soft-locks, keys before locks). Plan: `plans/world.md`.
 
+### A map of the valley
+
+*Asked 2026-12-23 (the 24-hour plan, milestone 2): a map drawn from the level data, Hollow Knight style:
+rooms seen, where Clawd is, the bench.*
+
+**Built 2026-12-23, draft PR (branch `claude/world-map`, after the world PR), not merged yet.** Q (or the
+Map button, or the Tab menu) opens a map of the valley drawn straight from the levels: the ground, rocks, log
+ledges, water and gates of every room, revealed as Clawd sees them (a bit for every two tiles, kept in the
+save). It shows where he is (an orange dot with a ring), the cottage (always, as a landmark), the benches
+(the one he last rested on lit), the exits and dotted lines between rooms, shortcuts shut (a red dash) or
+open (teal), and the wisps found in each room. The game waits while it's open. `look-test/walk/map.js`;
+`look-test/map-preview.js` draws it without a browser for reviews (`review/map/`).
+
 ### A WebGL pass on the look and the animation
 
 *Proposed 2026-11-18 (Box, `overhaul-direction-2026-11-18.md`) and held back until the Canvas 2D
