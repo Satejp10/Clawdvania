@@ -544,7 +544,8 @@ function buildWorld(q) {
     const x = R() * W, z = R() < 0.65 ? lerp(ZB + 0.2, -1.2, R()) : lerp(0.6, ZF - 0.2, R());
     if (R() > (regionAt(x).flowers || 0)) continue;
     if (Math.abs(z) < 0.5) continue;
-    const y = groundH(x, z), h = 0.25 + R() * 0.45, col = FLOWER[Math.floor(R() * 4)], lean = (R() - 0.5) * 0.15;
+    // in front of Clawd's line they stay low, so they never cover him
+    const y = groundH(x, z), h = (z > 0 ? 0.12 + R() * 0.12 : 0.25 + R() * 0.45), col = FLOWER[Math.floor(R() * 4)], lean = (R() - 0.5) * 0.15;
     const ia = vtx(M, [x - 0.012, y - 0.02, z], [0, 0.4, 1], C.grass, 5, 0), ib = vtx(M, [x + 0.012, y - 0.02, z], [0, 0.4, 1], C.grass, 5, 0), ic = vtx(M, [x + lean, y + h, z], [0, 0.4, 1], C.grass, 5, 1);
     M.i.push(ia, ib, ic);
     const hs = 0.08 + R() * 0.06; ell(M, [x + lean, y + h + 0.03, z], hs, hs * 0.7, hs, 6000 + i, col, 15, 2, 5, 0.2);
@@ -875,8 +876,8 @@ function frame(g, lookKey, Wpx, Hpx, a) {
   const wide = clamp((zoom - 1) / 0.9, 0, 1), vista = wide * vistaK(cam.x);
   const sway = Math.sin(g.t * 0.35) * 0.15;
   // at the overlook the camera climbs and looks down over the valley
-  const eye = [cam.x - 0.4 + sway, cam.y + 3.4 + lift + 2.2 * wide + dive * 2.2 + 5 * vista, CAM_DIST * zoom];
-  const at = [cam.x, cam.y + 0.45 + lift * 0.85 + 1.2 * wide - dive * 1.4 - 10.5 * vista, -1.2 - 7 * wide - 14 * vista];
+  const eye = [cam.x - 0.4 + sway, cam.y + 3.4 + lift + 2.2 * wide + dive * 2.2 + 3.5 * vista, CAM_DIST * zoom];
+  const at = [cam.x, cam.y + 0.45 + lift * 0.85 + 1.2 * wide - dive * 1.4 - 7 * vista, -1.2 - 7 * wide - 14 * vista];
   const NEAR = 0.3, FAR = 300;
   const V = lookAt(eye, at, [0, 1, 0]), Pm = persp(38 * Math.PI / 180, Wpx / Hpx, NEAR, FAR), VP = mul4(Pm, V);
   const camR = [V[0], V[4], V[8]], camU = [V[1], V[5], V[9]];

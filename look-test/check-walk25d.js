@@ -76,11 +76,11 @@ if (process.argv[2] === 'page') {
 // ---- page, for several addresses ----
 {
   let bad = 0, last = '';
-  for (const search of ['', '?q=low', '?look=dusk', '?look=BLUE', '?look=auto&q=low', '?look=', '?look=x', '?mute=1']) {
+  for (const search of ['', '?q=low', '?look=dusk', '?look=BLUE', '?look=auto&q=low', '?look=', '?look=x', '?mute=1', '?level=test-room']) {
     try { last = execFileSync(process.execPath, [__filename, 'page', search], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim().split('\n').pop(); }
     catch (e) { bad++; console.log('   page ' + JSON.stringify(search) + ': ' + ((e.stderr || '').split('\n').find((l) => /Error/.test(l)) || e.message)); }
   }
-  report(!bad, 'page', bad ? bad + ' of 8 addresses failed' : '8 addresses; ' + last);
+  report(!bad, 'page', bad ? bad + ' of 9 addresses failed' : '9 addresses; ' + last);
 }
 
 // ---- reach and soft-lock, at full strength and handicapped ----

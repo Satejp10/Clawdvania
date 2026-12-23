@@ -6,7 +6,7 @@ built, so each idea is judged on its merits. The details live in the linked plan
 [`LOG.md`](LOG.md) and [`AUDIT.md`](../../AUDIT.md); this file is the index. When a feature
 changes state, or the owner suggests a new one, update this file in the same commit.
 
-Last updated 2026-12-22, with v0.5 (the WebGL game in three looks) live, v0.4 kept at `v04.html`, a 2.5D look trial, and two playable 2.5D room trials (room and grove).
+Last updated 2026-12-23, with v0.5 (the WebGL game in three looks) live, v0.4 kept at `v04.html`, a 2.5D look trial, two playable 2.5D room trials (room and grove), the whole walk home in 2.5D as a fourth trial, and a world plan.
 
 ## Built
 
@@ -144,6 +144,35 @@ orange mushroom clusters, ferns and a near-black foreground of grass, fronds and
 One strong light per look: sun shafts with drifting dust at dusk, a cold glow at blue hour, with
 Clawd always the brightest point. The dusk to blue hour walk is unchanged.
 `review/grove-detail/before-after.mp4` shows the change.
+
+### The whole walk home in 2.5D (fourth 2.5D trial)
+
+*Asked 2026-12-23: the owner gave about 30 hours to build on the Ori-style grove without stopping
+for review, for a computer browser first ("dont limit the game keeping mobile in mind").*
+
+**Built 2026-12-23, in review as draft PR #41, not yet seen running in a browser**
+(`look-test/walk-25d.html`, plans in `plans/walk-25d.md` and `plans/world.md`): a 300-tile walk in
+six beats, the dusk meadow with wildflowers, the grove, a ravine under a broken log bridge (teal
+fungi, a stream, rocks to climb out), a lantern path where dusk turns to blue hour, a bench
+overlook above a valley with a river and village lights, and the cottage. Title card (Clawd naps
+until a key or click), ending (he walks in, his wisps fly to the windows, a card with wisps and
+time). 16 wisps that circle Clawd once collected; lanterns light as he passes; Down drops through
+bridges or sits on the bench. Clawd is animated in 3D: planted feet, turns through a front view,
+take-off squash, apex spread, a flip on the double jump, a springy landing, cling, sitting, idle
+glances and a claw wave. Sound made in code (wind, birds, crickets, steps, chimes, a pad that
+changes chord per region; M mutes). Checked by `look-test/check-walk25d.js` (every wisp, bench
+and door reachable, no soft-locks, also at 85% jump and run). Videos in `review/walk-25d/`.
+
+### The world: levels after Dark Souls 1 and Hollow Knight
+
+*Asked 2026-12-23: "should we plan levels? if so then take a look at the level design of dark souls
+1, hollow knight etc." and to treat the game as a skeleton for a proper game later.*
+
+**Planned 2026-12-23, not agreed yet** (`plans/world.md`): home as the hub, shortcuts opened from
+the far side, landmarks instead of early fast travel, abilities as keys with several locks and many
+routes, benches as rest and map points, one look and mechanic per region; acts 1 to 3 with the
+walk home as act 1. The 2.5D trial is split into an engine (`look-test/walk/engine.js`), levels as
+data (`look-test/walk/levels/`, with a small `test-room` level) and the page (`look-test/walk/page.js`).
 
 ### A WebGL pass on the look and the animation
 

@@ -70,7 +70,7 @@ const L = {
   vistaK: valleyK,
 };
 // the valley floor below the overlook: a broad dip, lowest along the river
-const valleyFloor = (x, z) => 1.5 + 0.6 * (function () { let a = 0, m = .5, n = 0, xx = x * 0.2 + z * 0.3; for (let i = 0; i < 4; i++) { const s = 31 + i * 7.1, k = Math.floor(xx), f = xx - k, u = f * f * (3 - 2 * f); a += m * ((h1(k + s * 101.7) * (1 - u) + h1(k + 1 + s * 101.7) * u) * 2 - 1); n += m; xx *= 2.07; m *= .5; } return a / n; })() + 0.08 * Math.abs(z + 30) + sstep(-36, -46, z) * 3;
+const valleyFloor = (x, z) => 4.5 + 0.6 * (function () { let a = 0, m = .5, n = 0, xx = x * 0.2 + z * 0.3; for (let i = 0; i < 4; i++) { const s = 31 + i * 7.1, k = Math.floor(xx), f = xx - k, u = f * f * (3 - 2 * f); a += m * ((h1(k + s * 101.7) * (1 - u) + h1(k + 1 + s * 101.7) * u) * 2 - 1); n += m; xx *= 2.07; m *= .5; } return a / n; })() + 0.08 * Math.abs(z + 30) + sstep(-36, -46, z) * 3;
 
 L.decorate = function (B) {
   const { M, R, lo, C, W, ZB, ZF, bh, groundH, box, tube, ell, quad, shrooms, heightGrid, lerp } = B;

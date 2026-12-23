@@ -62,16 +62,20 @@ ending chord. It starts on the first key or click (browsers require that).
 
 ## How it's built
 
-- One self-contained page, like the grove. The world is built once and cut into chunks of 16
-  tiles with bounding boxes; only chunks in view (and in the shadow map's view) are drawn,
-  so the longer route costs little more per frame than the grove.
-- `look-test/check-walk25d.js` (plain Node): runs the page script with a fake page, WebGL2 and
-  Web Audio for several addresses; searches what Clawd can reach with the real `step()`
-  (every wisp, the bench, the door), checks no soft-lock (from every place he can stand he can
-  still get home), that the ravine can be left, and plays the scripted run to the ending.
-- Videos: `look-test/render-walk25d.js` (scripted run) and `render-walk25d.py`, which draws the
-  page's own shaders with the system's OpenGL through a small ctypes layer (`glx.py`), so no
-  extra package is needed.
+- Split after the owner's ask on 2026-12-23 to treat this as a skeleton (see `world.md`):
+  `look-test/walk/engine.js` (everything that isn't a particular level), `look-test/walk/levels/`
+  (`walk-home.js`, this walk, as data plus a few hooks; `test-room.js`, a small room for moves and
+  animation, `?level=test-room`), and `look-test/walk/page.js` (WebGL2 player, input, sound, cards).
+  `walk-25d.html` only loads them, and still runs from `file://`.
+- The world is built once and cut into chunks of 16 tiles with bounding boxes; only chunks in view
+  (and in the shadow map's view) are drawn, so the longer route costs about what the grove did per
+  frame (about 230k of 690k triangles drawn on Full).
+- `look-test/check-walk25d.js` (plain Node): runs the page with a fake page, WebGL2 and Web Audio for
+  eight addresses; searches what Clawd can reach with the engine's own `step()` (every wisp, the bench,
+  the door), checks for soft-locks, repeats the search at 85% jump and run, and plays the scripted run.
+- Videos: `look-test/render-walk25d.js` (plans the scripted run with the same search, `plan`) and
+  `render-walk25d.py`, which draws the page's own shaders with the system's OpenGL through a small
+  ctypes layer (`glx.py`), so no extra package is needed. `CROP=640x400` follows Clawd for close-ups.
 
 ## Order of work (one branch, one draft PR, pushed after each step)
 

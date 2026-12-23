@@ -10,7 +10,9 @@ so run it under xvfb-run.
   xvfb-run -a python3 look-test/render-walk25d.py video auto            -> walk.mp4 and stills
   xvfb-run -a python3 look-test/render-walk25d.py stills auto 3,40,90   -> auto-3.0.jpg ...
 
-Env: OUT (default .claude/context/review/walk-25d), W, H, FPS, DUR, FROM (start time), ROUTE, Q (high|low).
+Env: OUT (default .claude/context/review/walk-25d), W, H, FPS, DUR, FROM (start time), ROUTE, LEVEL, Q (high|low),
+CROP (a close-up that follows Clawd, e.g. 640x400), FEED and PAGE (FEED=render-room25d.js PAGE=grove-25d.html
+draws the grove trial, for before/after videos).
 """
 import base64, ctypes as C, json, os, subprocess, sys, time
 import numpy as np
@@ -33,7 +35,8 @@ class Renderer:
         g = self.g = GL()
         self.progs = {k: g.program(v['vs'], v['fs']) for k, v in head['shaders'].items()}
         self.draws, self.sdraws = head['draws'], head['shadowDraws']
-        self.static = {k: [self.upload(c) for c in v] for k, v in head['meshes'].items()}
+        # the grove and room trials send one mesh per name; the walk sends a list of chunks
+        self.static = {k: [self.upload(c) for c in (v if isinstance(v, list) else [v])] for k, v in head['meshes'].items()}
         self.empty = g.gen(g.GenVertexArrays)
         S = self.SM = head['shadowSize']
         self.stex = self.tex(S, S, g.DEPTH_COMPONENT24, g.DEPTH_COMPONENT, g.UNSIGNED_INT, g.NEAREST)
@@ -93,7 +96,7 @@ class Renderer:
                 g.BindVertexArray(m['vao']); g.DrawElements(g.TRIANGLES, m['n'], g.UNSIGNED_INT, None)
             return
         lst = self.static.get(d['mesh'])
-        for i in (f['svis'] if shadow else f['vis']):
+        for i in (f.get('svis' if shadow else 'vis') or range(len(lst))):
             m = lst[i]
             if m['n']:
                 g.BindVertexArray(m['vao']); g.DrawElements(g.TRIANGLES, m['n'], g.UNSIGNED_INT, None)
@@ -139,7 +142,7 @@ class Renderer:
 
 
 def frames(look, times=None):
-    cmd = ['node', os.path.join(HERE, 'render-walk25d.js'), look, str(FPS), str(W), str(H)]
+    cmd = ['node', os.path.join(HERE, os.environ.get('FEED', 'render-walk25d.js')), look, str(FPS), str(W), str(H)]   # FEED=render-room25d.js PAGE=grove-25d.html draws the grove trial
     if times:
         cmd.append(','.join(str(t) for t in times))
     p = subprocess.Popen(cmd, stdout=subprocess.PIPE, bufsize=1 << 22)
