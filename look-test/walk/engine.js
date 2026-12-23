@@ -745,8 +745,8 @@ function propsMesh(M, g, a) {
   const A = g.a, P = g.p;
   if (A.glide > 0.03 && g.has.glide) {
     const pos = clawdPos(g, a), k = A.glide, f = P.face, wob = Math.sin(t * 7) * 0.06;
-    const base = [pos.x - f * 0.55 * k, pos.y + 0.75 + 0.35 * k, pos.z - 0.1];
-    card(M, base, [0, 0, 1], norm([f, 0.12 + wob, 0]), 1.15 * k, 1.5 * k, [0, 1, 0], C.leafWarm, 0, 12);
+    const base = [pos.x - f * 0.9 * k, pos.y + 0.8 + 0.45 * k, pos.z - 0.1];
+    card(M, base, norm([0, 0.55, 1]), norm([f, 0.15 + wob, 0]), 1.7 * k, 2.2 * k, norm([0, 0.8, 0.6]), C.leafWarm.map((v) => v * 1.4), 0, 12);   // tipped toward the camera so its face shows
     tube(M, [[pos.x + f * 0.2, pos.y + 0.45, pos.z + 0.25], [base[0] + f * 0.6 * k, base[1] + 0.05, pos.z]], [0.03, 0.025], 3, C.leafDeep, 3, 0);
   }
 }

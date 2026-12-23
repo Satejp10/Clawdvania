@@ -32,6 +32,7 @@ if (process.argv[2] === 'plan') {
   const done = new Set();
   for (const [kind, i] of goals) {
     if (kind === 'wisp' && (done.has(i) || real.wisps[i].got >= 0)) continue;
+    if ((kind === 'ability' && real.has[i]) || (kind === 'gate' && real.opened[i])) continue;   // already on the way
     const t0 = Date.now();
     const goal = kind === 'wisp' ? (res) => res.hit.has(i) : kind === 'bench' ? (res) => res.bench && Math.abs(res.P.vx) < 0.5
       : kind === 'ability' ? (res) => res.got.has(i) : kind === 'gate' ? (res) => res.opened.has(i) : (res) => res.door;

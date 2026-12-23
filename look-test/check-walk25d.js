@@ -14,7 +14,7 @@
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
 const PAGE = process.env.PAGE || 'walk-25d.html';
 let failed = 0;
-const report = (ok, name, msg) => { if (!ok) failed++; console.log((ok ? 'PASS ' : 'FAIL ') + name.padEnd(10) + msg); };
+const report = (ok, name, msg) => { if (!ok) failed++; console.log((ok ? 'PASS ' : 'FAIL ') + name.padEnd(15) + msg); };
 
 if (process.argv[2] === 'page') {
   // ---- one run of the page script, for the address in argv[3] ----

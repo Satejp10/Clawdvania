@@ -174,6 +174,29 @@ routes, benches as rest and map points, one look and mechanic per region; acts 1
 walk home as act 1. The 2.5D trial is split into an engine (`look-test/walk/engine.js`), levels as
 data (`look-test/walk/levels/`, with a small `test-room` level) and the page (`look-test/walk/page.js`).
 
+### Walk home quality pass (2.5D trial)
+
+*Asked 2026-12-23, through the coordinator's next step for the 30-hour run: watch the walkthrough as
+frame bursts against the Ori stills, fix the worst problems one at a time.*
+
+**Built 2026-12-23, draft PR #42** (stacked on #41): Clawd 1.22 times bigger with a warm rim and a
+softer halo, so he reads at dusk and isn't a blob at blue hour; trunks, rocks and grass between the
+camera and Clawd thin to a screen door around him; an overhead leaf canopy frames the top of the view
+in wooded regions; rounder terrace corners; denser front bushes and blades; gathered wisps on a loose
+ring behind and above him, dimmer as there are more. Before/after: `review/walk-25d-q2/`.
+
+### Act 2: the Old Oak (a key and a shortcut)
+
+*Asked 2026-12-23, through the coordinator: build act 2 from `plans/world.md` with at least one
+Dark Souls style shortcut that loops back and one Hollow Knight style ability gate, act 1 ungated.*
+
+**Built 2026-12-23, draft PR #42, not agreed yet** (`look-test/walk-25d.html?level=old-oak`, also
+linked from act 1's ending card): from the cottage, climb the Old Oak for the **leaf glide** (hold jump
+after the double jump); glide over the gorge to the cliff; go down its far side and back through the
+cave under it to a lever that lowers the **drawbridge** home. The engine gained keys and locks as level
+data (pickups, gates with levers, pits, an end condition, messages, the next level). `check-walk25d.js`
+proves the glide is needed, the lever is reachable from the far side and nothing soft-locks.
+
 ### A WebGL pass on the look and the animation
 
 *Proposed 2026-11-18 (Box, `overhaul-direction-2026-11-18.md`) and held back until the Canvas 2D
