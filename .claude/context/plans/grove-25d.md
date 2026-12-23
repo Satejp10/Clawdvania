@@ -52,3 +52,35 @@ Output in `.claude/context/review/grove-25d/`: `auto.mp4`, stills in each look, 
   against 0.12). "Light" turns off the depth blur and halves the shadow map.
 - Ori's detail (painted leaf cards, textured bark, dense layered grass) is far beyond this; here
   the shapes are clean and low-poly. If the direction is right, detail is the next step.
+
+## Detail pass (2026-12-23)
+
+Asked by the owner: keep the walk from painted dusk into blue hour; add detail at every scale
+(moss, mushrooms, leaf clusters, bark in place of the smooth lumpy canopy blobs); one strong
+light per scene (sun shafts at dusk, a cold glow at blue hour, Clawd always the brightest point);
+a dark, busy foreground framing the bottom edge. References: his four Ori stills
+(`references/ori/stills/` in the project folder), the earlier Ori frames, and a Behance page of
+Ori concept art (the pages that loaded were creature and plant designs, so the stills led).
+
+- **Leaf clusters:** each canopy clump is a small dark core covered in 130 to 170 leaf cards
+  (quads the shader cuts into leaf shapes). Each card's normal points out of the clump, so a clump
+  shades as one soft mass while its edge breaks into leaves; light comes through from behind. The
+  shadow pass cuts the same shapes, so shadows are leafy too.
+- **Bark:** deep vertical fissures (ridged noise around the trunk), darker in the cracks, moss on
+  the side facing the light.
+- **Moss:** fuzzy cushions along the front lip, at the back edge, on the floating rocks and log
+  bridges, and at tree roots; bright where the light catches them.
+- **Mushrooms:** clusters of three to eight orange caps on the walkway, at tree roots and on the
+  floating rocks; they glow at night. Ferns fan out at the back of the walkway.
+- **Foreground:** about 1,800 near-black grass blades and fern fronds, arching roots and leaf
+  masses between the camera and Clawd along the bottom edge, softened by the depth blur.
+- **Light:** more and stronger sun shafts at dusk with dust drifting in them; fewer, cold ones
+  at blue hour. The scene's fill and ambient light are lower, the haze is thicker, the sky is
+  capped below Clawd's brightness, wisps glow less, and Clawd has a white core and lights his
+  surroundings more.
+
+Output in `.claude/context/review/grove-detail/`: `auto.mp4` (after), `before-after.mp4` (the
+Dec 22 grove beside this pass, same run), `before-after.jpg`, stills in each look.
+
+Still not known: browser and phone speed. This pass adds geometry (about 210k triangles on Full,
+140k on Light) and cut-out leaves, and frames take about 0.22 s each in software here.
