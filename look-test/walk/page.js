@@ -2,7 +2,33 @@
 // with keys, mouse and touch, generated sound, and the title and ending cards. Needs walk/engine.js and a level.
 (function () {
   const qs0 = new URLSearchParams(location.search), levels = window.CLAWDVANIA_LEVELS || {};
-  const E = makeEngine(levels[qs0.get('level')] || levels['walk-home']);
+  const LEVEL = levels[qs0.get('level')] ? qs0.get('level') : 'walk-home';
+  const E = makeEngine(levels[LEVEL]);
+
+  // ---- the save: what Clawd carries between acts (abilities), the shortcuts opened in each act, the best run
+  // of each act. Kept in this browser (localStorage); ?fresh=1 plays without it, the Acts menu can forget it.
+  const SAVE_KEY = 'clawdvania.walk25d.save.v1';
+  const Save = {
+    data: (() => { if (qs0.get('fresh') === '1') return {}; try { return JSON.parse(localStorage.getItem(SAVE_KEY) || '{}') || {}; } catch (e) { return {}; } })(),
+    write() { if (qs0.get('fresh') === '1') return; try { localStorage.setItem(SAVE_KEY, JSON.stringify(this.data)); } catch (e) { /* private mode: play on without saving */ } },
+    forget() { this.data = {}; try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* ignore */ } },
+  };
+  // a new game of this level, with what the save holds (and ?has=glide,swim or ?open=all for testing)
+  function newGame(mode) {
+    const g = E.newGame(mode), d = Save.data, long = { t: -100 };
+    for (const a of Object.keys(d.has || {})) g.has[a] = long;
+    for (const id of Object.keys((d.opened || {})[LEVEL] || {})) g.opened[id] = long;
+    for (const a of (qs0.get('has') || '').split(',').filter(Boolean)) g.has[a] = long;
+    if (qs0.get('open') === 'all') for (const gt of E.GATES) g.opened[gt.id] = long;
+    return g;
+  }
+  function remember(e, g) {
+    const d = Save.data;
+    if (e.k === 'ability') { (d.has = d.has || {})[e.a] = true; Save.write(); }
+    if (e.k === 'gate') { d.opened = d.opened || {}; (d.opened[LEVEL] = d.opened[LEVEL] || {})[e.id] = true; Save.write(); }
+    if (e.k === 'end') { d.acts = d.acts || {}; const b = d.acts[LEVEL] || {};
+      d.acts[LEVEL] = { done: true, wisps: Math.max(b.wisps || 0, g.count), of: E.WISPS.length, time: b.time ? Math.min(b.time, g.playT) : g.playT }; Save.write(); }
+  }
   const cv = document.getElementById('view'), busy = document.getElementById('busy'), stage = document.getElementById('stage');
   const titleEl = document.getElementById('title'), endEl = document.getElementById('ending');
   // the cards and messages come from the level (a level may name the next one)
@@ -192,6 +218,8 @@
         case 'sit': [0, 4, 7].forEach((s, i) => tone(hz(12 + s), 0.025, 0.4, 2.2, 'triangle', t0 + i * 0.12)); break;
         case 'stand': tone(hz(19), 0.025, 0.01, 0.2); break;
         case 'start': [0, 7, 12, 16].forEach((s, i) => tone(hz(12 + s), 0.03, 0.05, 1.8, 'triangle', t0 + i * 0.18)); break;
+        case 'stroke': { const n = noise(0.05, 0.01, 0.3, 500, 1.2, 'lowpass'); n.bf.frequency.exponentialRampToValueAtTime(1200, t0 + 0.25); break; }
+        case 'splash': noise(0.12, 0.004, 0.5, 900, 0.6); noise(0.06, 0.02, 0.8, 2600, 0.8); break;
         case 'glide': { const n = noise(0.035, 0.08, 0.6, 500, 0.6, 'lowpass'); n.bf.frequency.exponentialRampToValueAtTime(1500, t0 + 0.5); break; }
         case 'ability': [0, 7, 12, 19, 24].forEach((s, i) => { tone(hz(19 + s), 0.04, 0.02, 2.4, 'triangle', t0 + i * 0.09); tone(hz(31 + s), 0.015, 0.02, 1.6, 'sine', t0 + i * 0.09); }); break;
         case 'gate': { const n = noise(0.14, 0.02, 1.6, 180, 0.7, 'lowpass'); n.bf.frequency.exponentialRampToValueAtTime(90, t0 + 1.4); const o = tone(70, 0.12, 0.05, 1.5, 'triangle'); o.frequency.exponentialRampToValueAtTime(42, t0 + 1.3); noise(0.2, 0.002, 0.35, 260, 0.8, 'lowpass', t0 + 1.25); [0, 7, 12].forEach((s, i) => tone(hz(12 + s), 0.03, 0.1, 2.4, 'triangle', t0 + 1.4 + i * 0.15)); break; }
@@ -221,11 +249,11 @@
   // ---- input: keys, touch buttons, and the mouse scheme from the live game ----
   const input = { left: false, right: false, jumpHeld: false, jumpPressed: false, downPressed: false, mouseDir: 0, start: false };
   const KEYMAP = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'jump', KeyW: 'jump', Space: 'jump', ArrowDown: 'down', KeyS: 'down' };
-  let game = E.newGame('title');
+  let game = newGame('title');
   const lookName = { auto: 'Follows the walk: painted dusk, then blue hour near home', dusk: 'Painted dusk', blue: 'Blue hour' };
   function setLook(k) { look = k; document.querySelectorAll('[data-look]').forEach((b) => b.classList.toggle('on', b.dataset.look === k)); document.getElementById('lookName').textContent = lookName[k]; }
   setLook(look);
-  function restart() { game = E.newGame('play'); endShown = false; endEl.classList.remove('on'); }
+  function restart() { game = newGame('play'); endShown = false; endEl.classList.remove('on'); }
   function begin() { S.start(); input.start = true; }
   addEventListener('keydown', (e) => {
     const act = KEYMAP[e.code];
@@ -255,7 +283,7 @@
     const r = cv.getBoundingClientRect(); mouse.sx = (e.clientX - r.left) / r.width * 2 - 1; mouse.sy = 1 - (e.clientY - r.top) / r.height * 2;
     const b = e.buttons;
     if (b === 0) mouse.armed = true;
-    else if (!mouse.down && e.target.closest && (e.target.closest('.bar') || e.target.closest('.tbtn'))) mouse.armed = false;
+    else if (!mouse.down && e.target.closest && (e.target.closest('.bar') || e.target.closest('.tbtn') || e.target.closest('#acts'))) mouse.armed = false;
     if (b !== 0 && !mouse.down && mouse.armed && game.mode !== 'play') { begin(); if (game.mode === 'end' && endShown) restart(); mouse.armed = false; }
     mouse.down = b !== 0;
     const walk = mouse.armed && (b & 1) !== 0, jump = mouse.armed && (b & 6) !== 0;
@@ -299,14 +327,17 @@
   // ---- loop: fixed 60 Hz simulation, drawing in between ----
   const countEl = document.getElementById('count'), fpsEl = document.getElementById('fps');
   let acc = 0, last = performance.now(), frames = 0, fpsT = last, endShown = false;
+  const ft = [];                                             // frame times (ms) of the last few seconds, for the readout and the report
   function loop(now) {
     requestAnimationFrame(loop);
     if (!statics) { last = now; return; }
+    ft.push(now - last); if (ft.length > 300) ft.shift();
     const dt = Math.min((now - last) / 1000, 0.25);
     acc = Math.min(acc + dt, 0.25); last = now;
+    if (menu.style.display === 'flex') acc = 0;                // the Acts menu pauses the game
     while (acc >= E.DT) {
       steerMouse(); E.step(game, input); input.jumpPressed = false; input.downPressed = false; input.start = false; acc -= E.DT;
-      for (const e of game.events) { S.event(e, game); const m = LV.messages && LV.messages[e.k === 'ability' ? 'ability:' + e.a : e.k === 'gate' ? 'gate:' + e.id : '']; if (m) say(m, 5); }
+      for (const e of game.events) { S.event(e, game); remember(e, game); const m = LV.messages && LV.messages[e.k === 'ability' ? 'ability:' + e.a : e.k === 'gate' ? 'gate:' + e.id : '']; if (m) say(m, 5); }
     }
     if (toastT > 0) { toastT -= dt; if (toastT <= 0) toast.style.opacity = 0; }
     S.tick(game, dt);
@@ -319,8 +350,44 @@
       document.getElementById('endTime').textContent = m + ':' + String(s).padStart(2, '0');
       endEl.classList.add('on');
     }
-    frames++; if (now - fpsT > 1000) { fpsEl.textContent = Math.round(frames * 1000 / (now - fpsT)) + ' fps'; frames = 0; fpsT = now; }
+    frames++; if (now - fpsT > 1000) { const st = frameStats(60); fpsEl.textContent = Math.round(frames * 1000 / (now - fpsT)) + ' fps · ' + st.avg.toFixed(1) + ' ms, worst ' + st.worst.toFixed(0); frames = 0; fpsT = now; }
   }
+  function frameStats(n) { const a = ft.slice(-n).sort((p, q) => p - q); if (!a.length) return { avg: 0, worst: 0, p95: 0 };
+    return { avg: a.reduce((p, q) => p + q, 0) / a.length, worst: a[a.length - 1], p95: a[Math.floor(a.length * 0.95)] }; }
+
+  // ---- the Acts menu (Tab or the Acts button): jump to any act, see what the save holds, and a few testing switches
+  const menu = document.createElement('div');
+  menu.id = 'acts';
+  menu.style.cssText = 'position:absolute;inset:6% 12%;display:none;flex-direction:column;gap:10px;padding:18px 22px;border-radius:14px;background:rgba(12,10,22,.9);color:#efe3cf;font:14px/1.45 system-ui,sans-serif;overflow:auto;z-index:5';
+  stage.appendChild(menu);
+  const glInfo = (() => { try { const x = gl.getExtension('WEBGL_debug_renderer_info'); return String(x && x.UNMASKED_RENDERER_WEBGL ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); } catch (e) { return 'unknown GPU'; } })();
+  function act(key) { const q = new URLSearchParams(location.search); q.set('level', key); q.delete('has'); q.delete('open'); return '?' + q.toString(); }
+  function drawMenu() {
+    const d = Save.data, keys = Object.keys(levels).sort((a, b) => (levels[a].act || 99) - (levels[b].act || 99));
+    const row = (k) => { const L = levels[k], a = (d.acts || {})[k], here = k === LEVEL;
+      return '<a href="' + act(k) + '" style="display:block;padding:8px 12px;border-radius:9px;text-decoration:none;color:inherit;background:' + (here ? '#d9775733' : '#ffffff0d') + '">'
+        + '<b>' + (L.act ? 'Act ' + L.act + ': ' : 'Test: ') + L.name + '</b>' + (here ? ' (playing)' : '')
+        + '<br><span style="color:#b9aac9">' + (a ? 'Done, best ' + a.wisps + ' of ' + a.of + ' wisps in ' + Math.floor(a.time / 60) + ':' + String(Math.round(a.time % 60)).padStart(2, '0') : 'Not finished yet') + '</span></a>'; };
+    const st = frameStats(300), has = Object.keys(d.has || {});
+    menu.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center"><b style="font:600 22px Georgia,serif">Acts</b><button id="mClose">Close (Tab)</button></div>'
+      + keys.filter((k) => levels[k].act).map(row).join('')
+      + '<div style="color:#b9aac9">Carried between acts: ' + (has.length ? has.join(', ') : 'nothing yet') + '. Shortcuts opened: ' + (Object.entries(d.opened || {}).map(([k, o]) => Object.keys(o).map((id) => id + ' (' + (levels[k] ? levels[k].name : k) + ')').join(', ')).filter(Boolean).join(', ') || 'none') + '.</div>'
+      + '<details><summary style="cursor:pointer">Testing</summary><div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">'
+      + keys.filter((k) => !levels[k].act).map(row).join('')
+      + '<div><a href="' + act(LEVEL) + '&has=glide,swim" style="color:#f0b48a">Play this act with every ability</a> · <a href="' + act(LEVEL) + '&open=all" style="color:#f0b48a">with every gate open</a> · <a href="' + act(LEVEL) + '&fresh=1" style="color:#f0b48a">without the save</a></div>'
+      + '<div style="font-variant-numeric:tabular-nums">Frame times, last 5 s: ' + st.avg.toFixed(1) + ' ms average, ' + st.p95.toFixed(1) + ' ms at 95%, worst ' + st.worst.toFixed(1) + ' ms; ' + quality + ' detail; ' + Wp + 'x' + Hp + ' pixels; ' + glInfo + '</div>'
+      + '<div><button id="mCopy">Copy a report</button> <button id="mForget">Forget the save</button></div></div></details>';
+    menu.querySelector('#mClose').onclick = toggleMenu;
+    menu.querySelector('#mForget').onclick = () => { Save.forget(); drawMenu(); };
+    menu.querySelector('#mCopy').onclick = () => { const r = ['Clawdvania 2.5D report', 'level ' + LEVEL, 'quality ' + quality + ', ' + Wp + 'x' + Hp, 'frames: ' + st.avg.toFixed(1) + ' ms avg, ' + st.p95.toFixed(1) + ' ms p95, ' + st.worst.toFixed(1) + ' ms worst', 'GPU ' + glInfo, navigator.userAgent].join('\n');
+      (navigator.clipboard ? navigator.clipboard.writeText(r) : Promise.reject()).then(() => say('Report copied.', 2), () => say(r.replace(/\n/g, '<br>'), 8)); };
+  }
+  function toggleMenu() { const on = menu.style.display !== 'flex'; if (on) drawMenu(); menu.style.display = on ? 'flex' : 'none'; }
+  const actsBtn = document.createElement('button'); actsBtn.textContent = 'Acts (Tab)'; actsBtn.onclick = toggleMenu;
+  const bar = document.querySelector && document.querySelector('.bar'); if (bar && bar.insertBefore) bar.insertBefore(actsBtn, bar.firstChild);
+  addEventListener('keydown', (e) => { if (e.code === 'Tab') { e.preventDefault(); toggleMenu(); } });
+
+  window.CLAWDVANIA_PAGE = { save: Save, newGame, remember, frameStats, level: LEVEL };   // for checks and for poking at in the console
   build();
   requestAnimationFrame(loop);
 })();

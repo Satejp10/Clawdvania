@@ -104,6 +104,72 @@ calls marked *default* are mine and can change in one line.
   back), `endWhen`, `messages`, `hidden` slabs and planks drawn by the level, `next` (the ending card
   offers the next level), `route` (the scripted run for videos). Not yet: a save between levels.
 
+### Act 3: the Hollow and Mirror Lake (built 2026-12-23, `look-test/walk/levels/mirror-lake.js`)
+
+```
+ cottage  [garden]|cliff     the Hollow (teal)    Mirror Lake        |hanging| far shore   log ledges up
+   door   start   |  drop   fungus, wisps      ~~~ island: SWIM ~~~  | wall  |  .........   to the high path
+          lever  [ledge]============ the high path back west over the valley ==========[wall top]=====
+                  root ladder (kicked down from the ledge) to the Hollow floor
+```
+
+- Starts at the cottage with act 2's glide. Clawd drops off the garden's cliff into the Hollow.
+- **The key** (ability gate): swim waits on an island in Mirror Lake that only a glide reaches. Without
+  it deep water puts him back on the shore. A wall of rock hangs into the lake, down below the surface;
+  the only way past is to swim under it.
+- **The shortcut** (Dark Souls' ladder kicked down from above): past the wall, log ledges climb to a high
+  path that runs back west over the whole valley. At its end, above the Hollow, a lever drops a root
+  ladder to the valley floor, so from now on the Hollow is a short climb from home. This stands in for
+  the plan's "ladder from the overlook down to the cottage garden"; the plan's root lift from the
+  ravine to the meadow isn't built, because act 1 stays ungated and has no save to carry it.
+- The plan put Mirror Lake under the Hollow and the Hollow under the cellar. Here the Hollow is a deep
+  valley beside the garden, because the engine's ground is a heightfield (no caves under the garden).
+- Checked in three states: with the glide only, nothing past the wall or up on the high path is
+  reachable, and every place reaches the swim; with swim, the lever is reachable from every place; with
+  the ladder down, home from every place, 14 of 14 wisps. With swim given at the start, 557 places past
+  the wall open up, so the water really is swim's lock.
+- Engine support (level data): `water` (deep water; without swim it puts him back, with it he sinks
+  slowly and each jump press strokes up, out at the surface), a `ladder` gate kind that unrolls rung by
+  rung, `startHas`, `checks.locked(x, y)`.
+
+## WORLD-STATUS (2026-12-23)
+
+| Act | Level | Holds | Key | Shortcut | Ends |
+|---|---|---|---|---|---|
+| 1 | `walk-home` | meadow, grove, optional ravine, lantern path, bench overlook, cottage; 16 wisps; dusk to blue hour | none (teaches run, jumps, cling, drop) | none (ungated by design) | at the cottage door |
+| 2 | `old-oak` | the cottage garden, the Old Oak's climb, a gorge, a cliff with a cave, a far bank; 14 wisps; blue hour | leaf glide, on top of the oak; the gorge needs it | drawbridge over the gorge, lowered by a lever in the cave beyond | back at the cottage door |
+| 3 | `mirror-lake` | the garden, the Hollow (teal valley), Mirror Lake with an island, a hanging wall, the far shore, a high path back; 14 wisps | swim, on the island (reached by glide); the wall needs it | root ladder from the high path's end to the Hollow floor | back at the cottage door |
+
+Each act's ending card offers the next. Each level is checked by `check-walk25d.js` (reach, soft-locks,
+the key before the lock, the lever from the far side, home after) and has a scripted video run.
+
+**Placeholder or rough:**
+- Each act starts fresh: no save carries wisps, abilities or opened shortcuts between acts (act 3
+  simply starts with the glide). Shortcuts are only worth something once a save exists.
+- Art made of boxes and blobs where the level draws its own pieces: act 2's cliff and cave, act 3's
+  hanging wall and lake (the water is a surface behind Clawd's line plus a glow, no real underwater look),
+  the oak's crown. The engine's ground, trees, grass and light are the finished part.
+- Swimming has no animation of its own (he uses his air pose) and no breath or current; water and
+  the glide leaf have no sound beyond a splash and a stroke.
+- Nobody has played it in a real browser: the cloud browser here has no WebGL2, and no other browser
+  may be installed here. Frame times are only known for Mesa's software renderer.
+- The plan's other act 2 branch (the lighthouse cliffs), wisp light and Mirror Lake's own region are
+  not built; the Old Oak's zipline to the overlook isn't either.
+
+**The three things to fix next** (worked on 2026-12-23, round 4, draft PR on top of #43):
+1. A save: done for this browser (`localStorage`): abilities carry into every act, opened shortcuts
+   stay open in their act, each act keeps its best run; the Acts menu (Tab) jumps to any act and can
+   forget the save. Not yet: one continuous world joined at the cottage (each act is still its own page).
+2. A real-browser pass: still needs a person's browser. To make that pass quick, the page now shows
+   average and worst frame times, and the Acts menu copies a report (level, detail, size, frame times,
+   GPU, browser) to paste back.
+3. Art for the level-drawn pieces: an engine cliff and cave kit (`rockMass`: strata, boulders, a mossy
+   lip, roots) now draws act 2's cliff and act 3's wall; under water the look turns (a close
+   green-blue haze, dimmer key light, a cooler grade), bubbles rise from Clawd and his legs paddle.
+   Still rough: the lake's surface and the cave mouth.
+
+How to add a level, an ability, a look or an animation: `look-test/walk/ENGINE.md`.
+
 ## The skeleton: engine apart from content
 
 - `look-test/walk/engine.js`: everything that isn't a particular level, in sections: maths and

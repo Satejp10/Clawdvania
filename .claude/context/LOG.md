@@ -558,3 +558,18 @@ Entry format:
 - checked: `check-walk25d.js` all passed: 10 page addresses; act 1 reach, soft-lock, 85% handicap and route as before (16 of 16); the Old Oak: glide reachable with nothing past the gorge before it, lever reachable from every place with it, home from every place with the bridge down, 14 of 14 wisps. With the glide given at the start, 803 places past the gorge open up, so the gorge is the glide's lock. A crippled jump (apex halved) misses 2 wisps in act 1, so the reach check can fail. Own review on frame bursts and stills (oak top no longer a stump, the glide leaf turned to face the camera, the cliff given boulders, bushes and trees, the cave's front kept out of the see-through).
 - not checked: a real browser, the sound, phone speed.
 - open: the owner's review of PR #41 and #42; a save between levels; the other two act 2 branches (the Hollow, the lighthouse cliffs).
+
+## 2026-12-23 — Act 3: the Hollow and Mirror Lake; a browser try
+
+- asked: on PR #41 merged (09:47 UTC) and PR #42 waiting, the coordinator's next step: run acts 1 and 2 in a real browser, build act 3 from `plans/world.md` with a loop-back shortcut, write a WORLD-STATUS section. The owner asked whether the 2.5D version is on the README, and to add it once he merges #42.
+- did: tried act 1 on the live site in the cloud browser: it loads and shows its "no WebGL2" notice, so it can't be played there, and no other browser may be installed here. Act 3, `look-test/walk/levels/mirror-lake.js`: drop into the Hollow (a teal valley), glide to an island in Mirror Lake for swim, swim under a hanging wall, climb the far shore to a high path back west, kick down a root ladder to the valley floor. Engine: water (pit without swim, never a safe spot; slow sink and strokes with it), a ladder gate, stroke and splash sounds. PR #42 retargeted to main after #41 merged. Draft PR #43 stacked on #42.
+- checked: `ONLY=mirror-lake check-walk25d.js`: 11 page addresses; nothing past the wall or on the high path before swim; lever from every place with it; home from every place with the ladder down; 14 of 14 wisps; with swim at the start, 557 places past the wall open up. A bug the check caught: landing on the lake bed made it a safe spot, so a non-swimmer walked under the wall; fixed.
+- open: README links once #42 is merged; a save between acts; a real-browser pass; art for the level-drawn pieces (see WORLD-STATUS).
+
+## 2026-12-23 — A save, an Acts menu, the cliff kit and ENGINE.md (round 4)
+
+- asked (through the coordinator): hold off on act 4; on a branch stacked on #43, do the three fixes from WORLD-STATUS starting with a save between acts, then an ENGINE.md and a level select so the owner can jump to any act; walk home ungated.
+- did: draft PR #44. Page: a save in localStorage (abilities into every act, opened shortcuts per act, best run per act; `?fresh=1`, `?has=`, `?open=all`), an Acts menu on Tab (every act, testing links, frame times, a copyable report; pauses the game), frame times beside the fps. Engine: `rockMass` (cliff and cave kit) used for act 2's cliff and act 3's wall; under-water look (haze, dimmer key, cooler grade, bloom), bubbles, swim paddle. `look-test/walk/ENGINE.md`. WORLD-STATUS updated. Act 3 video re-recorded.
+- checked: `check-walk25d.js` with 13 page addresses (fake localStorage, Tab presses; a key and an opened gate come back in a new game and reach the store), act 1 reach, soft-lock, handicap and route, both keyed levels in three world states.
+- not checked: a real browser (none here); the save across a real reload.
+- open: the owner's review of #42 to #44; README links after #42 merges; one continuous world joined at the cottage.

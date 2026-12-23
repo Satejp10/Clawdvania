@@ -31,6 +31,8 @@ function makeMacros(coarse) {
   for (const dir of [-1, 1]) for (const kick of coarse ? [26, 42] : [24, 34, 46]) M.push({ name: `kick${dir > 0 ? 'R' : 'L'}${kick}`, max: 170, f: (k) => ({ right: k < kick + 1 ? dir > 0 : (k < kick + 8 ? dir < 0 : dir > 0), left: k < kick + 1 ? dir < 0 : (k < kick + 8 ? dir > 0 : dir < 0), jumpPressed: k === 0 || k === kick, jumpHeld: k < 22 || (k >= kick && k < kick + 20) }) });
   // with the leaf glide: jump, double jump, then keep holding jump all the way down
   for (const dir of [-1, 1]) for (const dj of [14, 30]) M.push({ name: `glide${dir > 0 ? 'R' : 'L'}${dj}`, max: 420, glide: true, f: (k) => ({ right: dir > 0, left: dir < 0, jumpPressed: k === 0 || k === dj, jumpHeld: k < 12 || k >= dj }) });
+  // swimming: a stroke every so often while steering (only tried in water with the swim ability)
+  for (const dir of [-1, 0, 1]) for (const every of [14, 30]) M.push({ name: `swim${dir > 0 ? 'R' : dir < 0 ? 'L' : 'U'}${every}`, max: 300, swim: true, f: (k) => ({ right: dir > 0, left: dir < 0, jumpPressed: k % every === 0, jumpHeld: k % every < 6 }) });
   for (const dir of [-1, 0, 1]) M.push({ name: `drop${dir}`, max: 150, f: (k) => ({ downPressed: k === 0, right: k > 6 && dir > 0, left: k > 6 && dir < 0 }) });
   return M;
 }
@@ -45,6 +47,7 @@ function play(E, g, P0, mac, wantFrames) {
   g.p = snapP(P0); g.a = E.newGame('play').a; g.mode = 'play'; g.t = 0;
   const W0 = g.world || { has: {}, opened: {} };
   if (mac.glide && !W0.has.glide) return null;                 // no point gliding without the leaf
+  if (mac.swim && !(W0.has.swim && E.WATER.length && E.waterAt(P0.x + E.TU.w / 2, P0.y + 0.3))) return null;   // swim moves only start in the water
   g.has = Object.assign({}, W0.has); g.opened = Object.assign({}, W0.opened);
   const hit = new Set(), frames = [], got = new Set(), opened = new Set();
   let left = false, bench = false, door = false;

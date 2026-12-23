@@ -12,6 +12,18 @@ No install, no build step, nothing to download: the current version is one HTML 
 
 [![Clawdvania — the title screen, dusk over the autumn hills](docs/screenshot.png)](https://satejp10.github.io/Clawdvania/)
 
+### ▶ [**Try the 2.5D trial**](https://satejp10.github.io/Clawdvania/look-test/walk-25d.html): three acts
+
+[![Clawdvania in 2.5D — Clawd in the dusk meadow, under two leafy trees and a light shaft](docs/walk-25d.jpg)](https://satejp10.github.io/Clawdvania/look-test/walk-25d.html)
+
+The same walk home rebuilt in 2.5D with real 3D light, in the spirit of *Ori*, and grown into three acts after the level design of *Dark Souls* and *Hollow Knight*: each act gives Clawd a new ability that opens a new way, and a shortcut back home.
+
+- **[Act 1: the walk home](https://satejp10.github.io/Clawdvania/look-test/walk-25d.html)**: the meadow, the grove, an optional ravine, a lantern path into blue hour, the bench and the cottage.
+- **[Act 2: the Old Oak](https://satejp10.github.io/Clawdvania/look-test/walk-25d.html?level=old-oak)**: climb the oak for the leaf glide, cross the gorge, and lower the drawbridge home.
+- **[Act 3: the Hollow and Mirror Lake](https://satejp10.github.io/Clawdvania/look-test/walk-25d.html?level=mirror-lake)**: glide to an island to learn to swim, swim under the rock wall, and drop the root ladder home.
+
+Press **Tab** for the Acts menu (jump to any act; your abilities and opened shortcuts are kept in the browser). It's a trial beside the main game: built for a computer for now, and still unplayed on phones.
+
 **A five-minute walk home at dusk**, starring **Clawd**, the orange pixel-crab. Cross the autumn hills as the light fades, gather the wisps that drift along the way (they'll orbit you and light your path), rest on the bench at the overlook, and make it to the cottage before dark. Inspired by the quiet moments of *Ori* and *Hollow Knight*. There's no combat: the walk is all atmosphere.
 
 **How it's built today:** one self-contained `index.html`, vanilla JS drawing the world with WebGL2 (real light from the wisps and Clawd's glow, bloom and tone mapping) and the text with Canvas 2D, with no engine, build step or asset files. The world is entirely procedural. Open the file in a browser and play. The earlier Canvas 2D version, v0.3, is kept at [`v03.html`](https://satejp10.github.io/Clawdvania/v03.html) for browsers without WebGL2. Since v0.5 the walk changes look as you go: painted dusk on the hills, blue hour near the cottage and thick oil down in the ravine (press **L** to switch by hand). v0.4, with its single look, is kept at [`v04.html`](https://satejp10.github.io/Clawdvania/v04.html).

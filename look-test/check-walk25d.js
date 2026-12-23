@@ -14,7 +14,7 @@
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
 const PAGE = process.env.PAGE || 'walk-25d.html';
 let failed = 0;
-const report = (ok, name, msg) => { if (!ok) failed++; console.log((ok ? 'PASS ' : 'FAIL ') + name.padEnd(15) + msg); };
+const report = (ok, name, msg) => { if (!ok) failed++; console.log((ok ? 'PASS ' : 'FAIL ') + name.padEnd(20) + msg); };
 
 if (process.argv[2] === 'page') {
   // ---- one run of the page script, for the address in argv[3] ----
@@ -22,7 +22,7 @@ if (process.argv[2] === 'page') {
   const s = [...h.matchAll(/<script src="([^"]+)"><\/script>/g)].map((m) => fs.readFileSync(path.join(__dirname, m[1]), 'utf8')).join('\n;\n');
   const listeners = {};
   const el = () => ({ style: {}, dataset: {}, classList: { toggle() {}, add() {}, remove() {} }, addEventListener() {}, querySelector: () => el(), appendChild() {}, parentNode: null, getBoundingClientRect: () => ({ left: 0, top: 0, width: 1280, height: 720 }), textContent: '', value: '' });
-  const els = {}; const document = { getElementById: (id) => (els[id] = els[id] || el()), querySelectorAll: () => [], createElement: () => el(), body: el() };
+  const els = {}; const document = { getElementById: (id) => (els[id] = els[id] || el()), querySelectorAll: () => [], querySelector: () => el(), createElement: () => el(), body: el() };
   let Cn = 0x1000; const stats = {}; const consts = {};
   const gl = new Proxy({}, { get(t, k) {
     if (typeof k !== 'string') return undefined;
@@ -52,7 +52,8 @@ if (process.argv[2] === 'page') {
   const cv = el(); cv.getContext = () => gl; els.view = cv;
   let rafs = [], timeouts = [];
   const win = { devicePixelRatio: 2, AudioContext: FakeAC };
-  const ctx = { document, window: win, location: { search: process.argv[3] || '' }, URLSearchParams, performance: { now: () => Date.now() },
+  const store = {}, localStorage = { getItem: (k) => store[k] || null, setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } };
+  const ctx = { document, window: win, localStorage, navigator: { userAgent: 'node' }, location: { search: process.argv[3] || '' }, URLSearchParams, performance: { now: () => Date.now() },
     requestAnimationFrame: (f) => rafs.push(f), setTimeout: (f) => timeouts.push(f), matchMedia: () => ({ matches: false }),
     addEventListener: (type, f) => { (listeners[type] = listeners[type] || []).push(f); }, console };
   new Function(...Object.keys(ctx), s)(...Object.values(ctx));
@@ -69,7 +70,17 @@ if (process.argv[2] === 'page') {
   fire('pointerdown', { pointerType: 'mouse', clientX: 900, clientY: 300, buttons: 1, target: {} }); tick(30);
   fire('pointermove', { pointerType: 'mouse', clientX: 900, clientY: 300, buttons: 3, target: {} }); tick(10);
   fire('pointerup', { pointerType: 'mouse', clientX: 900, clientY: 300, buttons: 0, target: {} }); tick(10);
+  fire('keydown', { code: 'Tab' }); tick(10); fire('keydown', { code: 'Tab' }); tick(10);
   fire('keydown', { code: 'KeyR' }); tick(30);
+  // the save: a gate opened and a key got in this level come back in a new game of it, and survive a reload
+  const pg = win.CLAWDVANIA_PAGE;
+  if (pg && pg.level === 'old-oak') {
+    pg.remember({ k: 'ability', a: 'glide' }, {}); pg.remember({ k: 'gate', id: 'bridge' }, {});
+    const g2 = pg.newGame('play');
+    if (!g2.has.glide || !g2.opened.bridge) throw new Error('save: a new game lost the glide or the bridge');
+    if (!/bridge/.test(store['clawdvania.walk25d.save.v1'] || '')) throw new Error('save: nothing written to localStorage');
+    console.log('save: the glide and the bridge come back in a new game');
+  }
   console.log('played ~5 s; busy:', els.busy.style.display, 'sounds started:', sounds, 'uniform calls:', Object.values(stats).reduce((a, b) => a + b, 0));
   process.exit(0);
 }
@@ -77,11 +88,11 @@ if (process.argv[2] === 'page') {
 // ---- page, for several addresses ----
 {
   let bad = 0, last = '';
-  for (const search of ['', '?q=low', '?look=dusk', '?look=BLUE', '?look=auto&q=low', '?look=', '?look=x', '?mute=1', '?level=test-room', '?level=old-oak']) {
+  for (const search of ['', '?q=low', '?look=dusk', '?look=BLUE', '?look=auto&q=low', '?look=', '?look=x', '?mute=1', '?level=test-room', '?level=old-oak', '?level=mirror-lake', '?level=mirror-lake&has=glide,swim&open=all', '?fresh=1']) {
     try { last = execFileSync(process.execPath, [__filename, 'page', search], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim().split('\n').pop(); }
     catch (e) { bad++; console.log('   page ' + JSON.stringify(search) + ': ' + ((e.stderr || '').split('\n').find((l) => /Error/.test(l)) || e.message)); }
   }
-  report(!bad, 'page', bad ? bad + ' of 10 addresses failed' : '10 addresses; ' + last);
+  report(!bad, 'page', bad ? bad + ' of 13 addresses failed' : '13 addresses; ' + last);
 }
 
 // ---- reach and soft-lock, at full strength and handicapped ----
@@ -105,27 +116,32 @@ for (const [name, k] of (process.env.ONLY && process.env.ONLY !== 'walk-home') ?
 //   1. as he starts (no keys, gates shut): every key is reachable, nothing past checks.lockedX is, nothing soft-locks short of a key
 //   2. with every key, gates still shut: every lever is reachable from where he got the keys, and from every place
 //   3. with every key and every gate open: the door, and from every place; every wisp counts across 2 and 3
+// the places he can stand in this state of the world: reached from the start without a move that got a key or opened a gate
+function liveSet(r) {
+  const fwd = new Map(); for (const [a, b, , , , ch] of r.edges) if (!ch) { if (!fwd.has(a)) fwd.set(a, []); fwd.get(a).push(b); }
+  const live = new Set([0]), f = [0];
+  while (f.length) { const n = f.pop(); for (const b of fwd.get(n) || []) if (!live.has(b)) { live.add(b); f.push(b); } }
+  return live;
+}
 function softlock(r, goal) {
   const rev = new Map(); for (const [a, b] of r.edges) { if (!rev.has(b)) rev.set(b, []); rev.get(b).push(a); }
   const ok = new Set(goal), q = [...ok];
   while (q.length) { const n = q.pop(); for (const a of rev.get(n) || []) if (!ok.has(a)) { ok.add(a); q.push(a); } }
-  // only places he can stand in this state of the world: reached from the start without a move that got a key or opened a gate
-  const fwd = new Map(); for (const [a, b, , , , ch] of r.edges) if (!ch) { if (!fwd.has(a)) fwd.set(a, []); fwd.get(a).push(b); }
-  const live = new Set([0]), f = [0];
-  while (f.length) { const n = f.pop(); for (const b of fwd.get(n) || []) if (!live.has(b)) { live.add(b); f.push(b); } }
+  const live = liveSet(r);
   return r.nodes.filter((n, i) => live.has(i) && !ok.has(i));
 }
 const fmt = (ns) => ns.slice(0, 5).map((n) => n.P.x.toFixed(1) + ',' + n.P.y.toFixed(2)).join(' ');
-for (const key of ['old-oak']) {
+for (const key of ['old-oak', 'mirror-lake']) {
   if (process.env.ONLY && process.env.ONLY !== key) continue;
   const E = S.loadEngine(key), LV = E.LV, t0 = Date.now();
   const at = (x, y) => { const P = E.newGame('play').p; P.x = P.px = P.safeX = x - E.TU.w / 2; P.y = P.py = P.safeY = y; return P; };
-  const allHas = {}; for (const pk of E.PICKUPS) allHas[pk.ability] = { t: 0 };
+  const startHas = Object.assign({}, LV.startHas), allHas = Object.assign({}, LV.startHas); for (const pk of E.PICKUPS) allHas[pk.ability] = { t: 0 };
+  const locked = LV.checks.locked || ((x) => x > LV.checks.lockedX);
   const allOpen = {}; for (const gt of E.GATES) allOpen[gt.id] = { t: 0 };
   // 1
-  const A = S.explore(E, E.newGame('play').p, { world: { has: {}, opened: {} } });
+  const A = S.explore(E, E.newGame('play').p, { world: { has: startHas, opened: {} } });
   const missKeys = E.PICKUPS.filter((pk) => !A.gotFrom.has(pk.ability));
-  const past = A.nodes.filter((n) => !n.changed && n.P.x > LV.checks.lockedX && n.P.y > E.KILL_Y + 1);
+  const liveA = liveSet(A), past = A.nodes.filter((n, i) => liveA.has(i) && locked(n.P.x + E.TU.w / 2, n.P.y) && n.P.y > E.KILL_Y + 1);
   const keyGoal = new Set(); A.gotFrom.forEach((s) => s.forEach((i) => keyGoal.add(i)));
   const stuckA = softlock(A, keyGoal);
   report(!missKeys.length && !past.length && !stuckA.length, key + ':key', `${A.nodes.length} places before the key; key ${missKeys.length ? 'MISSING' : 'reachable'}; past the lock without it: ${past.length ? past.length + ', e.g. ' + fmt(past) : 'none'}; ${stuckA.length ? stuckA.length + ' stuck, e.g. ' + fmt(stuckA) : 'every place reaches the key'}`);
