@@ -6,7 +6,7 @@ built, so each idea is judged on its merits. The details live in the linked plan
 [`LOG.md`](LOG.md) and [`AUDIT.md`](../../AUDIT.md); this file is the index. When a feature
 changes state, or the owner suggests a new one, update this file in the same commit.
 
-Last updated 2026-12-23, with the three acts joined into one world at the cottage (draft PR, not merged yet), the 2.5D walk in three acts made the main page in PR #46 (v0.6), v0.5 (the WebGL game in three looks) moving to `v05.html`, v0.4 kept at `v04.html`, earlier 2.5D trials, and a world plan.
+Last updated 2026-12-23, with the next stretch under way on one draft PR (`claude/next-stretch`): the four acts joined into one valley are on `main` (PRs #47 to #50), v0.5 (the WebGL game in three looks) is at `v05.html`, v0.4 at `v04.html`.
 
 ## Built
 
@@ -283,6 +283,37 @@ into being where there was a shimmer. A ghost bridge low over the sea is the way
 ladder leads into a sea cave. The lighthouse's beam turns over the sea. 14 wisps. Checked like the other acts
 and in the world search. Video in `review/act4/`.
 
+### The next stretch: trust, then a loop and an ending
+
+*Asked 2026-12-23, 22:18 and 22:22 UTC: "utilise it to plan next steps without needing my monitoring", then "Switched, go
+ahead". Plan: [`plans/next-stretch.md`](plans/next-stretch.md). One draft PR (branch `claude/next-stretch`), a commit a milestone.*
+
+**1. The real page, tested here (built 2026-12-23).** `look-test/real-page.js` runs `index.html` with all its scripts in Node on
+a real WebGL2 context (ANGLE, the graphics layer Chrome uses), with key, mouse and gamepad events and a clock;
+`look-test/check-real-page.js` checks fifteen addresses, input, room changes, a reload, a lost graphics context and a hidden
+tab in about a minute. What it changed in the game:
+
+- Room changes no longer freeze: the rooms next door are built in a worker while he plays and kept on the graphics card (up to
+  five), so going through an exit is only the short fade. From disk (`file://`) rooms are built on the way in and kept.
+- Keys: he stops when the window loses the focus, Ctrl+R and the like go to the browser, Right and D held together don't
+  fight, a press shorter than a frame is a hop, nothing pressed under a menu happens when it closes. A gamepad works.
+- Full screen (F). A hidden tab goes quiet. A graphics context the system takes away comes back.
+- One play report for the whole valley (Tab, "Copy a play report"): frame times for every room he has walked through, the
+  graphics card's own time where the browser allows it, where the worst frame was, where he fell, the save and any errors. It
+  stays in the browser until he copies it.
+- The page is split: `walk/draw.js` (renderer), `walk/sound.js`, `walk/input.js`, `walk/build-worker.js`, `walk/page.js`.
+
+**2. See where you're going (built 2026-12-23).** Measured with the page's own renderer (`look-test/eye.js`):
+
+- The camera goes ahead of a fall and hurries when he gets away from it, with a wider view on a long drop: he was at 92 to 96% of
+  the picture's height on every long fall, now 83% at most, with the ground coming into view. Holding Down on firm ground looks
+  over the edge (*default*).
+- A pit or deep water puts him back with a short dip of the picture, where he last stood with footing on both sides, not on the lip.
+- The dark trunks nearest the camera dissolve as they near the middle, so they frame the view instead of crossing it.
+- Clawd at dusk: a deeper coral, a softer halo and a little shade behind him. He was hard to pick out in 33 of 105 looks along
+  act 1, now in 1 of 28. The top of his shell no longer burns out to white at blue hour. The two looks themselves are unchanged.
+- The Hollow, the lake and the ravine floor are teal and readable instead of near black; the earth bank has stones in it.
+
 ### A WebGL pass on the look and the animation
 
 *Proposed 2026-11-18 (Box, `overhaul-direction-2026-11-18.md`) and held back until the Canvas 2D
@@ -368,3 +399,68 @@ be and how it's built.
 - **A fail state, a timer or score, or backtracking** (reopened 2026-11-30). Proposed on
   2026-08-01 and confirmed by the owner on 2026-11-24. Backtracking meant returning to earlier
   areas; a local trip like the ravine was fine.
+
+**3. The weakest rooms, drawn properly (built 2026-12-23).**
+
+- The sea at the lighthouse cliffs moves: waves, a horizon, the moon's path on it, foam and spray on the rocks, sea stacks,
+  gulls, a splash when he falls in. The lighthouse has a door, lit windows, stone landings with rails, a lamp behind glass and
+  a beam that sweeps the night. The keeper's cottage and a dinghy stand on the headland.
+- Ghost paths are light: a bright tread with a glow under it that ripples where he stands, motes rising off it, and motes that
+  come and go where one waits for the wisp light. They were flat teal boxes.
+- Mirror Lake mirrors: what stands over the water shows in it. Fish that dart away from him, light rippling over the bed.
+- The Hollow has its own trees: great glowing mushrooms, teal and violet.
+- Cliffs, caves and overhangs are layered, cracked rock with ferns in it (they were blocks of lumps).
+- The glow round bright things is a proper blur now. It used to be made of faint copies of whatever was bright, which showed as
+  streaks and doubles near the moon, the ghost paths and Clawd.
+
+**4. The loop: the Undertow and the wisp dash (built 2026-12-23).** A fifth room, `walk/levels/undertow.js`, act 5:
+
+- The caves under the valley, from Mirror Lake's far shore to the sea cave under the lighthouse. The valley is a ring now, where
+  every branch used to be a dead end. It needs both later keys: swimming for a drowned passage, the wisp light for a ghost path
+  over a dark lake with glow worms on its roof.
+- **The wisp dash** (X, C or Shift; X or a right shoulder button on a gamepad; the middle mouse button): a straight burst of 3 to
+  4 tiles, once in the air until he touches ground, a wall or water. It waits in a side hall past the dark.
+- **Veils**: curtains of dark that stop him and part for the dash. The first bars the way out of the hall where he finds it.
+- A climb of 44 tiles up a shaft beside a waterfall, with a bench at its foot, to an iron grate. Its bolt is on the caves' side;
+  drawn back, the grate is open from the lighthouse too.
+- 16 wisps (74 in the valley). The map, the Acts menu and the play report know the room.
+- *Default:* the dash cannot hurt anything and nothing here fights. Combat is still the owner's to decide.
+
+**5. Reasons to go back (built 2026-12-23).** 26 more wisps (100 in the valley), all of them in rooms he already knows, each
+behind something that room had no use for before:
+
+- **The walk home** (7): a cave off the ravine's floor behind a veil, with crystals and a pool of light; a ghost path up over
+  the meadow into the last of the sun; a rising wind at the overlook that lifts a glide to a rock in the sky.
+- **The Old Oak** (6): ghost paths through the crown and off the high rock; a barrow on the far bank behind a veil.
+- **The Hollow and Mirror Lake** (8): two springy mushroom caps that throw him up; a window in the hanging wall behind a veil,
+  with a sill to stand on; a ghost path over the high path toward the moon.
+- **The lighthouse** (5): wind by the keeper's cottage, ghost steps onto the lamp's roof, one low over the sea.
+- New in the engine: rising **winds** (`winds`) and **springy caps** (`bounces`). A level played on its own from the Acts menu
+  still counts only the wisps its own keys reach (`own`).
+
+**6. What the wisps are for (built 2026-12-23).**
+
+- Every wisp he brings home becomes a light in **the garden** round the cottage: in the grass, along the fence, on strings
+  between the trees, in a tree's crown. The rest card says how many are there.
+- **The ending.** With every light home, he sits on the bench above the valley: the lights rise from the garden one after the
+  other, cross the sky and settle as Clawd himself, a constellation of a hundred. Then a last card with his time. The figure
+  stays in the sky of every open room.
+- **After it** the valley is at dusk, and each rest at the cottage turns it to blue hour and back, so every room can be seen in
+  the painted dusk too. (Neither look changed.) The look buttons still win over it.
+- The title knows where he is: "to carry on" when there is a save, and the hour the valley is in.
+- *Default:* the ending needs all 100. So that the last few aren't a chore, the map shows where the wisps still out there are once
+  75 are home (in the parts he has seen). The map also got a colour for each room, and rooms no longer lie over each other on it.
+
+**7. The whole valley, played through (built 2026-12-23).**
+
+- `look-test/playthrough.js` plays the whole game on the real page by key presses, from a fresh save to the ending: 22 room
+  visits, 100 wisps, five rests, 8 minutes of a machine's play. It can film any part of it.
+- **Clawd's own light counts the wisps he carries**, and stops growing at twelve. It used to count every wisp ever found, so
+  the further a player got, the more he turned into a white blob on neon grass (live since the rooms were joined).
+- The wisp chime climbs the scale and comes back down, however many he has (it stuck on the top note after sixteen). The ending
+  has its own sound: a small bell for the lights as they rise, then a slow chord.
+- The Acts menu, the README and the page's own note know five acts, 100 wisps and the ending. The play report starts afresh
+  (v0.8), so old numbers don't mix with the new rooms.
+- **It keeps up on slower graphics cards**: when frames stay slow the picture gets a little coarser, no further than it has to,
+  instead of the game getting slower. The play report says so when it happens.
+- Whatever stands in front of Clawd thins around him now, leaves and bushes too (he was lost in the oak's crown).

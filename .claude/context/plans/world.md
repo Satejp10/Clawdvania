@@ -161,6 +161,7 @@ calls marked *default* are mine and can change in one line.
 | 2 | `old-oak` | the cottage garden, the Old Oak's climb, a gorge, a cliff with a cave, a far bank; 14 wisps; blue hour | leaf glide, on top of the oak; the gorge needs it | drawbridge over the gorge, lowered by a lever in the cave beyond | back at the cottage door |
 | 3 | `mirror-lake` | the garden, the Hollow (teal valley), Mirror Lake with an island, a hanging wall, the far shore, a high path back; 14 wisps | swim, on the island (reached by glide); the wall needs it | root ladder from the high path's end to the Hollow floor | back at the cottage door |
 | 4 | `lighthouse` | the cliff path, the cliff top and its bench, the sea, the headland, the lighthouse, a sea cave; 14 wisps; blue hour; the sea behind | the wisp light, at the lamp; the ghost bridge and the cave need it | the ghost bridge home over the sea (the lock is the shortcut) | back at the path's west end (in the world: west to the Old Oak) |
+| 5 | `undertow` | (since the next stretch) the caves from Mirror Lake's far shore to the sea cave: a drowned passage, a dark lake, a hall behind a veil, a 44-tile shaft with a bench; 16 wisps | the wisp dash, in a side hall past the dark; needs swim and the light to reach | the grate up into the sea cave, bolted on the caves' side: the valley becomes a ring | up through the grate |
 
 Each act's ending card offers the next. Each level is checked by `check-walk25d.js` (reach, soft-locks,
 the key before the lock, the lever from the far side, home after) and has a scripted video run.
@@ -189,6 +190,14 @@ the three acts as rooms of one world (`look-test/walk/world.js`); `?level=<key>`
   can reach (21 room states), the cottage door, both keys, both levers, every exit and all 44 wisps are
   reachable; home is reachable from every place in every state; and no place past the gorge or the hanging
   wall is reached before its key.
+
+**The ring, the way back and the ending** (2026-12-23 night, draft PR on `claude/next-stretch`; plan and story in
+`next-stretch.md`). The Undertow joins the two far branches, which were dead ends. The first four rooms hold 26 more
+wisps behind the keys found later (100 in all): veils, ghost paths, rising winds and springy caps. The hub's garden
+fills with what he brings home; with all of it home, its bench is the ending. After that each rest turns the valley
+from blue hour to dusk and back. Checked: 170,368 places in 27 room states, 100 of 100 wisps, home from everywhere;
+and the whole game played from a fresh save to the ending by key presses on the real page (8 minutes of a machine's
+play; a person will take far longer).
 
 **The map** (2026-12-23, draft PR on `claude/world-map`): Q opens the valley drawn from the level data, rooms
 revealed as seen, the orange dot for Clawd, benches and the cottage, exits and the lines between rooms, shortcuts

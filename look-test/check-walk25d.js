@@ -22,8 +22,8 @@ if (process.argv[2] === 'page') {
   const h = fs.readFileSync(path.join(__dirname, PAGE), 'utf8');
   const s = [...h.matchAll(/<script src="([^"]+)"><\/script>/g)].map((m) => fs.readFileSync(path.join(path.dirname(path.join(__dirname, PAGE)), m[1]), 'utf8')).join('\n;\n');
   const listeners = {};
-  const el = () => ({ style: {}, dataset: {}, getContext: () => gl, classList: { toggle() {}, add() {}, remove() {} }, addEventListener() {}, querySelector: () => el(), appendChild() {}, parentNode: null, getBoundingClientRect: () => ({ left: 0, top: 0, width: 1280, height: 720 }), textContent: '', value: '' });
-  const els = {}; const document = { getElementById: (id) => (els[id] = els[id] || el()), querySelectorAll: () => [], querySelector: () => el(), createElement: () => el(), body: el() };
+  const el = () => ({ style: {}, dataset: {}, getContext: () => gl, classList: { toggle() {}, add() {}, remove() {} }, addEventListener() {}, querySelector: () => el(), appendChild() {}, insertBefore() {}, blur() {}, parentNode: null, getBoundingClientRect: () => ({ left: 0, top: 0, width: 1280, height: 720 }), textContent: '', value: '' });
+  const els = {}; const document = { getElementById: (id) => (els[id] = els[id] || el()), querySelectorAll: () => [], querySelector: () => el(), createElement: () => el(), body: el(), addEventListener() {} };
   let Cn = 0x1000; const stats = {}; const consts = {};
   const gl = new Proxy({}, { get(t, k) {
     if (typeof k !== 'string') return undefined;
@@ -85,7 +85,7 @@ if (process.argv[2] === 'page') {
   // the world: walking off the east end of the walk home leads into the Old Oak's room, and back west leads home;
   // Down at the back gate leads to the Hollow; a wisp found in a room stays found when he comes back
   if (pg && pg.inWorld && !/room=/.test(process.argv[3] || '')) {
-    const flush = () => { for (let k = 0; k < 5; k++) { while (timeouts.length) timeouts.shift()(); tick(2); } };
+    const flush = () => { for (let k = 0; k < 9; k++) { while (timeouts.length) timeouts.shift()(); tick(2); } };
     const put = (x, y) => { const g = pg.game, P = g.p; g.mode = 'play'; P.x = P.px = P.safeX = x - 7 / 16; P.y = P.py = P.safeY = y; P.vx = P.vy = 0; P.grounded = true; };
     const walk = (code, n) => { fire('keydown', { code }); tick(n); fire('keyup', { code }); flush(); };
     if (pg.room !== 'walk-home') throw new Error('world: starts in ' + pg.room);
@@ -132,8 +132,8 @@ if (process.argv[2] === 'page') {
 {
   try { const out = JSON.parse(execFileSync(process.execPath, [path.join(__dirname, 'map-preview.js'), '--all'], { encoding: 'utf8', maxBuffer: 1 << 28 }));
     const texts = out.ops.filter((o) => o.k === 'text').map((o) => o.t), shapes = out.ops.length;
-    const rooms = ['The walk home', 'The Old Oak', 'The Hollow and Mirror Lake', 'The lighthouse cliffs'].filter((r) => !texts.some((t) => t.startsWith(r)));
-    report(!rooms.length && shapes > 500, 'map', rooms.length ? 'rooms missing on the map: ' + rooms.join(', ') : `${shapes} shapes for four rooms, every room named`); }
+    const rooms = ['The walk home', 'The Old Oak', 'The Hollow and Mirror Lake', 'The lighthouse cliffs', 'The Undertow'].filter((r) => !texts.some((t) => t.startsWith(r)));
+    report(!rooms.length && shapes > 500, 'map', rooms.length ? 'rooms missing on the map: ' + rooms.join(', ') : `${shapes} shapes for five rooms, every room named`); }
   catch (e) { report(false, 'map', (e.stderr || e.message || '').split('\n').find((l) => /Error/.test(l)) || e.message); }
 }
 
@@ -173,7 +173,7 @@ function softlock(r, goal) {
   return r.nodes.filter((n, i) => live.has(i) && !ok.has(i));
 }
 const fmt = (ns) => ns.slice(0, 5).map((n) => n.P.x.toFixed(1) + ',' + n.P.y.toFixed(2)).join(' ');
-for (const key of ['old-oak', 'mirror-lake', 'lighthouse']) {
+for (const key of ['old-oak', 'mirror-lake', 'lighthouse', 'undertow']) {
   if (process.env.ONLY && process.env.ONLY !== key) continue;
   const E = S.loadEngine(key), LV = E.LV, t0 = Date.now();
   const at = (x, y) => { const P = E.newGame('play').p; P.x = P.px = P.safeX = x - E.TU.w / 2; P.y = P.py = P.safeY = y; return P; };
@@ -187,16 +187,17 @@ for (const key of ['old-oak', 'mirror-lake', 'lighthouse']) {
   const keyGoal = new Set(); A.gotFrom.forEach((s) => s.forEach((i) => keyGoal.add(i)));
   const stuckA = softlock(A, keyGoal);
   report(!missKeys.length && !past.length && !stuckA.length, key + ':key', `${A.nodes.length} places before the key; key ${missKeys.length ? 'MISSING' : 'reachable'}; past the lock without it: ${past.length ? past.length + ', e.g. ' + fmt(past) : 'none'}; ${stuckA.length ? stuckA.length + ' stuck, e.g. ' + fmt(stuckA) : 'every place reaches the key'}`);
-  // 2 (a level with no gates, like the lighthouse whose lock is a ghost path, skips straight to 3 from the key)
+  // 2 (a level with no gates of its own to open (a grate's bolt can be in the next room), like the lighthouse whose lock is a ghost path, skips straight to 3 from the key)
   const pk0 = E.PICKUPS[0], B = S.explore(E, at(pk0.x, Math.floor(pk0.y - 0.6) + 0), { world: { has: allHas, opened: {} } });
-  if (E.GATES.length) {
-  const missLever = E.GATES.filter((gt) => gt.lever && !B.openedFrom.has(gt.id));
+  const levers = E.GATES.filter((gt) => gt.lever);
+  if (levers.length) {
+  const missLever = levers.filter((gt) => !B.openedFrom.has(gt.id));
   const leverGoal = new Set(); B.openedFrom.forEach((s) => s.forEach((i) => leverGoal.add(i)));
   const stuckB = softlock(B, leverGoal);
   report(!missLever.length && !stuckB.length, key + ':lever', `${B.nodes.length} places with the key; lever ${missLever.length ? 'MISSING' : 'reachable from the far side'}; ${stuckB.length ? stuckB.length + ' stuck, e.g. ' + fmt(stuckB) : 'every place reaches the lever'}`);
   }
   // 3
-  const gt0 = E.GATES[0], Cc = gt0 ? S.explore(E, at(gt0.lever[0], Math.floor(gt0.lever[1])), { world: { has: allHas, opened: allOpen } }) : B;
+  const gt0 = levers[0], Cc = gt0 ? S.explore(E, at(gt0.lever[0], Math.floor(gt0.lever[1])), { world: { has: allHas, opened: allOpen } }) : B;
   const stuckC = softlock(Cc, Cc.doorFrom), wisps = new Set([...A.wisps, ...B.wisps, ...Cc.wisps]);
   const missW = E.WISPS.map((w, i) => i).filter((i) => !wisps.has(i));
   report(Cc.doorFrom.size > 0 && !stuckC.length && !missW.length, key + ':home', `${Cc.nodes.length} places with the gate open; door ${Cc.doorFrom.size ? 'yes' : 'NO'}; wisps ${E.WISPS.length - missW.length} of ${E.WISPS.length}${missW.length ? ' (missing ' + missW.map((i) => E.WISPS[i].join(',')).join(' ') + ')' : ''}; ${stuckC.length ? stuckC.length + ' stuck, e.g. ' + fmt(stuckC) : 'every place gets home'}; ${((Date.now() - t0) / 1000).toFixed(0)} s`);
@@ -206,8 +207,8 @@ for (const key of ['old-oak', 'mirror-lake', 'lighthouse']) {
 //                   door, both keys, both levers, every exit and every wisp of every room
 //   world:softlock  from every place in every room, in every one of those states, the cottage door is still reachable
 //   world:keys      in a state without a room's key, no place past that room's lock is reached (the key comes first)
-if (!process.env.ONLY || process.env.ONLY === 'world') {
-  const t0 = Date.now(), Wd = S.exploreWorld({ log: process.env.VERBOSE ? (m) => console.log('   ' + m) : undefined });
+async function world() {
+  const t0 = Date.now(), Wd = await S.exploreWorld({ log: process.env.VERBOSE ? (m) => console.log('   ' + m) : undefined });
   const rooms = Object.keys(Wd.WD.rooms), missW = [], missKeys = [], missExits = [];
   for (const r of rooms) { const E = Wd.eng(r), got = Wd.wisps.get(r) || new Set(); E.WISPS.forEach((w, i) => { if (!got.has(i)) missW.push(r + ' ' + w.join(',')); });
     for (const pk of E.PICKUPS) if (!Wd.keysGot.has('ability:' + pk.ability)) missKeys.push(pk.ability);
@@ -227,13 +228,27 @@ if (!process.env.ONLY || process.env.ONLY === 'world') {
   }
   report(!early.length, 'world:keys', early.length ? early.length + ' places past a lock before its key, e.g. ' + early.slice(0, 5).join('; ') : `no place past the gorge before the glide, past the hanging wall before swimming, or over the sea before the light; ${((Date.now() - t0) / 1000).toFixed(0)} s`);
 }
+// ---- the camera: along every act's scripted run he stays well inside the picture, and on a long way down there's ground in view ----
+function camera() {
+  const routes = { 'walk-home': 'walk-25d', 'old-oak': 'act2', 'mirror-lake': 'act3', lighthouse: 'act4', undertow: 'act5' }, out = []; let bad = 0;
+  for (const level in routes) { const f = path.join(__dirname, '..', '.claude/context/review', routes[level], 'route.json'); if (!fs.existsSync(f)) continue;
+    const E = S.loadEngine(level), g = E.newGame('title'); let lo = 1, hi = 0;
+    for (const inp of JSON.parse(fs.readFileSync(f, 'utf8'))) { E.step(g, Object.assign({}, S.NOIN, inp)); if (g.mode !== 'play') continue; const V = E.view(g, 1280, 720, 1).VP, x = g.p.x + E.TU.w / 2, y = g.p.y + 0.35, sy = 1 - ((V[1] * x + V[5] * y + V[13]) / (V[3] * x + V[7] * y + V[15]) + 1) / 2; lo = Math.min(lo, sy); hi = Math.max(hi, sy); }
+    if (g.mode !== 'end') { bad++; out.push(level + ': the scripted run no longer gets home'); }
+    if (lo < 0.15 || hi > 0.86) bad++; out.push(level + ' ' + (lo * 100).toFixed(0) + ' to ' + (hi * 100).toFixed(0) + '%'); }
+  report(!bad, 'camera', 'where he is between the top and the bottom of the picture: ' + out.join('; '));
+}
 // ---- the scripted run ----
-{
+function scripted() {
   const route = path.join(__dirname, '..', '.claude/context/review/walk-25d/route.json');
   if (fs.existsSync(route)) {
     try { const out = execFileSync(process.execPath, [path.join(__dirname, 'render-walk25d.js'), 'check'], { encoding: 'utf8' }).trim().split('\n').pop(); report(true, 'route', out); }
     catch (e) { report(false, 'route', (e.stdout || '').trim().split('\n').pop() || e.message); }
   } else console.log('skip route    no route.json yet (node look-test/render-walk25d.js plan)');
 }
-console.log(failed ? failed + ' failed' : 'all passed');
-process.exit(failed ? 1 : 0);
+(async () => {
+  if (!process.env.ONLY || process.env.ONLY === 'world') await world();
+  camera(); scripted();
+  console.log(failed ? failed + ' failed' : 'all passed');
+  process.exit(failed ? 1 : 0);
+})();

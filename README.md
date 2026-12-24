@@ -12,16 +12,17 @@ No install, no build step, nothing to download: it runs in the browser from plai
 
 [![Clawdvania in 2.5D — Clawd in the dusk meadow, under two leafy trees and a light shaft](docs/walk-25d.jpg)](https://satejp10.github.io/Clawdvania/)
 
-Clawd the crab walks home at dusk, in 2.5D with real 3D light, in the spirit of *Ori*, and in three acts after the level design of *Dark Souls* and *Hollow Knight*: each act gives Clawd a new ability that opens a new way, and a shortcut back home.
+Clawd the crab walks home at dusk, in 2.5D with real 3D light, in the spirit of *Ori*, through a small valley laid out after the level design of *Dark Souls* and *Hollow Knight*: each place gives Clawd a new ability that opens a new way, and a shortcut back home.
 
-The main page plays the three acts as **one valley joined at the cottage**: walk home through act 1, go in and rest, then head east past the cottage to the Old Oak (and on to the lighthouse cliffs) or down the back path to the Hollow. What you find, open and collect stays found, and the cottage door and the benches are where you rest. Each act can still be played on its own:
+The main page plays the five acts as **one valley that joins up into a ring**: walk home through act 1, go in and rest, then head east past the cottage to the Old Oak and the lighthouse cliffs, or down the back path to the Hollow, Mirror Lake and the caves under the sea. There are **100 wisps** in it, and each new ability opens something in the places you already know. Every wisp you bring home lights the garden, and bringing them all home is the ending. What you find, open and collect stays found, and the cottage door and the benches are where you rest. Each act can still be played on its own:
 
 - **[Act 1: the walk home](https://satejp10.github.io/Clawdvania/?level=walk-home)**: the meadow, the grove, an optional ravine, a lantern path into blue hour, the bench and the cottage.
 - **[Act 2: the Old Oak](https://satejp10.github.io/Clawdvania/?level=old-oak)**: climb the oak for the leaf glide, cross the gorge, and lower the drawbridge home.
 - **[Act 3: the Hollow and Mirror Lake](https://satejp10.github.io/Clawdvania/?level=mirror-lake)**: glide to an island to learn to swim, swim under the rock wall, and drop the root ladder home.
 - **[Act 4: the lighthouse cliffs](https://satejp10.github.io/Clawdvania/?level=lighthouse)**: glide over the sea to the old lighthouse, take the lamp's spark, and walk home on the ghost bridge it shows.
+- **[Act 5: the Undertow](https://satejp10.github.io/Clawdvania/?level=undertow)**: the caves under the valley, a drowned passage, a dark lake, the wisp dash, and a long climb to a grate under the lighthouse.
 
-Arrows or A and D move, Space jumps (again in the air for the double jump), hold into a wall to cling, Down drops through a bridge, sits on a bench, and goes through a door or the back gate. Press **Q** for the map of the valley, **Tab** for the Acts menu: the valley, or any act on its own; your abilities, opened shortcuts and wisps are kept in the browser. Built for a computer for now, and still untested on phones. The code is in [`look-test/walk/`](look-test/walk/), and [`ENGINE.md`](look-test/walk/ENGINE.md) says how to add a level, an ability, a look or an animation.
+Arrows or A and D move, Space jumps (again in the air for the double jump), hold into a wall to cling, X or Shift is the wisp dash once you have found it, Down drops through a bridge, sits on a bench, and goes through a door or the back gate. Press **Q** for the map of the valley, **Tab** for the Acts menu: the valley, or any act on its own; your abilities, opened shortcuts and wisps are kept in the browser. Built for a computer for now, and still untested on phones. The code is in [`look-test/walk/`](look-test/walk/), and [`ENGINE.md`](look-test/walk/ENGINE.md) says how to add a level, an ability, a look or an animation.
 
 ## The 2D version (v0.5)
 

@@ -26,6 +26,7 @@
   html, body { margin: 0; height: 100%; background: #07060c; color: #e9dcc8; font: 14px/1.4 system-ui, -apple-system, sans-serif; overscroll-behavior: none; }
   #wrap { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 8px; }
   #stage { position: relative; width: min(calc(100vw - 16px), calc((100vh - 110px) * 16 / 9)); aspect-ratio: 16 / 9; background: #000; touch-action: none; user-select: none; -webkit-user-select: none; }
+  #stage:fullscreen { width: 100vw; height: 100vh; aspect-ratio: auto; }
   #stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
   #busy { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #e9dcc8aa; font-size: 15px; text-align: center; padding: 20px; }
   #hud { position: absolute; top: 10px; right: 14px; font-size: 20px; color: #fff6e0; text-shadow: 0 1px 4px #000a; pointer-events: none; }
@@ -46,9 +47,10 @@
   #title .sub, #ending .sub { font-style: italic; font-family: Georgia, serif; font-size: clamp(15px, 2.4vw, 22px); }
   #title .hint, #ending .hint { margin-top: 26px; font-size: 13px; color: #fff3dc99; animation: breathe 2.4s ease-in-out infinite; }
   #ending { background: radial-gradient(ellipse at center, #0a0c1a55, #05060ccc); }
+  #ending.finale { justify-content: flex-end; padding-bottom: 5vh; background: linear-gradient(#05060c00 62%, #05060ccc); }   /* under the figure in the sky */
   @keyframes breathe { 50% { opacity: 0.45; } }
   #tDown { right: 102px; width: 56px; height: 56px; bottom: 22px; font-size: 20px; }
-  #tLeft { left: 14px; } #tRight { left: 92px; } #tJump { right: 18px; width: 76px; height: 76px; }
+  #tLeft { left: 14px; } #tRight { left: 92px; } #tJump { right: 18px; width: 76px; height: 76px; } #tDash { right: 184px; }
 </style>
 </head>
 <body>
@@ -57,7 +59,7 @@
     <canvas id="view"></canvas>
     <div id="hud">✦ <span id="count">0</span></div>
     <div id="lookName"></div>
-    <div id="touch"><div class="tbtn" id="tLeft">◀</div><div class="tbtn" id="tRight">▶</div><div class="tbtn" id="tDown">▼</div><div class="tbtn" id="tJump">▲</div></div>
+    <div id="touch"><div class="tbtn" id="tLeft">◀</div><div class="tbtn" id="tRight">▶</div><div class="tbtn" id="tDown">▼</div><div class="tbtn" id="tDash">»</div><div class="tbtn" id="tJump">▲</div></div>
     <div id="title"><h1>Clawdvania</h1><p class="sub">the walk home</p><p class="hint">Press any key or click to start</p></div>
     <div id="ending"><h1>Home.</h1><p class="sub">Clawd brought <span id="endWisps">0</span> wisps home, in <span id="endTime">0:00</span>.</p><p class="hint">Press R or click to walk again</p></div>
     <div id="busy">Building the walk…</div>
@@ -71,7 +73,7 @@
     <button id="mute">Sound on (M)</button>
     <span id="fps"></span>
   </div>
-  <p class="note">Clawdvania: the walk home, from the dusk meadow through the grove and over the ravine, up the blue-hour path to the bench and the cottage; then the valley around it, joined at the cottage: east to the Old Oak, or down the back gate to the Hollow and Mirror Lake. Arrows or A and D move; Space, W or Up jumps, and a second press in the air is the double jump. Hold into a wall in the air to cling, jump to kick off. Down or S drops through a log bridge, sits on a bench, or goes through the cottage door or the back gate. Mouse: hold the left button to walk to the pointer, the right button jumps. Touch: the on-screen buttons. M sound, L look, R restart, Q the map, Tab the Acts menu (every act, the save, frame times). Four acts so far, joined as one valley: the walk home, the Old Oak, Mirror Lake and the lighthouse cliffs; keys, opened shortcuts and wisps are kept in this browser. Add ?level=walk-home, ?level=old-oak, ?level=mirror-lake or ?level=lighthouse to play one act on its own, or ?look=dusk, ?look=blue, ?q=low, ?mute=1 or ?fresh=1 to the address. The earlier 2D game is kept at <a href="v05.html" style="color:inherit">v0.5</a>, and at <a href="v03.html" style="color:inherit">v0.3</a> for browsers without WebGL2.</p>
+  <p class="note">Clawdvania: the walk home, from the dusk meadow through the grove and over the ravine, up the blue-hour path to the bench and the cottage; then the valley around it, joined at the cottage: east to the Old Oak and the lighthouse, or down the back gate to the Hollow, Mirror Lake and the caves. There are 100 wisps; the ones he brings home light the garden, and bringing them all home ends the game. Arrows or A and D move; Space, W or Up jumps, and a second press in the air is the double jump. Hold into a wall in the air to cling, jump to kick off. X, C or Shift is the wisp dash, once he has found it. Down or S drops through a log bridge, sits on a bench, or goes through the cottage door or the back gate. Mouse: hold the left button to walk to the pointer, the right button jumps, the middle one dashes. Touch: the on-screen buttons. M sound, L look, R restart, Q the map, Tab the Acts menu (every act, the save, frame times). Five acts so far, joined as one valley: the walk home, the Old Oak, Mirror Lake, the lighthouse cliffs, and the caves that join the last two; keys, opened shortcuts and wisps are kept in this browser. Add ?level=walk-home, ?level=old-oak, ?level=mirror-lake, ?level=lighthouse or ?level=undertow to play one act on its own, or ?look=dusk, ?look=blue, ?q=low, ?mute=1 or ?fresh=1 to the address. The earlier 2D game is kept at <a href="v05.html" style="color:inherit">v0.5</a>, and at <a href="v03.html" style="color:inherit">v0.3</a> for browsers without WebGL2.</p>
 </div>
 <script src="look-test/walk/engine.js"></script>
 <script src="look-test/walk/levels/walk-home.js"></script>
@@ -79,8 +81,12 @@
 <script src="look-test/walk/levels/old-oak.js"></script>
 <script src="look-test/walk/levels/mirror-lake.js"></script>
 <script src="look-test/walk/levels/lighthouse.js"></script>
+<script src="look-test/walk/levels/undertow.js"></script>
 <script src="look-test/walk/world.js"></script>
 <script src="look-test/walk/map.js"></script>
+<script src="look-test/walk/draw.js"></script>
+<script src="look-test/walk/sound.js"></script>
+<script src="look-test/walk/input.js"></script>
 <script src="look-test/walk/page.js"></script>
 </body>
 </html>

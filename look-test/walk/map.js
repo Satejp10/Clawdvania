@@ -4,6 +4,7 @@
 //
 //   CLAWDVANIA_MAP.draw(ctx, w, h, s)   s = { seen: { room: Set of bins }, at: { room, x, y }, opened: { room: { id } },
 //                                             has: { ability }, found: { room: count }, rest: { room, entry }, t }
+//                                       lost: { room: [wisp index] } shows those wisps (the page gives it late in the game)
 //   CLAWDVANIA_MAP.BIN                  tiles per 'seen' bin; markSeen(seen, room, x) marks the bins in view at x
 //   CLAWDVANIA_MAP.pack / unpack        a room's seen bins to a short string for the save and back
 (function (root) {
@@ -14,7 +15,7 @@ function markSeen(seen, room, x) { const s = seen[room] || (seen[room] = new Set
 const pack = (set) => { const a = []; for (const b of set) { a[b >> 2] = (a[b >> 2] || 0) | (1 << (b & 3)); } let out = ''; for (let i = 0; i < a.length; i++) out += (a[i] || 0).toString(16); return out; };
 const unpack = (str) => { const s = new Set(); for (let i = 0; i < (str || '').length; i++) { const v = parseInt(str[i], 16) || 0; for (let k = 0; k < 4; k++) if (v & (1 << k)) s.add(i * 4 + k); } return s; };
 
-const INK = '#f3e6cc', LAND = 'rgba(214,190,150,0.92)', LAND_DIM = 'rgba(214,190,150,0.16)', EDGE = '#fff4dc', WATER = 'rgba(96,170,220,0.75)';
+const INK = '#f3e6cc', LAND0 = '#8a7a66', EDGE = '#fff4dc', WATER = '#3d7fae';
 const AMBER = '#ffbf6b', ROSE = '#e8836b', TEAL = '#72e0d2';
 // the land of one room as columns: the top of the ground at each x, from its ground runs
 function tops(L) { const T = new Array(L.width).fill(0); for (const [x0, x1, top] of L.ground) for (let x = x0; x < x1 && x < L.width; x++) T[x] = top; return T; }
@@ -44,7 +45,7 @@ function draw(ctx, w, h, s) {
   for (const room in world.rooms) {
     const L = levels[room], R = world.rooms[room], T = tops(L), opened = (s.opened || {})[room] || {};
     if (!s.seen[room]) continue;
-    const floor = Math.min(...T) - 3;
+    const floor = Math.min(...T) - 3, LAND = R.map.tint || LAND0;
     // the ground: a column for every tile, bright where he has seen it, a faint ghost where he hasn't
     for (let x = 0; x < L.width; x++) { if (!seenAny(room, x)) continue; ctx.fillStyle = LAND;
       ctx.fillRect(X(room, x), Y(room, T[x]), k + 0.6, (T[x] - floor) * ky); }
@@ -72,12 +73,15 @@ function draw(ctx, w, h, s) {
     if (L.bench && seenAny(room, L.bench.x0)) glyph(ctx, s.rest && s.rest.room === room && s.rest.entry === 'bench' ? 'benchOn' : 'bench', X(room, (L.bench.x0 + L.bench.x1) / 2), Y(room, T[Math.floor(L.bench.x0)] + 0.9), k);
     for (const e of R.exits || []) { if (e.rest) continue; const ex = Math.max(0.5, Math.min(L.width - 0.5, (e.x0 + e.x1) / 2)); if (!seenAny(room, ex)) continue;
       glyph(ctx, e.door ? (e.needs && !(s.has || {})[e.needs] ? 'doorShut' : 'door') : (ex < L.width / 2 ? 'left' : 'right'), X(room, ex), Y(room, T[Math.floor(ex)] + 1.4), k); }
+    // late in the game, the wisps still out there, in the parts he has seen
+    for (const i of (s.lost || {})[room] || []) { const [wx, wy] = L.wisps[i]; if (!seenAny(room, wx)) continue; const cx = X(room, wx), cy = Y(room, wy), q = 0.6 + 0.4 * Math.sin((s.t || 0) * 2.2 + i * 1.9);
+      for (const [r, a] of [[9, 0.14], [6, 0.2], [3.6, 0.4]]) { ctx.fillStyle = `rgba(150,210,255,${a * q})`; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill(); } ctx.fillStyle = '#eaf7ff'; ctx.beginPath(); ctx.arc(cx, cy, 1.8, 0, Math.PI * 2); ctx.fill(); }
     // the room's name, over its middle, with the wisps found in it
     const set = s.seen[room], seenX = [...set].map((b) => b * BIN).filter((x) => x < L.width), mid = (Math.min(...seenX) + Math.max(...seenX) + BIN) / 2;
     const hi = Math.max(...T, ...(L.slabs || []).map((sl) => sl.y1), ...(L.planks || []).map((p) => p.y));
     const lab = R.label + (s.found && s.found[room] !== undefined ? ',  ' + s.found[room] + ' of ' + (L.wisps || []).length + ' wisps' : '');
     ctx.fillStyle = INK; ctx.font = `italic ${Math.round(Math.max(13, Math.min(20, h * 0.024)))}px Georgia, serif`; ctx.textAlign = 'center';
-    ctx.fillText(lab, X(room, mid), Y(room, hi + 4));
+    ctx.fillText(lab, X(room, mid), R.map.below ? Y(room, floor) + h * 0.03 : Y(room, hi + 4));
   }
   // Clawd: a warm dot with a slow ring
   if (s.at && world.rooms[s.at.room]) { const cx = X(s.at.room, s.at.x), cy = Y(s.at.room, s.at.y + 0.5), ph = ((s.t || 0) % 1.6) / 1.6;
@@ -86,8 +90,9 @@ function draw(ctx, w, h, s) {
   // title and a legend
   ctx.textAlign = 'left'; ctx.fillStyle = INK; ctx.font = `600 ${Math.round(Math.max(18, h * 0.045))}px Georgia, serif`; ctx.fillText('The valley', pad, h * 0.07);
   ctx.font = `${Math.round(Math.max(11, h * 0.022))}px system-ui, sans-serif`; ctx.fillStyle = 'rgba(243,230,204,0.75)';
-  const keys = Object.keys(s.has || {}), legend = ['you are the orange dot', 'benches and the cottage are rest points', 'a red dash is a shortcut still shut', keys.length ? 'found: ' + keys.join(', ') : 'no keys found yet'];
-  ctx.fillText(legend.join('   ·   '), pad, h - h * 0.06);
+  const keys = Object.keys(s.has || {}), legend = ['you are the orange dot', 'benches and the cottage are rest points', 'a red dash is a shortcut still shut', ...(s.lost ? ['small lights are wisps still out there'] : []), keys.length ? 'found: ' + keys.join(', ') : 'no keys found yet'];
+  let row = '', rows = []; const wide = (t) => (ctx.measureText ? ctx.measureText(t).width : t.length * h * 0.0115); for (const t of legend) { const next = row ? row + '   ·   ' + t : t; if (row && wide(next) > w - 2 * pad) { rows.push(row); row = t; } else row = next; } rows.push(row);
+  rows.forEach((t, i) => ctx.fillText(t, pad, h - h * (0.06 + 0.035 * (rows.length - 1 - i))));
   ctx.textAlign = 'right'; ctx.fillText('Q or Esc closes the map', w - pad, h * 0.07);
   ctx.restore();
 }
