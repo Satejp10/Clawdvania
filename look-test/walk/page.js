@@ -6,7 +6,7 @@
 // and drawing (the rooms already built, the next ones made in a worker); moving between rooms; input; the loop; the
 // play report; the Acts menu; the map; leaving and coming back (a hidden tab, a lost graphics context).
 (function () {
-  const VERSION = 'v0.7';
+  const VERSION = 'v0.8';
   const $ = (id) => document.getElementById(id);
   const qs = new URLSearchParams(location.search), levels = window.CLAWDVANIA_LEVELS || {}, WORLD = window.CLAWDVANIA_WORLD, MAP = window.CLAWDVANIA_MAP;
   // the world (walk/world.js) unless the address names one act (?level=old-oak plays that act on its own, as before);
@@ -74,7 +74,7 @@
       const w = W();
       if (e.k === 'wisp' && e.i >= 0) { (w.wisps[LEVEL] = w.wisps[LEVEL] || []).push(e.i); w.carried.push([LEVEL, e.i]); Save.write(); }
       if (e.k === 'sit') { w.at = { room: LEVEL, entry: 'bench' };
-        if (LEVEL === WORLD.home[0] && !w.done && g.home >= worldWisps()) { g.mode = 'end'; g.endT = 0; g.finale = true; w.done = { time: Math.round(w.time || 0) }; } Save.write(); }   // every light is home: the finale
+        if (LEVEL === WORLD.home[0] && !w.done && g.home >= worldWisps()) { g.mode = 'end'; g.endT = 0; g.finale = true; S.event({ k: 'finale' }, g); w.done = { time: Math.round(w.time || 0) }; } Save.write(); }   // every light is home: the finale
       if (e.k === 'end') { w.carried = []; w.rested = true; w.at = { room: LEVEL, entry: 'door' }; w.rests = (w.rests || 0) + 1; Save.write(); }
       return;
     }
@@ -148,10 +148,22 @@
     if (!want(LEVEL, !worker || (waiting.tries > 1 && D.rooms.has(keyOf(LEVEL))))) return;
     E.adopt(boxes.get(keyOf(LEVEL))); drawn = LEVEL; D.trim(KEEP, near()); const f = waiting.done; waiting = null; busy(null); if (f) f();
   }
+  // ---- keeping up: when the graphics card can't, the picture gets a little coarser instead of the game slower ----
+  // Looks at the middle frame time of each second and a half. Two slow ones in a row: a step coarser. If that brought nothing
+  // (a 30 or 50 Hz screen, a battery saver), it wasn't the picture: back to full, and never again. After a good while: a step back up.
+  const fit = { scale: 1, ms: [], slow: 0, good: 0, was: 0, off: false, wait: 20 };
+  function keepUp(ms) {
+    if (fit.off || ms > 250) return; fit.ms.push(ms); if (fit.ms.length < 90) return;
+    const mid = fit.ms.sort((a, b) => a - b)[45]; fit.ms = [];
+    if (fit.was) { if (mid > fit.was * 0.93) { fit.fails = (fit.fails || 0) + 1; if (fit.fails > 1) { fit.scale = 1; fit.off = true; return; } } else fit.fails = 0; fit.was = 0; }
+    if (mid > 19.5) { fit.good = 0; if (++fit.slow > 1 && fit.scale > 0.55) { fit.slow = 0; fit.was = mid; fit.scale = Math.max(0.55, fit.scale * 0.84); if (fit.raised) fit.wait *= 3; fit.raised = false; } }
+    else { fit.slow = 0; if (fit.scale < 1 && ++fit.good > fit.wait) { fit.good = 0; fit.raised = true; fit.scale = Math.min(1, fit.scale / 0.84); } }
+  }
   function resize() {
     const r = cv.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, quality === 'low' ? 1 : 1.5);
     let w = Math.max(2, Math.round(r.width * dpr)), h = Math.max(2, Math.round(r.height * dpr));
     const cap = quality === 'low' ? 960 : 1700; if (w > cap) { h = Math.round(h * cap / w); w = cap; }
+    if (fit.scale < 1) { w = Math.round(w * fit.scale); h = Math.round(h * fit.scale); }
     if (w !== Wp || h !== Hp) { Wp = cv.width = w; Hp = cv.height = h; }
     D.size(Wp, Hp, quality === 'low');
   }
@@ -168,7 +180,12 @@
   // R: a fresh walk of the act; in the world, back to where he came into this room (or, after resting, out of the cottage door)
   let cameIn;                                                // the entry he came into this room by (in the world)
   function restart() {
-    if (switching) return;
+    if (switching || moving) return;
+    // after a rest or the ending: through a short dark, because the light may have changed outside
+    if (inWorld && game.mode === 'end' && endShown) { moving = true; fadeEl.style.opacity = 1; setTimeout(() => { moving = false; again(); fadeEl.style.opacity = 0; }, 260); }
+    else again();
+  }
+  function again() {
     if (inWorld && game.mode === 'end') { const w = W(); cameIn = game.finale ? 'bench' : 'door'; if (w.done) { w.hour = game.finale || w.hour !== 'dusk' ? 'dusk' : 'blue'; Save.write(); }   // a rest turns the hour, once every light is home
       loadRoom(LEVEL); if (drawn === LEVEL) E.adopt(boxes.get(keyOf(LEVEL))); game = newGame('play', cameIn); }
     else game = newGame('play', inWorld ? cameIn : undefined);
@@ -177,7 +194,7 @@
 
   // ---- moving between rooms: a short fade to black, and he walks in at the next room's entry ----
   const fadeEl = el('div', 'position:absolute;inset:0;background:#05050a;opacity:0;transition:opacity .24s ease;pointer-events:none;z-index:4');
-  fadeEl.style.opacity = 0;
+  fadeEl.style.opacity = 0; fadeEl.id = 'fade';
   let moving = false, switching = false;
   function goThrough(exit) {
     if (moving || !exit.to) return; moving = true; fadeEl.style.opacity = 1; want(exit.to[0]);
@@ -232,7 +249,7 @@
     if (drawn !== LEVEL || switching || waiting) { last = now; return; }
     const ms = now - last, dt = Math.min(ms / 1000, 0.25); last = now;
     const paused = menuOpen() || mapOpen();
-    if (skipFrames > 0) skipFrames--; else { ft.push(ms); if (ft.length > 300) ft.shift(); if (!paused && game.mode === 'play') note(ms); }
+    if (skipFrames > 0) skipFrames--; else { ft.push(ms); if (ft.length > 300) ft.shift(); if (!paused && game.mode === 'play') { note(ms); keepUp(ms); } }
     acc = Math.min(acc + dt, 0.25);
     I.poll(); wasWalking = I.walking;
     if (paused) { acc = 0; I.used(); }
@@ -282,7 +299,7 @@
   function noteEvent(e, g) { if (e.k === 'fall') { const f = roomNotes().falls, k = Math.round(e.x / 5) * 5 + ',' + Math.round(e.y); f[k] = (f[k] || 0) + 1; } }
   function saveReport() { if (fresh) return; try { localStorage.setItem(REPORT_KEY, JSON.stringify(Report)); } catch (e) { /* no room or private mode */ } }
   function reportText() {
-    const out = ['Clawdvania ' + VERSION + ' play report', quality + ' detail, ' + Wp + 'x' + Hp + ' pixels, ' + glInfo()];
+    const out = ['Clawdvania ' + VERSION + ' play report', quality + ' detail, ' + Wp + 'x' + Hp + ' pixels' + (fit.scale < 1 ? ' (turned down to ' + Math.round(fit.scale * 100) + '% to keep up)' : fit.off ? ' (slow frames, and a coarser picture did not help)' : '') + ', ' + glInfo()];
     const p95 = (r) => { let n = 0; for (let i = 0; i < EDGES.length; i++) { n += r.hist[i]; if (n >= r.n * 0.95) return i < EDGES.length - 1 ? 'under ' + EDGES[i] : 'over 100'; } return '?'; };
     for (const k of Object.keys(levels)) { const r = Report.rooms[k]; if (!r || !r.n) continue;
       out.push(levels[k].name + ': ' + (r.sum / r.n).toFixed(1) + ' ms average, 95% ' + p95(r) + ' ms, worst ' + r.worst.toFixed(0) + (r.at ? ' at x ' + r.at[0] + ' y ' + r.at[1] : '') + ' (' + Math.round(r.sum / 1000) + ' s, ' + r.q + ')'
@@ -379,7 +396,7 @@
   cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; busy('The graphics card dropped the picture. Bringing it back…'); });
   cv.addEventListener('webglcontextrestored', () => { lost = false; boxes.clear(); asked.clear(); Wp = Hp = 0; D = window.CLAWDVANIA_DRAW(gl, E.SH, { shadow: E.SHADOW_SIZE }); switching = true; enter(() => { switching = false; skipFrames = 3; }); });
 
-  window.CLAWDVANIA_PAGE = { save: Save, newGame, remember, frameStats, level: LEVEL, inWorld, get room() { return LEVEL; }, get game() { return game; }, set game(g) { game = g; }, E: () => E, D: () => D, goThrough, worldCount, toggleMap, mapOpen, seenSets, reportText, busy: () => moving || switching || !!waiting || drawn !== LEVEL };   // for checks and for poking at in the console
+  window.CLAWDVANIA_PAGE = { save: Save, newGame, remember, frameStats, level: LEVEL, inWorld, get room() { return LEVEL; }, get game() { return game; }, set game(g) { game = g; }, E: () => E, D: () => D, goThrough, worldCount, toggleMap, mapOpen, seenSets, reportText, fit, busy: () => moving || switching || !!waiting || drawn !== LEVEL };   // for checks and for poking at in the console
   busy('Building the walk…');
   enter();
   setTimeout(() => requestAnimationFrame(loop), 30);

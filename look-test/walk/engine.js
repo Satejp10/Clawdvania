@@ -967,10 +967,10 @@ function critter(M, g, c) {
 // what moves in the level besides Clawd: gates and drawbridges, levers, abilities waiting to be picked up
 // a springy mushroom from the ground at y0 with the top of its cap at y1; q: how far it is pressed (1) or drawn up (-1)
 function springCap(M, x, y0, y1, r, q, col, seed) {
-  const dome = r * (0.62 - 0.24 * q), rr = r * (1 + 0.14 * q), yc = y1 - dome, n = 20, pts = [], rads = [];
-  for (let k = 0; k <= 6; k++) { const u = k / 6; pts.push([x + Math.sin(u * 2.4 + seed) * 0.12 + 0.05 * q * Math.sin(u * 3), lerp(y0 - 0.1, yc + 0.1, u), -0.25]); rads.push(r * (0.2 + 0.12 * (1 - u) ** 3) * (1 + 0.12 * q)); }
+  const dome = r * (0.5 - 0.2 * q), rr = r * (1 + 0.14 * q), yc = y1 - dome, n = 20, pts = [], rads = [];
+  for (let k = 0; k <= 6; k++) { const u = k / 6; pts.push([x + Math.sin(u * 2.4 + seed) * 0.12 + 0.05 * q * Math.sin(u * 3), lerp(y0 - 0.1, yc + 0.1, u), -0.7]); rads.push(r * (0.2 + 0.12 * (1 - u) ** 3) * (1 + 0.12 * q)); }
   tube(M, pts, rads, 8, C.stem, 9, 0);
-  const ring = (P, m, e, shade, out) => { const base = M.v.length / VS; P.forEach(([pr, h], j) => { for (let i = 0; i <= n; i++) { const a = i / n * 6.2832, up = out * (j / (P.length - 1)); vtx(M, [x + Math.cos(a) * pr, yc + h, -0.25 + Math.sin(a) * pr * 0.9], norm([Math.cos(a) * (1 - Math.abs(up)), up || 0.01, Math.sin(a) * (1 - Math.abs(up))]), shade(j, i), m, e); } });
+  const ring = (P, m, e, shade, out) => { const base = M.v.length / VS; P.forEach(([pr, h], j) => { for (let i = 0; i <= n; i++) { const a = i / n * 6.2832, up = out * (j / (P.length - 1)); vtx(M, [x + Math.cos(a) * pr, yc + h, -0.7 + Math.sin(a) * pr * 0.9], norm([Math.cos(a) * (1 - Math.abs(up)), up || 0.01, Math.sin(a) * (1 - Math.abs(up))]), shade(j, i), m, e); } });
     for (let j = 0; j < P.length - 1; j++) for (let i = 0; i < n; i++) { const p = base + j * (n + 1) + i, k = p + n + 1; M.i.push(p, k, p + 1, p + 1, k, k + 1); } };
   const D = []; for (let j = 0; j <= 7; j++) { const a = j / 7 * Math.PI / 2; D.push([rr * Math.cos(a) + 0.001, dome * Math.sin(a) - 0.12 * r * (1 - Math.sin(a))]); }
   ring(D, 11, 0, (j, i) => { const spot = h1(j * 7.3 + i * 3.1 + seed) > 0.84 ? 1.6 : 1; return col.map((v) => Math.min(1, v * spot * (0.42 + 0.06 * j))); }, 1);
@@ -1182,7 +1182,8 @@ function glowMesh(g, a, camR, camU, lk, eye) {
     p = [p[0], p[1] + 0.05 * Math.sin(t * 1.1 + i), p[2]]; let far = 0;
     const u = easeIO((g.endT - 2 - (i * 37 % 100) * 0.055) / 4.4); if (u <= 0) continue; { const s = starAt(i), w = u * u * (3 - 2 * u), an = i * 0.7 + u * 7, r = 3.2 * Math.sin(u * Math.PI); p = [lerp(p[0], s[0], w) + Math.cos(an) * r, lerp(p[1], s[1], u) + Math.sin(an) * r * 0.5 + 3 * Math.sin(u * Math.PI), lerp(p[2], s[2], w * w * w)]; far = w * w * w; }
     spr(p, lerp(0.7, 2.2, far), c, 0.34 * tw, 0); spr(p, lerp(0.10, 0.55, far), mixv(c, [1, 1, 1], 0.6), 1.2 * tw, 1); }
-  if (g.stars && !fin && !LV.cave) { const k = 0.35 + 0.65 * lk; for (let i = 0; i < FIGURE.length; i++) { const tw = 0.7 + 0.3 * Math.sin(t * (0.6 + h1(i)) + i * 1.7), p = starAt(i); spr(p, 0.48, [0.88, 0.95, 1], 1.1 * tw * k, 1); spr(p, 1.5, [0.5, 0.7, 1], 0.14 * tw * k, 0); } }
+  if (g.stars && !fin && !LV.cave && lk > 0.05) { const k = lk;   // (at dusk the sky is too bright for it)
+    for (let i = 0; i < FIGURE.length; i++) { const tw = 0.7 + 0.3 * Math.sin(t * (0.6 + h1(i)) + i * 1.7), p = starAt(i); spr(p, 0.48, [0.88, 0.95, 1], 1.1 * tw * k, 1); spr(p, 1.5, [0.5, 0.7, 1], 0.14 * tw * k, 0); } }
   // the wisp dash: a comet's tail of his own light
   const dk = g.a.dash || 0, dd = P.dashDir || 1;
   if (dk > 0.02) { bar([cx - dd * (0.6 + 3.4 * dk), cy, cz - 0.25], [cx + dd * 0.9, cy, cz - 0.25], 0.12, 0.75, [1, 0.66, 0.36], 0.85 * dk * fd); bar([cx - dd * (0.4 + 2.4 * dk), cy + 0.02, cz - 0.2], [cx + dd * 0.7, cy + 0.02, cz - 0.2], 0.05, 0.34, [1, 0.93, 0.8], 1.0 * dk * fd); spr([cx + dd * 0.3, cy, cz - 0.5], 1.5, [1, 0.8, 0.6], 0.5 * dk * fd, 0); }
@@ -1333,7 +1334,7 @@ function frame(g, lookKey, Wpx, Hpx, a) {
   const snapX = o[0] - Math.round(o[0] / tx) * tx, snapY = o[1] - Math.round(o[1] / tx) * tx;
   const LP = ortho(-ext + snapX, ext + snapX, -ext * 0.8 + snapY, ext * 0.8 + snapY, 1, 140), LVP = mul4(LP, LV0);
   const pos = clawdPos(g, a), cx = pos.x, cy = pos.y + 0.4 + g.a.sit * 0.4;
-  const nW = g.count, lightK = Math.sqrt(L.lightK) * pos.fade;   // his own light: brighter at blue hour, but not so much that it bleaches what's near
+  const nW = Math.min(12, (g.carried || []).length + g.wisps.reduce((n, w) => n + (w.got >= 0 && !w.gone ? 1 : 0), 0)), lightK = Math.sqrt(L.lightK) * pos.fade;   // his own light: brighter at blue hour, but not so much that it bleaches what's near
   let pls = [[cx, cy + 0.7, pos.z - 0.2, 6.5 + 0.2 * nW, (1.05 + 0.025 * nW) * lightK, (0.62 + 0.022 * nW) * lightK, (0.38 + 0.02 * nW) * lightK]];
   const wl = mixv([1.1, 0.82, 0.5], [0.55, 0.95, 1.2], lk);
   for (const w of g.wisps) if (w.got < 0 && !w.gone && Math.abs(w.x - cam.x) < 30) pls.push([w.x, w.y, 0.4, 3.2, wl[0] * 0.6 * L.lightK, wl[1] * 0.6 * L.lightK, wl[2] * 0.6 * L.lightK]);
@@ -1349,7 +1350,7 @@ function frame(g, lookKey, Wpx, Hpx, a) {
     uVP: VP, uLVP: LVP, uInvVP: inv4(VP), uCam: eye, uTime: g.t, uTexel: 1 / SM,
     uSunDir: SUNDIR, uSunCol: L.sunCol, uFill: L.fill, uSkyCol: L.sky, uGndCol: L.gnd, uShade: L.shade, uRim: L.rim, uFogCol: L.fog, uFogHi: L.fogHi,
     uFog: [L.fogNF[0] + (CAM_DIST * zoom - 19.5) + 10 * vista, L.fogNF[1] + (CAM_DIST * zoom - 19.5) + 55 * vista], uGlowFog: L.glowFog,
-    uGrassA: L.grassA, uGrassB: L.grassB, uLeafK: L.leafK, uCapGlow: L.capGlow, uDive: dive, uCave: LV.cave ? 1 : 0, uWarm: 1 - lk, uPool: [cx, cy, pos.z, L.pool], uPL: PL, uPC: PC,
+    uGrassA: L.grassA, uGrassB: L.grassB, uLeafK: L.leafK, uCapGlow: L.capGlow, uDive: dive, uCave: LV.cave ? 1 : 0, uMist: LV.sea ? 0.08 : 0.5, uWarm: 1 - lk, uPool: [cx, cy, pos.z, L.pool], uPL: PL, uPC: PC,
     uWater: (() => { const s = LV.sea || (WATER.length ? { x0: Math.min(...WATER.map((w) => w.x0)), x1: Math.max(...WATER.map((w) => w.x1)), top: WATER[0].top } : null); return s ? [s.x0, s.x1, s.top, 1] : [0, 0, 0, 0]; })(),
     uSkyTop: L.skyTop, uSkyHor: L.skyHor, uSkyLow: L.skyLow, uCloud: L.cloud, uSunSky: norm(L.sunSky), uGlow: L.glow, uDisc: L.disc, uStars: L.stars,
   };
@@ -1398,7 +1399,7 @@ void main() {
   sky: {
     vs: FULL,
     fs: HEAD + NOISE + `in vec2 vUV; out vec4 oC;
-uniform mat4 uInvVP; uniform vec3 uCam, uSkyTop, uSkyHor, uSkyLow, uCloud, uSunSky, uGlow, uDisc; uniform float uStars, uTime;
+uniform mat4 uInvVP; uniform vec3 uCam, uSkyTop, uSkyHor, uSkyLow, uCloud, uSunSky, uGlow, uDisc; uniform float uStars, uTime, uDive;
 void main() {
   vec4 a = uInvVP * vec4(vUV * 2. - 1., 1., 1.); vec3 d = normalize(a.xyz / a.w - uCam);
   float e = d.y;
@@ -1414,6 +1415,7 @@ void main() {
   float st = step(.986, hash(id)) * smoothstep(-.02, .12, e) * (.55 + .45 * sin(uTime * 2. + hash(id + 3.) * 40.));
   st *= smoothstep(.35, .0, length(fract(sp) - .5));
   c += st * uStars * (1. - cl);
+  c = mix(c, vec3(.05, .21, .27), uDive * smoothstep(.1, .0, e));   // down in the Hollow or the ravine the haze stands in front of the horizon
   oC = vec4(c, 1.);
 }`,
   },
@@ -1450,7 +1452,7 @@ bool cutOut(vec2 uv, float shape) {
   return abs(uv.x - .5) > w;
 }
 uniform vec3 uSunDir, uSunCol, uFill, uSkyCol, uGndCol, uShade, uRim, uFogCol, uFogHi, uGlowFog, uCam, uGrassA, uGrassB, uLeafK, uSunSky, uSkyTop, uSkyHor, uDisc; uniform vec4 uWater;
-uniform vec2 uFog; uniform vec4 uPool; uniform float uTexel, uTime, uCapGlow, uDive, uWarm, uCave;
+uniform vec2 uFog; uniform vec4 uPool; uniform float uTexel, uTime, uCapGlow, uDive, uWarm, uCave, uMist;
 uniform vec4 uPL[8]; uniform vec4 uPC[8];
 float shadowAt() {
   vec3 p = vL.xyz / vL.w * .5 + .5;
@@ -1463,15 +1465,14 @@ float shadowAt() {
 void main() {
   vec3 n = normalize(vN); float mat = vM.x; vec3 alb = vC; float ao = 1., wrap = 0., spec = 0., trans = 0.;
   if (mat > 11.5 && mat < 12.5 && cutOut(vUV, floor(vM.y / 4.))) discard;
-  if (vW.z > uPool.z + 1.6 && (mat < 3.5 || mat > 9.5 && mat < 10.5 || mat > 11.5 && mat < 12.5)) {   // see-through: whatever stands between the camera and Clawd thins to a screen door around him
+  if (vW.z > max(uPool.z, 0.) + (mat > 2.5 && mat < 3.5 || mat > 11.5 ? .6 : 1.6) && (mat < 3.5 || mat > 9.5 && mat < 10.5 || mat > 11.5 && mat < 12.5)) {   // see-through: whatever stands between the camera and Clawd thins to a screen door around him
     float t = (vW.z - uCam.z) / (uPool.z - uCam.z); vec2 q = uCam.xy + (uPool.xy - uCam.xy) * t;
     float d = length((vW.xy - q) * vec2(.8, 1.)) / max(t, .05);
     if (door(gl_FragCoord.xy) < smoothstep(3., 1.9, d) * 1.02) discard;
   }
-  if (vW.z > 3.6 && mat > 9.5 && mat < 10.5) {   // the dark trunks nearest the camera frame the view: they dissolve as they near its middle, and above and below they fade out
-    vec2 p0 = (vW.xy - uCam.xy) * uCam.z / max(uCam.z - vW.z, .1);                 // where they cross Clawd's plane, seen from the camera
-    float mid = 1. - smoothstep(5.2, 8.6, abs(p0.x)), up = p0.y + uCam.y - uPool.y;   // (the roots along the bottom edge stay)
-    if (door(gl_FragCoord.xy) < mid * smoothstep(-3.4, -2.2, up) * 1.02) discard;
+  if (vW.z > 3.6 && mat > 9.5 && mat < 10.5) {   // the dark trunks nearest the camera frame the view: they dissolve, whole, as they near its middle
+    float at = (vW.x - uCam.x) * uCam.z / max(uCam.z - vW.z, .1);                 // where they cross Clawd's plane, seen from the camera
+    if (door(gl_FragCoord.xy) < (1. - smoothstep(5.2, 8.6, abs(at))) * 1.02) discard;
   }
   vec3 V = normalize(uCam - vW);
   if (mat < .5) {                       // mossy rock: moss on whatever faces up
@@ -1633,7 +1634,7 @@ void main() {
   fogc = mix(fogc, mix(vec3(.05, .21, .27), vec3(.018, .088, .135), uCave), deepK * mix(.85, 1., uCave)); col *= 1. - .18 * deepK * (1. - fg);
   col = mix(col, fogc, f * (1. - fg) * .92);
   // low mist in the dip and over the back terrace
-  float mist = (1. - uCave) * smoothstep(2.5, -.5, vW.y) * smoothstep(-1., -6., vW.z) * (mat > 15.5 && mat < 16.5 ? .12 : .5);
+  float mist = (1. - uCave) * smoothstep(2.5, -.5, vW.y) * smoothstep(-1., -6., vW.z) * (mat > 15.5 && mat < 16.5 ? .12 : uMist);
   col = mix(col, fogc, mist * (1. - fg));
   oC = vec4(col, 1. - mirror);                 // on water, how much of what stands over it shows in it (the post pass draws that)
 }`,

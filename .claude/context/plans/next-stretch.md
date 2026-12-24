@@ -77,3 +77,28 @@ Reach, soft-locks and keys before locks as before (`check-walk25d.js`), over eve
 page on real WebGL2 (`check-real-page.js`), where Clawd sits on the screen through every scripted run, and how
 much of him anything hides. Still only a person can say: how it feels, how it sounds, how fast it runs on a real
 graphics card.
+
+## What changed while building it (2026-12-23)
+
+All seven milestones are built, on `claude/next-stretch` (PR #51).
+
+- **Milestone 5 has no extra shortcut.** The plan said one of the return paths would hold one. The ring through the
+  Undertow already joins the two far ends, and a second would have made the drawbridge or the ladder pointless.
+- **The ending asks for all 100 wisps.** To keep the last few from being a hunt in the dark, the map shows the ones still
+  out there once 75 are home.
+- **The ending is on the bench, not at the cottage door.** The figure in the sky needed open sky, and at the cottage the
+  trees stand in front of it.
+- **Two bugs that only a late game shows.** Clawd's light grew with every wisp ever found (it is live on `main` since the
+  rooms were joined), and the wisp chime stuck on its last note after sixteen. Checks from now on can start from any point
+  of a real run (`playthrough.js`).
+
+## What only a person can say now
+
+How the dash, the winds and the caps feel; whether a hundred wisps is a pleasure or a chore; the sound; and how fast the two
+heaviest rooms run on a real graphics card: the **lighthouse** (the sea) and the **Undertow** (all of it is lit rock). A play
+report (Tab) from those two rooms would tell the most.
+
+## Not planned further on purpose
+
+What could come next (a sixth place, creatures or combat, a boss-like set piece, sound worth listening to on its own) all
+stacks on how this plays. The next plan should start from the owner's play, not from another guess.

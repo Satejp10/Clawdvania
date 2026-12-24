@@ -140,5 +140,9 @@ stepped, not timed by the renderer, so the page and the videos match. Check it c
 - `node look-test/check-walk25d.js` (about three minutes, nothing to install; `ONLY=<level>` or `ONLY=world` for one): the page for
   thirteen addresses (with the save, the Acts menu and the testing switches), act 1's reach,
   soft-locks, an 85% handicap and its scripted run, and each keyed level in three world states.
+- `node look-test/playthrough.js plan`, then `DEPS=/tmp/clawd-deps xvfb-run -a node look-test/playthrough.js play`: the whole game by
+  key presses on the real page, from a fresh save to the ending (the list of room visits is at the top of the file: a new room or
+  a new wisp goes in there). `film <visit> <out.mp4>` makes a video of any visit from where a real run would be by then, which
+  shows what a fresh save never does: many wisps carried, a full garden, the last rooms. Watch one after every change to the light.
 - The page's Acts menu (Tab) copies a play report to paste into a review: every room walked through, with frame times, the
   graphics card's own time where the browser allows it, the worst frame's place, falls, the save and any errors.

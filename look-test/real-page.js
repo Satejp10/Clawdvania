@@ -123,11 +123,13 @@ function overlay(x, w, h, P) {
   const d = P.doc, k = h / 720, shade = () => { x.shadowColor = 'rgba(0,0,0,.8)'; x.shadowBlur = 10 * k; };
   const text = (s, px, py, size, o = {}) => { x.save(); shade(); x.globalAlpha = o.a === undefined ? 1 : o.a; x.fillStyle = o.col || '#fff3dc'; x.textAlign = o.align || 'center'; x.textBaseline = 'middle'; x.font = (o.font || '') + ' ' + Math.round(size * k) + 'px ' + (o.serif ? 'Georgia, "DejaVu Serif", serif' : 'system-ui, "DejaVu Sans", sans-serif'); x.fillText(s, px, py); x.restore(); };
   const pill = (s, cx, cy, size) => { x.save(); x.font = Math.round(size * k) + 'px "DejaVu Sans", sans-serif'; const tw = x.measureText(s).width; x.fillStyle = 'rgba(10,14,30,.6)'; x.beginPath(); x.roundRect(cx - tw / 2 - 14 * k, cy - size * k * 0.95, tw + 28 * k, size * k * 1.9, 9 * k); x.fill(); x.restore(); text(s, cx, cy, size); };
-  if (P.fade !== undefined) { x.fillStyle = `rgba(5,5,10,${P.fade})`; x.fillRect(0, 0, w, h); }
+  const F = d.getElementById('fade'); if (F) { const to = +F.style.opacity || 0, v = P.fade = (P.fade || 0) + Math.max(-1 / 7, Math.min(1 / 7, to - (P.fade || 0))); if (v > 0) { x.fillStyle = `rgba(5,5,10,${v})`; x.fillRect(0, 0, w, h); } }   // (its quarter of a second, at 30 pictures a second)
   text('✦ ' + plain(d.getElementById('count')), w - 16 * k, 24 * k, 20, { align: 'right' });
   const T = d.getElementById('title'), E = d.getElementById('ending');
   if (T.classList.contains('on')) { text(plain(T.querySelector('h1')), w / 2, h * 0.42, 60, { serif: true, font: '600' }); text(plain(T.querySelector('.sub')), w / 2, h * 0.52, 22, { serif: true, font: 'italic' }); text(plain(T.querySelector('.hint')), w / 2, h * 0.6, 14, { a: 0.7 }); }
-  if (E.classList.contains('on')) { x.fillStyle = 'rgba(6,8,18,.5)'; x.fillRect(0, 0, w, h); text(plain(E.querySelector('h1')), w / 2, h * 0.42, 54, { serif: true, font: '600' }); text(plain(E.querySelector('.sub')), w / 2, h * 0.52, 20, { serif: true, font: 'italic' }); }
+  if (E.classList.contains('finale')) { const s = x.createLinearGradient(0, h * 0.62, 0, h); s.addColorStop(0, 'rgba(5,6,12,0)'); s.addColorStop(1, 'rgba(5,6,12,.8)'); x.fillStyle = s; x.fillRect(0, h * 0.62, w, h * 0.38);
+    text(plain(E.querySelector('h1')), w / 2, h * 0.81, 50, { serif: true, font: '600' }); text(plain(E.querySelector('.sub')), w / 2, h * 0.88, 20, { serif: true, font: 'italic' }); text(plain(E.querySelector('.hint')), w / 2, h * 0.93, 13, { a: 0.7 }); }
+  else if (E.classList.contains('on')) { x.fillStyle = 'rgba(6,8,18,.5)'; x.fillRect(0, 0, w, h); text(plain(E.querySelector('h1')), w / 2, h * 0.42, 54, { serif: true, font: '600' }); text(plain(E.querySelector('.sub')), w / 2, h * 0.52, 20, { serif: true, font: 'italic' }); }
   for (const n of d.querySelectorAll('[data-pill]')) if (+n.style.opacity > 0 && n.textContent) pill(plain(n), w / 2, (+n.dataset.pill) * h, 15);
   if (P.canvas2d && P.page() && P.page().mapOpen && P.page().mapOpen()) x.drawImage(P.canvas2d, 0, 0, w, h);
 }

@@ -51,7 +51,8 @@ root.CLAWDVANIA_SOUND = function (opts) {
       case 'djump': { const n = noise(0.06, 0.01, 0.3, 1200, 0.8); n.bf.frequency.exponentialRampToValueAtTime(4200, t0 + 0.3); tone(hz(24), 0.035, 0.005, 0.3); tone(hz(31), 0.02, 0.02, 0.35); break; }
       case 'kick': noise(0.08, 0.002, 0.12, 900, 1.2); tone(hz(16), 0.03, 0.005, 0.1); break;
       case 'land': { const v = Math.min(1, e.v / 18); if (v < 0.15) break; noise(0.12 * v, 0.002, 0.12, 400, 0.9, 'lowpass'); const o = tone(120, 0.15 * v, 0.003, 0.12); o.frequency.exponentialRampToValueAtTime(55, t0 + 0.12); break; }
-      case 'wisp': { const r = PENTA[Math.min(PENTA.length - 1, e.n - 1)]; tone(hz(24 + r), 0.06, 0.004, 1.4); tone(hz(36 + r), 0.025, 0.004, 0.9); tone(hz(31 + r), 0.02, 0.06, 1.6, 'triangle'); break; }
+      case 'wisp': { const L = PENTA.length, k = (e.n - 1) % (2 * L - 2), r = PENTA[k < L ? k : 2 * L - 2 - k];   // up the scale and back down, however many he has
+         tone(hz(24 + r), 0.06, 0.004, 1.4); tone(hz(36 + r), 0.025, 0.004, 0.9); tone(hz(31 + r), 0.02, 0.06, 1.6, 'triangle'); break; }
       case 'lantern': { const n = noise(0.05, 0.08, 0.5, 300, 0.7, 'lowpass'); n.bf.frequency.exponentialRampToValueAtTime(1400, t0 + 0.4); tone(hz(28), 0.03, 0.3, 1.5, 'triangle', t0 + 0.4); tone(hz(35), 0.02, 0.3, 1.5, 'sine', t0 + 0.5); break; }
       case 'drop': noise(0.05, 0.005, 0.15, 600, 1); break;
       case 'sit': [0, 4, 7].forEach((s, i) => tone(hz(12 + s), 0.025, 0.4, 2.2, 'triangle', t0 + i * 0.12)); break;
@@ -67,6 +68,9 @@ root.CLAWDVANIA_SOUND = function (opts) {
       case 'glide': { const n = noise(0.035, 0.08, 0.6, 500, 0.6, 'lowpass'); n.bf.frequency.exponentialRampToValueAtTime(1500, t0 + 0.5); break; }
       case 'ability': [0, 7, 12, 19, 24].forEach((s, i) => { tone(hz(19 + s), 0.04, 0.02, 2.4, 'triangle', t0 + i * 0.09); tone(hz(31 + s), 0.015, 0.02, 1.6, 'sine', t0 + i * 0.09); }); break;
       case 'gate': { const n = noise(0.14, 0.02, 1.6, 180, 0.7, 'lowpass'); n.bf.frequency.exponentialRampToValueAtTime(90, t0 + 1.4); const o = tone(70, 0.12, 0.05, 1.5, 'triangle'); o.frequency.exponentialRampToValueAtTime(42, t0 + 1.3); noise(0.2, 0.002, 0.35, 260, 0.8, 'lowpass', t0 + 1.25); [0, 7, 12].forEach((s, i) => tone(hz(12 + s), 0.03, 0.1, 2.4, 'triangle', t0 + 1.4 + i * 0.15)); break; }
+      // every light rising from the garden, one small bell each, and a chord as the figure stands in the sky (the timing is glowMesh's)
+      case 'finale': for (let i = 0; i < 48; i++) { const u = i / 47; tone(hz(24 + PENTA[(i * 5 + (i >> 2)) % 11]), 0.014 + 0.012 * u, 0.005, 1.6, 'sine', t0 + 2 + u * 5.4 + Math.random() * 0.06); }
+        [0, 7, 12, 16, 19, 23, 28].forEach((s, i) => { tone(hz(7 + s), 0.04, 0.9, 6, 'triangle', t0 + 8.6 + i * 0.22); tone(hz(19 + s), 0.014, 0.9, 5, 'sine', t0 + 8.7 + i * 0.22); }); break;
       case 'end': [0, 4, 7, 11, 14, 19, 24].forEach((s, i) => { tone(hz(12 + s), 0.035, 0.08, 3.2, 'triangle', t0 + 0.4 + i * 0.32); tone(hz(24 + s), 0.012, 0.08, 2.4, 'sine', t0 + 0.4 + i * 0.32); }); break;
     }
   }

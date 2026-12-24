@@ -450,3 +450,17 @@ behind something that room had no use for before:
 - The title knows where he is: "to carry on" when there is a save, and the hour the valley is in.
 - *Default:* the ending needs all 100. So that the last few aren't a chore, the map shows where the wisps still out there are once
   75 are home (in the parts he has seen). The map also got a colour for each room, and rooms no longer lie over each other on it.
+
+**7. The whole valley, played through (built 2026-12-23).**
+
+- `look-test/playthrough.js` plays the whole game on the real page by key presses, from a fresh save to the ending: 22 room
+  visits, 100 wisps, five rests, 8 minutes of a machine's play. It can film any part of it.
+- **Clawd's own light counts the wisps he carries**, and stops growing at twelve. It used to count every wisp ever found, so
+  the further a player got, the more he turned into a white blob on neon grass (live since the rooms were joined).
+- The wisp chime climbs the scale and comes back down, however many he has (it stuck on the top note after sixteen). The ending
+  has its own sound: a small bell for the lights as they rise, then a slow chord.
+- The Acts menu, the README and the page's own note know five acts, 100 wisps and the ending. The play report starts afresh
+  (v0.8), so old numbers don't mix with the new rooms.
+- **It keeps up on slower graphics cards**: when frames stay slow the picture gets a little coarser, no further than it has to,
+  instead of the game getting slower. The play report says so when it happens.
+- Whatever stands in front of Clawd thins around him now, leaves and bushes too (he was lost in the oak's crown).

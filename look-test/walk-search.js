@@ -63,7 +63,7 @@ function play(E, g, P0, mac, wantFrames) {
   if (mac.swim && !(W0.has.swim && E.WATER.length && E.waterAt(P0.x + E.TU.w / 2, P0.y + 0.3))) return null;   // swim moves only start in the water
   if (mac.wind && !E.WINDS.some((w) => P0.x > w.x0 - 5 && P0.x < w.x1 + 5 && P0.y > w.y0 - 6 && P0.y < w.y1)) return null;
   if (!g.a0) g.a0 = JSON.stringify(g.a);
-  g.p = snapP(P0); g.a = JSON.parse(g.a0); g.mode = 'play'; g.t = 0; g.exit = null; g.bare = true;
+  g.p = snapP(P0); g.a = JSON.parse(g.a0); g.mode = 'play'; g.t = 0; g.exit = null; g.bare = true; g.blink = 0;   // (a fall in the last move must not eat the start of this one)
   g.has = Object.assign({}, W0.has); g.opened = Object.assign({}, W0.opened);
   let hit = null; const frames = [], got = new Set(), opened = new Set(), w2 = E.TU.w / 2, h2 = E.TU.h / 2, WS = E.WISPS;
   let left = false, bench = false, door = false;
@@ -237,7 +237,7 @@ function planTo(E, P0, goal, opts = {}) {
       if (!r) continue;
       const node = { prev: cur.path, frames: r.frames };
       if (goal(r, cur)) { const path = []; for (let n = node; n; n = n.prev) path.unshift(n.frames); return { P: r.P, path, cost: cur.cost + r.n, pops }; }
-      if (r.door) continue;
+      if (r.door || r.exit) continue;
       const k = key(r.P), c = cur.cost + r.n + 4;
       if (best.has(k) && best.get(k) <= c) continue;
       best.set(k, c); push({ P: r.P, cost: c, f: c + h(r.P), path: node });
