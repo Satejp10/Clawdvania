@@ -6,7 +6,7 @@ built, so each idea is judged on its merits. The details live in the linked plan
 [`LOG.md`](LOG.md) and [`AUDIT.md`](../../AUDIT.md); this file is the index. When a feature
 changes state, or the owner suggests a new one, update this file in the same commit.
 
-Last updated 2026-12-23, with the next stretch under way on one draft PR (`claude/next-stretch`): the four acts joined into one valley are on `main` (PRs #47 to #50), v0.5 (the WebGL game in three looks) is at `v05.html`, v0.4 at `v04.html`.
+Last updated 2026-12-24, with the cottage and garden from Blender on a draft PR (`claude/cottage`): the five acts joined into one valley, 100 wisps and the ending are on `main` (PRs #47 to #51), v0.5 (the WebGL game in three looks) is at `v05.html`, v0.4 at `v04.html`.
 
 ## Built
 
@@ -464,3 +464,21 @@ behind something that room had no use for before:
 - **It keeps up on slower graphics cards**: when frames stay slow the picture gets a little coarser, no further than it has to,
   instead of the game getting slower. The play report says so when it happens.
 - Whatever stands in front of Clawd thins around him now, leaves and bushes too (he was lost in the oak's crown).
+
+### The cottage and garden, designed in Blender
+
+*Asked by the owner on 2026-12-24: "Try the cottage" (a picture made in Blender beside the game's), then "Bring it in".*
+
+**Built 2026-12-24 (v0.9), in review as a draft PR.** The hub's cottage and garden follow the Blender design:
+
+- **The cottage:** a crooked shingled roof with moss and ferns, a front gable with a round attic window, a wide stable door under a
+  stone arch, a warm room behind it with shelves of wisp jars, window boxes, a stone chimney, firewood under a lean-to. The lower
+  half of the door swings open when he goes in, and shuts behind him.
+- **The garden:** flower beds with bell flowers that glow, a pond with lilies, a beehive, a stone lantern, a rose arch with a gate
+  over the way down to the Hollow, a trodden path to the door, and an old tree over the roof.
+- **The 100 lights** for the wisps he brings home have places in it: in the grass and on the posts, over the rose arch, on strings
+  from the roof, and in the jars hanging from the old tree.
+- **The valley behind:** hills, woods and a river under the sun or the moon, in place of the two rock ridges.
+- Shade and lamp light are worked out ahead, so the lamps and windows light the walls and the grass round them at no cost per frame.
+- The door, the bench, the ground he walks on, the exits and every wisp in the walk are where they were.
+- How to change it: `tools/cottage-blender/README.md` (shapes) and `look-test/walk/levels/cottage.js` (what stands where).
