@@ -213,7 +213,7 @@ function step(g, inp) {
   // sitting on the bench: any move or jump gets him up (that press doesn't jump)
   if (A.sitting) {
     if (dir || inp.jumpPressed) { A.sitting = false; A.sitT = 0; g.events.push({ k: 'stand' }); inp = Object.assign({}, inp, { jumpPressed: false }); }
-    else dir = 0;
+    else { dir = 0; const to = clamp(P.x, BENCH.x0 + 0.45, BENCH.x1 - 0.45 - TU.w); P.x += clamp(to - P.x, -3 * DT, 3 * DT); }   // he shuffles in from the bench's end
   }
   if (P.lock > 0) { P.lock -= DT; dir = 0; }
   if (inp.jumpPressed) P.buffer = TU.buffer;
@@ -1631,7 +1631,8 @@ void main() {
   fogc = mix(fogc, uGlowFog, pow(max(dot(-V, uSunSky), 0.), 6.) * .5);
   // down in a ravine: the haze turns deep teal and the light drops, so its fungi and Clawd carry the scene
   float deepK = max(smoothstep(1.5, -5., vW.y), uCave) * uDive;
-  fogc = mix(fogc, mix(vec3(.05, .21, .27), vec3(.018, .088, .135), uCave), deepK * mix(.85, 1., uCave)); col *= 1. - .18 * deepK * (1. - fg);
+  fogc = mix(fogc, mix(vec3(.05, .21, .27), vec3(.018, .088, .135), uCave), deepK * mix(.85, 1., uCave)); col *= 1. - .18 * deepK * (1. - fg) * (1. - uCave);
+  if (uCave > .5) col = col * 1.16 + alb * (1. - fg) * vec3(.10, .24, .28) * smoothstep(.45, .95, n.y);   // in the caves a cool light from above picks out whatever he can stand on
   col = mix(col, fogc, f * (1. - fg) * .92);
   // low mist in the dip and over the back terrace
   float mist = (1. - uCave) * smoothstep(2.5, -.5, vW.y) * smoothstep(-1., -6., vW.z) * (mat > 15.5 && mat < 16.5 ? .12 : uMist);
