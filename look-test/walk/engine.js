@@ -69,6 +69,9 @@ const TOP = new Array(W).fill(0), KIND = new Array(W).fill('g');
 for (const [x0, x1, top, kind] of LV.ground) for (let x = x0; x < x1; x++) { TOP[x] = top; KIND[x] = kind || 'g'; }
 const SLABS = LV.slabs || [], PLANKS = LV.planks || [], WISPS = LV.exits || LV.own === undefined ? LV.wisps || [] : LV.wisps.slice(0, LV.own), START = LV.start;
 const BENCH = LV.bench || null, HOUSE = LV.house || null, DOOR_X = LV.door === undefined ? Infinity : LV.door, LANTERNS = LV.lanterns || [];
+//   house: { x, y, z }   the cottage where the walk ends (x is its door). With own: true the level builds it in decorate() and says where
+//            things are: windows [[x, y, z], ...], smoke [x, y, z] (the chimney's top), inside (the z he walks to), lamp [x, y, z, reach, k]
+const WINDOWS = HOUSE ? HOUSE.windows || [-1.15, 1.15].map((d) => [HOUSE.x + d, HOUSE.y + 1.2, HOUSE.z + 1.35]) : [];
 const SHAFTS = LV.shafts || [], TREES_BACK = LV.treesBack || [];
 // keys and locks (Hollow Knight's abilities and Dark Souls' shortcuts), as level data:
 //   pickups: [{ x, y, ability }]   gives an ability (so far 'glide') when he touches it
@@ -368,10 +371,12 @@ function step(g, inp) {
 
 // ---------------------------------------------------------------------------
 // meshes: 11 floats a vertex: position, normal, colour, material, extra
-// materials: 0 stone, 1 grassy stone, 2 wood, 3 foliage, 4 Clawd, 5 grass blade,
-//            6 glowing, 7 far land, 8 roof tiles, 9 plaster
+// materials: 0 stone, 1 ground (extra: how trodden), 2 wood, 3 foliage, 4 Clawd, 5 grass blade, 6 glowing, 7 far land,
+//            8 roof tiles, 9 plaster, 10 bark, 11 mushroom cap, 12 leaf card, 13 moss, 14 stream, 15 flower, 16 water, 17 veil, 18 glass
+// a point's share of lamp light that was worked out ahead (0..1, see lamplit()) rides on its material number, as LAMP_K of it
 // ---------------------------------------------------------------------------
-const VS = 11;
+const VS = 11, LAMP_K = 0.45;
+const lamplit = (m, k) => m + LAMP_K * Math.max(0, Math.min(1, k));
 function Mesh() { return { v: [], i: [] }; }
 function vtx(M, p, n, c, m, e) { M.v.push(p[0], p[1], p[2], n[0], n[1], n[2], c[0], c[1], c[2], m, e); return M.v.length / VS - 1; }
 function quad(M, a, b, c, d, n, col, m, e) { const i = vtx(M, a, n, col, m, e), j = vtx(M, b, n, col, m, e), k = vtx(M, c, n, col, m, e), l = vtx(M, d, n, col, m, e); M.i.push(i, j, k, i, k, l); }
@@ -596,6 +601,7 @@ function groundH(x, z) {
   if (tr > t && dr < f) t += f - Math.sqrt(Math.max(0, f * f - (f - dr) * (f - dr))) * 1;
   const amp = 0.04 + 0.32 * sstep(1.0, 3.2, Math.abs(z + 0.3));
   t += amp * (0.5 + 0.5 * fbm1(x * 0.7 + z * 1.3, 4)) * (0.6 + 0.4 * Math.sin(z * 1.7 + x * 0.4));
+  if (LV.dip) t -= LV.dip(x, z);
   const fe = ZF - z; if (fe < 0.55) t -= 0.55 - Math.sqrt(Math.max(0, 0.3025 - (0.55 - fe) * (0.55 - fe)));   // the rounded front lip
   return t;
 }
@@ -609,14 +615,14 @@ function heightGrid(M, xs, zs, hf, col, m) {
   }
   for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) { const a = base + j * nx + i, b = a + nx; M.i.push(a, b, a + 1, a + 1, b, b + 1); }
 }
-// a world mesh cut into chunks of CH tiles, each with its bounding box, so only what's in view is drawn
+// a world mesh cut into chunks of CH tiles, the near land, the valley and the far hills apart, each with its bounding box, so only what's in view is drawn
 const CH = 16;
 function chunkMesh(M) {
   const buckets = new Map();
   for (let t = 0; t < M.i.length; t += 3) {
     const a = M.i[t] * VS, b = M.i[t + 1] * VS, c = M.i[t + 2] * VS;
-    const k = Math.floor(((M.v[a] + M.v[b] + M.v[c]) / 3 + 80) / CH);
-    let B = buckets.get(k); if (!B) buckets.set(k, B = []); B.push(M.i[t], M.i[t + 1], M.i[t + 2]);
+    const k = Math.floor(((M.v[a] + M.v[b] + M.v[c]) / 3 + 80) / CH) * 3, zs = (M.v[a + 2] + M.v[b + 2] + M.v[c + 2]) / 3, kz = k + (zs < -60 ? 2 : zs < -20 ? 1 : 0);
+    let B = buckets.get(kz); if (!B) buckets.set(kz, B = []); B.push(M.i[t], M.i[t + 1], M.i[t + 2]);
   }
   const out = [];
   for (const k of [...buckets.keys()].sort((p, q) => p - q)) {
@@ -752,7 +758,7 @@ function buildWorld(q) {
   const ridge = (z, base, amp, seed, col, step = 1.5) => {
     let prev = null;
     for (let x = -60; x <= W + 70; x += step) {
-      const y = ridgeY(x, base, amp, seed) - vistaK(x) * (LV.openSea ? 40 : z > -30 ? 14 : 0);   // over an open sea there's no land to the horizon
+      const y = ridgeY(x, base, amp, seed) - vistaK(x) * (LV.openSea ? 40 : z > -30 ? 14 : 0) - (LV.ridgeDrop ? LV.ridgeDrop(x, z) : 0);   // over an open sea there's no land to the horizon
       if (prev) quad(M, [prev[0], -24, z], [x, -24, z], [x, y, z], [prev[0], prev[1], z], [0, 0.35, 0.94], col, 7, 0);
       if (prev) quad(M, [prev[0], prev[1], z], [x, y, z], [x, y - 0.5, z - 3], [prev[0], prev[1] - 0.5, z - 3], [0, 0.9, 0.4], col, 7, 0);
       prev = [x, y];
@@ -761,23 +767,26 @@ function buildWorld(q) {
   if (!LV.cave) {
   ridge(-24, -1, 4, 21, C.far1); ridge(-42, -3, 9, 22, C.far2, 2.5); ridge(-75, -5, 16, 23, C.far3, 4);
   for (let x = -40; x < W + 50; x += (lo ? 3.2 : 2.1) * (0.6 + h1(x * 1.7) * 0.9)) { if (vistaK(x) > 0.3) continue; const y = ridgeY(x, -1, 4, 21); ell(M, [x, y + 0.6 + h1(x * 3.1) * 1.6, -24 - h1(x * 4.3) * 2], 1.2 + h1(x) * 1.4, 1.4 + h1(x * 2) * 1.8, 1.2, 800 + Math.round(x * 3), C.far1, 7, 7, 10, 0.2); }
-  for (let x = -60; x < W + 70; x += (lo ? 5 : 3.4) * (0.6 + 0.8 * h1(x * 2.3))) { if (LV.openSea && vistaK(x) > 0.1) continue; const y = ridgeY(x, -3, 9, 22); ell(M, [x, y + 0.6 + h1(x * 4.1) * 1.8, -42.5 - h1(x * 1.3) * 2], 1.8 + h1(x * 3.3) * 1.6, 1.8 + h1(x) * 2.6, 1.5, 900 + Math.round(x * 3), C.far2, 7, 6, 9, 0.22); }
+  for (let x = -60; x < W + 70; x += (lo ? 5 : 3.4) * (0.6 + 0.8 * h1(x * 2.3))) { if ((LV.openSea && vistaK(x) > 0.1) || (LV.ridgeDrop && LV.ridgeDrop(x, -42) > 2)) continue; const y = ridgeY(x, -3, 9, 22); ell(M, [x, y + 0.6 + h1(x * 4.1) * 1.8, -42.5 - h1(x * 1.3) * 2], 1.8 + h1(x * 3.3) * 1.6, 1.8 + h1(x) * 2.6, 1.5, 900 + Math.round(x * 3), C.far2, 7, 6, 9, 0.22); }
   }
+  // where a level wants nothing scattered (LV.bare: under a house, in a pond, on a path) things are still made, but thrown away, so
+  // the same random numbers go to the same things everywhere else
+  const VOID = Mesh(), on = LV.bare ? (x, z) => (LV.bare(x, z) ? VOID : M) : () => M;
   // mossy rocks and mushrooms along the walkway
   for (let i = 0; i < (lo ? 60 : 120); i++) {
     const x = R() * W, z = R() < 0.6 ? lerp(ZB + 0.4, -1.5, R()) : lerp(0.9, ZF - 0.3, R()), s = 0.25 + R() * 0.45;
     if (R() > growth(x) + 0.2) continue;
-    ell(M, [x, groundH(x, z) + s * 0.25, z], s * 1.3, s * 0.7, s, 1000 + i, C.rock, 0, 5, 8, 0.2);
+    ell(on(x, z), [x, groundH(x, z) + s * 0.25, z], s * 1.3, s * 0.7, s, 1000 + i, C.rock, 0, 5, 8, 0.2);
   }
   // orange mushroom clusters, mostly at the back of the walkway and along the front lip; many on the ravine floor
   for (let i = 0; i < (lo ? 50 : 110); i++) {
     const x = R() * W, z = R() < 0.6 ? lerp(ZB + 0.5, -1.6, R()) : lerp(0.8, ZF - 0.35, R());
     if (R() > growth(x)) continue;
-    shrooms(M, x, groundH(x, z), z, 3 + Math.floor(R() * 5), 0.18 + R() * 0.18, 1500 + i);
+    shrooms(on(x, z), x, groundH(x, z), z, 3 + Math.floor(R() * 5), 0.18 + R() * 0.18, 1500 + i);
   }
   // moss cushions: on the front lip, at the back edge, on the floating rocks and on the log bridges
-  for (let x = -10; x < W + 10; x += lo ? 1.6 : 0.9) { const z = ZF - 0.35 - R() * 0.3; if (R() > growth(x) + 0.3) continue; mossPad(M, [x + R() * 0.6, groundH(x, z) - 0.05, z], 0.35 + R() * 0.4, 0.22 + R() * 0.15, 3000 + Math.round(x * 10)); }
-  for (let x = -10; x < W + 10; x += lo ? 2.2 : 1.3) { const z = ZB + 0.3 + R() * 0.9; if (R() > growth(x) + 0.3) continue; mossPad(M, [x + R() * 0.6, groundH(x, z) - 0.05, z], 0.45 + R() * 0.5, 0.35 + R() * 0.3, 3500 + Math.round(x * 10), C.mossDeep); }
+  for (let x = -10; x < W + 10; x += lo ? 1.6 : 0.9) { const z = ZF - 0.35 - R() * 0.3; if (R() > growth(x) + 0.3) continue; mossPad(on(x, z), [x + R() * 0.6, groundH(x, z) - 0.05, z], 0.35 + R() * 0.4, 0.22 + R() * 0.15, 3000 + Math.round(x * 10)); }
+  for (let x = -10; x < W + 10; x += lo ? 2.2 : 1.3) { const z = ZB + 0.3 + R() * 0.9; if (R() > growth(x) + 0.3) continue; mossPad(on(x, z), [x + R() * 0.6, groundH(x, z) - 0.05, z], 0.45 + R() * 0.5, 0.35 + R() * 0.3, 3500 + Math.round(x * 10), C.mossDeep); }
   for (const sl of SLABS) { if (sl.hidden || sl.needs) continue; for (let k = 0; k < 6; k++) { const x = sl.x0 + 0.3 + R() * (sl.x1 - sl.x0 - 0.6), z = -1.2 + R() * 2; mossPad(M, [x, sl.y1 - 0.05, z], 0.4 + R() * 0.3, 0.3 + R() * 0.2, 4000 + sl.x0 * 10 + k); }
     shrooms(M, sl.x1 - 0.5, sl.y1 - 0.02, -0.9, 4, 0.16, 4100 + sl.x0); }
   for (const p of PLANKS) if (!p.hidden && !p.needs) for (let x = p.x0; x < p.x1; x += 0.8) mossPad(M, [x + R() * 0.4, p.y - 0.06, -0.55 + R() * 0.2], 0.22 + R() * 0.15, 0.16, 4200 + Math.round(x * 10));
@@ -786,8 +795,9 @@ function buildWorld(q) {
   for (let i = 0; i < (lo ? 70 : 160); i++) {
     const x = R() * W, z = lerp(ZB + 0.4, -2.0, R()), y = plantH(x, z), nf = 5 + Math.floor(R() * 4), sz = 0.6 + R() * 0.6;
     if (R() > growth(x) || drowned(x, y)) continue;
+    const Q = on(x, z);
     for (let k = 0; k < nf; k++) { const a = (k / (nf - 1) - 0.5) * 2.4 + (R() - 0.5) * 0.3, uu = norm([Math.sin(a) * 0.9, 0.75, 0.25]);
-      card(M, [x, y, z], norm(cross(uu, [0, 0, 1])), uu, sz * 0.38, sz * (0.9 + 0.3 * R()), [0, 1, 0.3], C.fern.map((v) => v * (0.8 + 0.4 * R())), 2); }
+      card(Q, [x, y, z], norm(cross(uu, [0, 0, 1])), uu, sz * 0.38, sz * (0.9 + 0.3 * R()), [0, 1, 0.3], C.fern.map((v) => v * (0.8 + 0.4 * R())), 2); }
   }
   // grass blades: thick tufts, longer at the back and front edges, leaning over the front lip; tall in the meadow
   const blades = Math.round((lo ? 2600 : 7000) * (W + 20) / 104 * 0.85);
@@ -795,14 +805,14 @@ function buildWorld(q) {
     const x = -10 + R() * (W + 20), r = R(), meadow = regionAt(x).tallGrass ? 1 : 0;
     if (!meadow && i >= blades) continue;          // the extra quarter goes to tall-grass regions
     const z = r < 0.5 ? lerp(ZB + 0.05, -0.9, Math.pow(R(), 0.8)) : r < 0.8 ? lerp(0.55, ZF - 0.2, R()) : lerp(ZF - 0.35, ZF + 0.02, R());
-    const y = plantH(x, z), edge = sstep(ZF - 0.5, ZF, z); if (drowned(x, y)) continue;
+    const y = plantH(x, z), edge = sstep(ZF - 0.5, ZF, z); if (drowned(x, y)) continue; const Q = on(x, z);
     // in front of Clawd's line the grass stays short so it never hides him; tall at the back, taller in the meadow
     const front = z > -0.9 && edge < 0.5 ? 0.55 : 1;
     const hgt = lerp(0.12, 0.55, R()) * (1 + 0.7 * sstep(-2, -4.5, z) + 0.6 * edge) * (1 + meadow * 0.7 * (z < -0.9 ? 1 : 0)) * front, lean = (R() - 0.5) * 0.3, w = 0.03 + R() * 0.035;
     const col = C.grass.map((c) => c * (0.7 + 0.45 * R()));
     const a = [x - w, y - 0.02, z], b = [x + w, y - 0.02, z], c = [x + lean, y + hgt * (1 - edge * 0.4), z + edge * hgt * 0.8 + (R() - 0.5) * 0.1];
-    const ia = vtx(M, a, [0, 0.4, 1], col, 5, 0), ib = vtx(M, b, [0, 0.4, 1], col, 5, 0), ic = vtx(M, c, [0, 0.4, 1], col, 5, 1);
-    M.i.push(ia, ib, ic);
+    const ia = vtx(Q, a, [0, 0.4, 1], col, 5, 0), ib = vtx(Q, b, [0, 0.4, 1], col, 5, 0), ic = vtx(Q, c, [0, 0.4, 1], col, 5, 1);
+    Q.i.push(ia, ib, ic);
   }
   // wildflowers where a region has them: small heads on thin stems
   const FLOWER = [[1.0, 0.92, 0.78], [1.0, 0.82, 0.36], [0.78, 0.62, 1.0], [1.0, 0.56, 0.62]];
@@ -810,15 +820,16 @@ function buildWorld(q) {
     const x = R() * W, z = R() < 0.65 ? lerp(ZB + 0.2, -1.2, R()) : lerp(0.6, ZF - 0.2, R());
     if (R() > (regionAt(x).flowers || 0)) continue;
     if (Math.abs(z) < 0.5) continue;
+    const Q = on(x, z);
     // in front of Clawd's line they stay low, so they never cover him
     const y = plantH(x, z), h = (z > 0 ? 0.12 + R() * 0.12 : 0.25 + R() * 0.45), col = FLOWER[Math.floor(R() * 4)], lean = (R() - 0.5) * 0.15;
-    const ia = vtx(M, [x - 0.012, y - 0.02, z], [0, 0.4, 1], C.grass, 5, 0), ib = vtx(M, [x + 0.012, y - 0.02, z], [0, 0.4, 1], C.grass, 5, 0), ic = vtx(M, [x + lean, y + h, z], [0, 0.4, 1], C.grass, 5, 1);
-    M.i.push(ia, ib, ic);
-    const hs = 0.08 + R() * 0.06; ell(M, [x + lean, y + h + 0.03, z], hs, hs * 0.7, hs, 6000 + i, col, 15, 2, 5, 0.2);
+    const ia = vtx(Q, [x - 0.012, y - 0.02, z], [0, 0.4, 1], C.grass, 5, 0), ib = vtx(Q, [x + 0.012, y - 0.02, z], [0, 0.4, 1], C.grass, 5, 0), ic = vtx(Q, [x + lean, y + h, z], [0, 0.4, 1], C.grass, 5, 1);
+    Q.i.push(ia, ib, ic);
+    const hs = 0.08 + R() * 0.06; ell(Q, [x + lean, y + h + 0.03, z], hs, hs * 0.7, hs, 6000 + i, col, 15, 2, 5, 0.2);
   }
   // the stone lanterns along the path: a post, a lamp box with a lit window (the light itself is a glow), a cap
   for (const lx of LANTERNS) {
-    const lz = -3.6, ly = groundH(lx, lz) - 0.1;
+    const lz = -3.6, ly = groundH(lx, lz) - 0.1; if (LV.lanternAt && LV.lanternAt(M, lx, ly, lz)) continue;   // a level's own lantern
     box(M, lx - 0.16, ly, lz - 0.16, lx + 0.16, ly + 0.85, lz + 0.16, C.rock, 0, 0);
     box(M, lx - 0.3, ly + 0.85, lz - 0.3, lx + 0.3, ly + 1.0, lz + 0.3, C.rock, 0, 0);
     box(M, lx - 0.22, ly + 1.0, lz - 0.22, lx + 0.22, ly + 1.45, lz + 0.22, [0.25, 0.22, 0.24], 0, 0);
@@ -836,7 +847,7 @@ function buildWorld(q) {
     for (const xl of [b0 + 0.2, b1 - 0.2]) box(M, xl - 0.07, gy + 0.42, bz - 0.56, xl + 0.07, gy + 1.15, bz - 0.44, C.woodDark, 2, 1);
     box(M, b0, gy + 0.85, bz - 0.58, b1, gy + 1.08, bz - 0.5, C.wood, 2, 0); }
   // the cottage (home), on the back of the walkway
-  if (HOUSE) {
+  if (HOUSE && !HOUSE.own) {                       // own: the level builds the house itself, in decorate()
   const hx = HOUSE.x, hz = HOUSE.z, hb = HOUSE.y; cottageMesh(M, hx, hb, hz);
   // a stepping-stone path from the walkway to the door, and a low fence
   for (let k = 0; k < 4; k++) ell(M, [hx + Math.sin(k) * 0.15, groundH(hx, hz + 1.6 + k * 0.7) + 0.02, hz + 1.6 + k * 0.7], 0.32, 0.06, 0.24, 7100 + k, C.rock, 0, 4, 8, 0.1);
@@ -844,17 +855,17 @@ function buildWorld(q) {
   for (const sd of [-1, 1]) box(M, Math.min(hx + sd * 2.4, hx + sd * 5.1), groundH(hx + sd * 3.6, hz + 1.6) + 0.45, hz + 1.57, Math.max(hx + sd * 2.4, hx + sd * 5.1), groundH(hx + sd * 3.6, hz + 1.6) + 0.55, hz + 1.63, C.wood, 2, 0);
   }
   // hedge at the end of the walk
-  for (let z = ZB; z < ZF + 0.5; z += 1.1) ell(M, [W + 1.2, colTopG(W - 1) + 2.6, z], 1.5, 1.6, 1.2, 1900 + Math.round(z * 10), C.leafDeep, 3, 6, 9, 0.3);
+  if (!LV.openEnd) for (let z = ZB; z < ZF + 0.5; z += 1.1) ell(M, [W + 1.2, colTopG(W - 1) + 2.6, z], 1.5, 1.6, 1.2, 1900 + Math.round(z * 10), C.leafDeep, 3, 6, 9, 0.3);
   // foreground: dark trunks between the camera and Clawd, and leafy bushes along the bottom edge
   if (!LV.cave) for (let x = 6; x < W; x += 19 + h1(x) * 4) { if ((regionAt(x).trees === 'lone' && h1(x * 3) > 0.4) || (LV.clearForeground || []).some(([a, b]) => x > a && x < b)) continue; tree(x, 5, colTopG(Math.min(W - 1, Math.floor(x))) - 10, 1.3, 2000 + Math.round(x), { h: 26, canopy: false, branches: 0, dark: true }); }
   // an overhead canopy between the camera and Clawd, framing the top of the view in wooded regions (Ori's dark leafy frame)
   for (let x = -6; x < W + 6; x += 3.2 + R() * 3) {
     const reg = regionAt(x); if (!reg.canopy || R() > reg.canopy) continue;
     let top = -99; for (let k = -7; k <= 7; k++) top = Math.max(top, colTopG(Math.max(0, Math.min(W - 1, Math.floor(x + k)))));
-    const y = top + 8.3 + R() * 1.6, z = 1.8 + R() * 2.4;
-    leafClump(M, [x, y, z], 1.8 + R() * 1.4, 1.1 + R() * 0.6, 1.0, 8000 + Math.round(x * 10), [C.leafDeep, C.leaf, C.leafDeep][Math.floor(R() * 3)], lo ? 60 : 140);
-    if (R() < 0.6) { const pts = [], rads = []; for (let u = 0; u <= 6; u++) { const t = u / 6; pts.push([x - 3 + t * 6, y + 0.9 + Math.sin(t * Math.PI) * 0.4, z - 0.3]); rads.push(0.12 * (1 - Math.abs(t - 0.5))); } tube(M, pts, rads, 5, C.barkDark, 10, 0); }
-    for (let k = 0; k < 3; k++) { const vx = x + (R() - 0.5) * 3, len = 1 + R() * 2.5, vp = [], vr = []; for (let u = 0; u <= 5; u++) { const t = u / 5; vp.push([vx + Math.sin(t * 2 + k) * 0.15, y - 0.6 - t * len, z]); vr.push(0.03); } tube(M, vp, vr, 3, C.leafDeep, 3, 1); }
+    const y = top + 8.3 + R() * 1.6, z = 1.8 + R() * 2.4, Q = on(x, z);
+    leafClump(Q, [x, y, z], 1.8 + R() * 1.4, 1.1 + R() * 0.6, 1.0, 8000 + Math.round(x * 10), [C.leafDeep, C.leaf, C.leafDeep][Math.floor(R() * 3)], lo ? 60 : 140);
+    if (R() < 0.6) { const pts = [], rads = []; for (let u = 0; u <= 6; u++) { const t = u / 6; pts.push([x - 3 + t * 6, y + 0.9 + Math.sin(t * Math.PI) * 0.4, z - 0.3]); rads.push(0.12 * (1 - Math.abs(t - 0.5))); } tube(Q, pts, rads, 5, C.barkDark, 10, 0); }
+    for (let k = 0; k < 3; k++) { const vx = x + (R() - 0.5) * 3, len = 1 + R() * 2.5, vp = [], vr = []; for (let u = 0; u <= 5; u++) { const t = u / 5; vp.push([vx + Math.sin(t * 2 + k) * 0.15, y - 0.6 - t * len, z]); vr.push(0.03); } tube(Q, vp, vr, 3, C.leafDeep, 3, 1); }
   }
   // the bushes in front sit as low as the lowest ground close by, so a bush on high ground doesn't hide a step or a pit beside it
   const FGB = TOP.map((_, x) => { let m = 1e9; for (let k = -4; k <= 4; k++) m = Math.min(m, TOP[clamp(x + k, 0, W - 1)]); return Math.max(m, TOP[x] - 7); }), fgBase = (x) => FGB[clamp(Math.floor(x), 0, W - 1)] - 3.7;
@@ -870,6 +881,7 @@ function buildWorld(q) {
     for (let u = 0; u <= 8; u++) { const t = u / 8; pts.push([x + t * span, y + Math.sin(t * Math.PI) * hgt, z + Math.sin(t * 5 + i) * 0.2]); rads.push(0.12 * (1 - Math.abs(t - 0.5))); }
     tube(M, pts, rads, 5, C.barkDark, 10, 0);
   }
+  if (LV.finish) LV.finish(M, { VS, groundH, clamp, sstep, lamplit });      // a last pass over every vertex: light worked out ahead, a trodden path
   CHUNKS = chunkMesh(M);
   return { world: CHUNKS };
 }
@@ -939,7 +951,7 @@ const CLAWD_SCALE = 1.22;   // how big he's drawn (his physics box is unchanged)
 function clawdPos(g, a) {
   const P = g.p, x = lerp(P.px, P.x, a) + TU.w / 2, y = lerp(P.py, P.y, a);
   const inK = g.mode === 'end' && !g.finale ? easeIO((g.endT - 1.3) / 1.6) : 0;
-  return { x, y, z: HOUSE ? lerp(0, HOUSE.z + 1.05, inK) : 0, fade: g.mode === 'end' && !g.finale ? 1 - easeIO((g.endT - 2.4) / 0.7) : 1 };
+  return { x, y, z: HOUSE ? lerp(0, HOUSE.inside ?? HOUSE.z + 1.05, inK) : 0, fade: g.mode === 'end' && !g.finale ? 1 - easeIO((g.endT - 2.4) / 0.7) : 1 };
 }
 // the ghost paths, and how far each has come into being since he got what shows it (0..1, one after the other from the left)
 const GHOSTLY = PLANKS.concat(SLABS).filter((p) => p.needs);
@@ -1035,6 +1047,7 @@ function propsMesh(M, g, a) {
     const mid = (p.x0 + p.x1) / 2, half = (p.x1 - p.x0) / 2 * k; box(M, mid - half + 0.05, y1 - 0.07, -0.85, mid + half - 0.05, y1, 0.25, [0.34, 0.92, 0.98], 6, 0.80 + 0.08 * Math.sin(t * 1.6 + p.x0));
   }
   if (LV.critters) for (const c of LV.critters) critter(M, g, c);
+  if (LV.moving) LV.moving(M, { g, t, vtx, clamp, easeIO });       // a level's own moving things (the cottage's door)
   // the leaf he glides under, held over his head like an umbrella
   const A = g.a, P = g.p;
   if (A.glide > 0.03 && g.has.glide) {
@@ -1200,13 +1213,13 @@ function glowMesh(g, a, camR, camU, lk, eye) {
     let p = followerPos(g, k, got.length, cx, cy - 0.38, cz);
     const join = clamp((t - w.got) / 0.6, 0, 1); p = mixv([w.x, w.y, 0.1], p, easeIO(join));
     let fadeW = 1;
-    if (g.mode === 'end' && HOUSE) { const u = easeIO((g.endT - 0.6 - (k * 0.12) / Math.max(1, got.length / 16)) / 1.8); const win = [HOUSE.x + (k % 2 ? 1.15 : -1.15), HOUSE.y + 1.2, HOUSE.z + 1.35]; p = mixv(p, win, u); fadeW = 1 - 0.9 * u; }
+    if (g.mode === 'end' && HOUSE) { const u = easeIO((g.endT - 0.6 - (k * 0.12) / Math.max(1, got.length / 16)) / 1.8); const win = WINDOWS[k % WINDOWS.length]; p = mixv(p, win, u); fadeW = 1 - 0.9 * u; }
     const crowd = 1 / Math.sqrt(Math.max(1, got.length / 5));   // the more he carries, the softer each one
     spr(p, 0.34, wispCol, 0.14 * fadeW * crowd, 0); spr(p, 0.065, wispCore, (0.55 + 0.3 * crowd) * fadeW, 1);
   });
   // cottage windows, brighter as the wisps arrive; lit lanterns along the path
   const endGlow = g.mode === 'end' ? easeIO((g.endT - 1.5) / 1.5) : 0;
-  if (HOUSE) for (const wx of [HOUSE.x - 1.15, HOUSE.x + 1.15]) spr([wx, HOUSE.y + 1.2, HOUSE.z + 1.5], 0.9 + 0.4 * endGlow, [1, 0.7, 0.36], 0.25 + 0.35 * lk + endGlow * 0.35, 0);
+  for (const w of WINDOWS) spr([w[0], w[1], w[2] + 0.15], 0.9 + 0.4 * endGlow, [1, 0.7, 0.36], 0.25 + 0.35 * lk + endGlow * 0.35, 0);
   if (HOUSE && endGlow > 0) spr([HOUSE.x, HOUSE.y + 0.65, HOUSE.z + 1.4], 0.8 * endGlow, [1, 0.75, 0.42], 0.5 * endGlow, 0);
   if (LV.glow) LV.glow(spr, { g, t, lk, camX, bar });
   // ghost paths: a shimmer of motes where one waits; once he has the light, a body of light under the tread that brightens and
@@ -1232,7 +1245,7 @@ function glowMesh(g, a, camR, camU, lk, eye) {
   for (const s of g.sparks) { const u = easeIO((t - s.t) / 0.55); if (u >= 1) continue; const p = [lerp(s.x0, s.x1, u), lerp(s.y0, s.y1, u) + Math.sin(u * Math.PI) * 1.4, lerp(0.2, s.z1, u)];
     spr(p, 0.35, wispCol, 0.6, 0); spr(p, 0.08, wispCore, 1.2, 1); }
   // chimney smoke: soft puffs drifting up from the cottage
-  if (HOUSE) for (let k = 0; k < 10; k++) { const u = (t * 0.12 + k / 10) % 1, p = [HOUSE.x + 1.02 + u * 1.2 + Math.sin(t * 0.7 + k) * 0.2 * u, HOUSE.y + 4.2 + u * 4.5, HOUSE.z - 0.3];
+  if (HOUSE) for (let k = 0; k < 10; k++) { const u = (t * 0.12 + k / 10) % 1, sm = HOUSE.smoke || [HOUSE.x + 1.02, HOUSE.y + 4.2, HOUSE.z - 0.3], p = [sm[0] + u * 1.2 + Math.sin(t * 0.7 + k) * 0.2 * u, sm[1] + u * 4.5, sm[2]];
     if (Math.abs(p[0] - camX) < 26) spr(p, 0.3 + u * 1.1, mixv([0.6, 0.5, 0.5], [0.35, 0.45, 0.65], lk), 0.08 * (1 - u) * Math.min(1, u * 6), 0); }
   // fireflies and motes in depth: gold at dusk, green-cyan at night; more in the grove, the ravine and on the path
   const fcol = mixv([1, 0.82, 0.5], [0.55, 1.0, 0.75], lk);
@@ -1303,7 +1316,7 @@ const SUNDIR = norm([-0.38, 0.62, -0.69]);   // the key light comes from behind,
 function view(g, Wpx, Hpx, a) {
   const Cm = g.cam, cam = { x: lerp(Cm.px, Cm.x, a), y: lerp(Cm.py, Cm.y, a) };
   const zoom = lerp(Cm.pzoom, Cm.zoom, a), dive = lerp(Cm.pdive, Cm.dive, a), lift = lerp(Cm.plift, Cm.lift, a);
-  const wide = clamp((zoom - 1) / 0.9, 0, 1), vista = wide * vistaK(cam.x);
+  const wide = clamp((zoom - 1) / 0.9, 0, 1), vista = wide * (LV.vistaCam || vistaK)(cam.x);
   const sway = Math.sin(g.t * 0.35) * 0.15;
   // at the overlook the camera climbs and looks down over the valley
   const eye = [cam.x - 0.4 + sway, cam.y + 3.4 + lift + 2.2 * wide + dive * 2.2 + 3.5 * vista, CAM_DIST * zoom];
@@ -1326,6 +1339,9 @@ function frame(g, lookKey, Wpx, Hpx, a) {
     L.fogNF = [lerp(L.fogNF[0], 12, wet), lerp(L.fogNF[1], 42, wet)]; L.sunCol = L.sunCol.map((c) => c * (1 - 0.55 * wet));
     L.gain = mixv(L.gain, [0.82, 1.04, 1.1], wet); L.bloom = lerp(L.bloom, L.bloom * 1.4, wet); L.capGlow = Math.max(L.capGlow, wet);
   }
+  // a view that stands open (LV.openAt(x), 0..1): the haze begins later and ends far off; and the level can say where the moon stands
+  const open = LV.openAt ? LV.openAt(cam.x) * (1 - wet) * (1 - dive) : 0;
+  if (LV.moonAt) L.sunSky = LV.moonAt(cam.x, lk, L.sunSky);
   const camR = [V[0], V[4], V[8]], camU = [V[1], V[5], V[9]];
   const SM = g.dof === false ? 1024 : 2048, ext = 28 * Math.max(1, 0.75 * zoom);
   const lc = [cam.x, cam.y + 2, -2];
@@ -1342,26 +1358,26 @@ function frame(g, lookKey, Wpx, Hpx, a) {
   if (LV.lights) for (const p of LV.lights({ g, cam, lk, dive })) pls.push(p);
   const endGlow = g.mode === 'end' ? clamp((g.endT - 1.5) / 1.5, 0, 1) : 0;
   if (GARDEN.length && g.home && Math.abs(cam.x - HOUSE.x) < 34) { const k = Math.min(1, g.home / GARDEN.length); for (const [dx, dy, dz] of [[-7, 1, -1.5], [6, 1, -1.5], [-12, 5, -2.5]]) pls.push([HOUSE.x + dx, HOUSE.y + dy, dz, 5 + 3 * k, 1.0 * k, 0.72 * k, 0.42 * k]); }
-  if (HOUSE) pls.push([HOUSE.x, HOUSE.y + 0.8, HOUSE.z + 2.6, 4.5 + 2 * endGlow, (0.75 + 0.35 * endGlow) * (0.4 + 0.6 * lk), (0.5 + 0.28 * endGlow) * (0.4 + 0.6 * lk), (0.26 + 0.12 * endGlow) * (0.4 + 0.6 * lk)]);
+  if (HOUSE) pls.push([...(HOUSE.lamp || [HOUSE.x, HOUSE.y + 0.8, HOUSE.z + 2.6]), 4.5 + 2 * endGlow, (0.75 + 0.35 * endGlow) * (0.4 + 0.6 * lk), (0.5 + 0.28 * endGlow) * (0.4 + 0.6 * lk), (0.26 + 0.12 * endGlow) * (0.4 + 0.6 * lk)]);
   pls = pls.map((p, i) => [i ? Math.hypot(p[0] - cam.x, (p[1] - cam.y) * 1.2) : 0, p]).sort((u, v) => u[0] - v[0]).slice(0, 8).map((u) => u[1]);
   const PL = [], PC = [];
   for (let i = 0; i < 8; i++) { const p = pls[i] || [0, -99, 0, 0, 0, 0, 0]; PL.push(p[0], p[1], p[2], p[3]); PC.push(p[4], p[5], p[6], 0); }
   const scene = {
     uVP: VP, uLVP: LVP, uInvVP: inv4(VP), uCam: eye, uTime: g.t, uTexel: 1 / SM,
     uSunDir: SUNDIR, uSunCol: L.sunCol, uFill: L.fill, uSkyCol: L.sky, uGndCol: L.gnd, uShade: L.shade, uRim: L.rim, uFogCol: L.fog, uFogHi: L.fogHi,
-    uFog: [L.fogNF[0] + (CAM_DIST * zoom - 19.5) + 10 * vista, L.fogNF[1] + (CAM_DIST * zoom - 19.5) + 55 * vista], uGlowFog: L.glowFog,
-    uGrassA: L.grassA, uGrassB: L.grassB, uLeafK: L.leafK, uCapGlow: L.capGlow, uDive: dive, uCave: LV.cave ? 1 : 0, uMist: LV.sea ? 0.08 : 0.5, uWarm: 1 - lk, uPool: [cx, cy, pos.z, L.pool], uPL: PL, uPC: PC,
+    uFog: [L.fogNF[0] + (CAM_DIST * zoom - 19.5) + 10 * Math.max(vista, open), L.fogNF[1] + (CAM_DIST * zoom - 19.5) + Math.max(55 * vista, 125 * open)], uGlowFog: L.glowFog,
+    uGrassA: L.grassA, uGrassB: L.grassB, uLeafK: L.leafK, uCapGlow: L.capGlow, uDive: dive, uCave: LV.cave ? 1 : 0, uLamp: [1.40, 0.86, 0.42].map((c) => c * lerp(0.55, 1, lk) * (1 + 0.03 * Math.sin(g.t * 7.3) * Math.sin(g.t * 3.1))), uMist: LV.sea ? 0.08 : 0.5, uWarm: 1 - lk, uPool: [cx, cy, pos.z, L.pool], uPL: PL, uPC: PC,
     uWater: (() => { const s = LV.sea || (WATER.length ? { x0: Math.min(...WATER.map((w) => w.x0)), x1: Math.max(...WATER.map((w) => w.x1)), top: WATER[0].top } : null); return s ? [s.x0, s.x1, s.top, 1] : [0, 0, 0, 0]; })(),
-    uSkyTop: L.skyTop, uSkyHor: L.skyHor, uSkyLow: L.skyLow, uCloud: L.cloud, uSunSky: norm(L.sunSky), uGlow: L.glow, uDisc: L.disc, uStars: L.stars,
+    uSkyTop: L.skyTop, uSkyHor: L.skyHor, uSkyLow: L.skyLow, uCloud: L.cloud, uSunSky: norm(L.sunSky), uGlow: L.glow, uDisc: L.disc, uStars: L.stars, uMoon: open * lk,
   };
   const dip = g.blink > 0 ? sstep(0, 1, Math.abs(g.blink / BLINK - 0.5) * 2) : 1;   // the picture goes dark and back while he's put back
   const focus = Math.hypot(eye[0] - cx, eye[1] - cy, eye[2] - pos.z);
   const vis = [], svis = [];
-  CHUNKS.forEach((c, i) => { if (inView(VP, c.box)) vis.push(i); if (inView(LVP, c.box)) svis.push(i); });
+  CHUNKS.forEach((c, i) => { if (inView(VP, c.box)) vis.push(i); if (c.box[5] > -58 && inView(LVP, c.box)) svis.push(i); });      // the far hills throw no shadow he could see
   return {
     lk, VP, vis, svis, shadow: { uLVP: LVP }, scene,
     dyn: { clawd: clawdMesh(g, a), glow: glowMesh(g, a, camR, camU, lk, eye) },
-    post: [{ prog: 'post', u: { uRes: [Wpx, Hpx], uGain: L.gain.map((v) => v * dip), uLift: L.lift.map((v) => v * dip), uVig: L.vig, uSat: L.sat, uBloom: L.bloom, uTime: g.t, uNF: [NEAR, FAR], uVP: VP, uInvVP: scene.uInvVP, uCam: eye, uFocus: focus, uDof: g.dof === false ? 0 : 1,
+    post: [{ prog: 'post', u: { uRes: [Wpx, Hpx], uGain: L.gain.map((v) => v * dip), uLift: L.lift.map((v) => v * dip), uVig: L.vig, uSat: L.sat, uBloom: L.bloom, uTime: g.t, uNF: [NEAR, FAR], uVP: VP, uInvVP: scene.uInvVP, uCam: eye, uFocus: focus, uDof: g.dof === false ? 0 : 1 - 0.7 * open,
       uHold: (() => { const w = VP[3] * cx + VP[7] * cy + VP[15], q = [(VP[0] * cx + VP[4] * cy + VP[12]) / w, (VP[1] * cx + VP[5] * cy + VP[13]) / w]; return [q[0] / 2 + 0.5, q[1] / 2 + 0.5, 0.19 / zoom, 0.55 * (1 - lk) * (g.mode === 'title' ? 0.4 : 1) * pos.fade]; })() } }],
   };
 }
@@ -1399,7 +1415,7 @@ void main() {
   sky: {
     vs: FULL,
     fs: HEAD + NOISE + `in vec2 vUV; out vec4 oC;
-uniform mat4 uInvVP; uniform vec3 uCam, uSkyTop, uSkyHor, uSkyLow, uCloud, uSunSky, uGlow, uDisc; uniform float uStars, uTime, uDive;
+uniform mat4 uInvVP; uniform vec3 uCam, uSkyTop, uSkyHor, uSkyLow, uCloud, uSunSky, uGlow, uDisc; uniform float uStars, uTime, uDive, uMoon;
 void main() {
   vec4 a = uInvVP * vec4(vUV * 2. - 1., 1., 1.); vec3 d = normalize(a.xyz / a.w - uCam);
   float e = d.y;
@@ -1409,8 +1425,9 @@ void main() {
   c = mix(c, uCloud, cl * .5);
   float sd = max(dot(d, uSunSky), 0.);
   c += uGlow * (pow(sd, 60.) * .55 + pow(sd, 8.) * .3 + pow(sd, 2.) * .08);
-  c = mix(c, uDisc, smoothstep(.9975, .9982, sd));
+  float disc = smoothstep(.9975, .9982, sd); c = mix(c, uDisc, disc);
   float lum = dot(c, vec3(.299, .587, .114)); c *= min(1., .82 / max(lum, .001));   // Clawd stays the brightest point
+  if (uMoon > .01) { vec2 q = vec2(d.x / -d.z - uSunSky.x / -uSunSky.z, d.y - uSunSky.y) * 17.; c *= 1. - disc * uMoon * vec3(.42, .30, .16) * smoothstep(.40, .66, fbm(q * 1.4 + 3.)); }   // seas on the moon's face
   vec2 sp = vec2(az, e) * 140.; vec2 id = floor(sp);
   float st = step(.986, hash(id)) * smoothstep(-.02, .12, e) * (.55 + .45 * sin(uTime * 2. + hash(id + 3.) * 40.));
   st *= smoothstep(.35, .0, length(fract(sp) - .5));
@@ -1422,9 +1439,10 @@ void main() {
   world: {
     vs: HEAD + `layout(location = 0) in vec3 aP; layout(location = 1) in vec3 aN; layout(location = 2) in vec3 aC; layout(location = 3) in vec2 aM;
 uniform mat4 uVP, uLVP; uniform float uTime;
-out vec3 vW; out vec3 vN; out vec3 vC; out vec2 vM; out vec4 vL; out vec2 vUV;
+out vec3 vW; out vec3 vN; out vec3 vC; out vec2 vM; out vec4 vL; out vec2 vUV; out float vLamp;
 void main() {
   vec3 p = aP;
+  float id = floor(aM.x + .02); vLamp = clamp((aM.x - id) / .45, 0., 1.);
   float ck = mod(aM.y, 4.); vUV = vec2((ck > .5 && ck < 2.5) ? 1. : 0., ck > 1.5 ? 1. : 0.);
   if (aM.x > 11.5 && aM.x < 12.5) { float s = sin(uTime * 1.2 + p.x * .6 + p.y * .4); p.x += s * .05 * vUV.y; }
   if (aM.x > 4.5 && aM.x < 5.5) { float s = sin(uTime * 1.5 + p.x * .7 + p.z * .5) * .6 + sin(uTime * 3.1 + p.x * 2.1) * .2; p.x += s * .11 * aM.y; p.z += s * .03 * aM.y; }
@@ -1437,12 +1455,12 @@ void main() {
     vec2 g = amp * (cos(a.x) * .55 * vec2(.52, .22) + cos(a.y) * .35 * vec2(.21, -.55) + cos(a.z) * .2 * vec2(1.25, .8));
     nn = normalize(vec3(-g.x, 1., -g.y)); vUV = vec2(sin(a.x) * .5 + sin(a.z) * .3, 0.);
   }
-  vW = p; vN = nn; vC = aC; vM = aM;
+  vW = p; vN = nn; vC = aC; vM = vec2(id, aM.y);
   vL = uLVP * vec4(p + nn * .06, 1.);
   gl_Position = uVP * vec4(p, 1.);
 }`,
-    fs: HEAD + NOISE + `in vec3 vW; in vec3 vN; in vec3 vC; in vec2 vM; in vec4 vL; in vec2 vUV; out vec4 oC;
-uniform sampler2D uShadow;
+    fs: HEAD + NOISE + `in vec3 vW; in vec3 vN; in vec3 vC; in vec2 vM; in vec4 vL; in vec2 vUV; in float vLamp; out vec4 oC;
+uniform sampler2D uShadow; uniform vec3 uLamp;
 // the cut-out shapes of the cards: 0 a leaf, 1 a grass blade, 2 a fern frond
 bool cutOut(vec2 uv, float shape) {
   float w;
@@ -1501,13 +1519,18 @@ void main() {
     alb *= 1. - steep * .3;
     alb *= 1. - .18 * smoothstep(.55, .8, fbm(vW.xz * .8 + 7.));
     trans = (1. - steep) * .35; wrap = .3;
+    if (vM.y > .01) {                   // a trodden path: bare earth where feet go, ragged at its edges
+      float tr = smoothstep(.30, .62, vM.y + (fbm(vW.xz * 4.5) - .5) * .7);
+      alb = mix(alb, vec3(.44, .33, .25) * mix(.70, 1.12, fbm(vW.xz * vec2(3., 6.))), tr); trans *= 1. - tr;
+    }
   } else if (mat < 2.5) {               // wood
     vec2 uv = abs(n.y) > .5 ? vW.xz : (abs(n.z) > .5 ? vW.xy : vW.zy);
-    if (vM.y > .5) uv = uv.yx;
+    float own = step(1.5, vM.y);        // extra 2 and 3: squared timber (along x, along y), in one piece and only a little mossy
+    if (vM.y - 2. * own > .5) uv = uv.yx;
     float gr = noise(vec2(uv.x * 1.3, uv.y * 26.)) * .6 + noise(vec2(uv.x * 4., uv.y * 60.)) * .4;
     alb *= mix(.62, 1.15, gr);
-    alb *= 1. - .45 * (1. - smoothstep(.0, .025, abs(fract(uv.x * .9) - .5) - .47));
-    if (n.y > .5) alb = mix(alb, uGrassA * 1.1, smoothstep(.5, .75, fbm(vW.xz * 3.)) * .8);
+    alb *= mix(1. - .45 * (1. - smoothstep(.0, .025, abs(fract(uv.x * .9) - .5) - .47)), .85, own);
+    if (n.y > .5) alb = mix(alb, uGrassA * 1.1, smoothstep(.5, .75, fbm(vW.xz * 3.)) * mix(.8, .3, own));
   } else if (mat < 3.5) {               // leaves: clumps of leaves with dark gaps, light comes through from behind
     vec3 an = abs(n); an /= an.x + an.y + an.z;
     float cl = (fbm(vW.xy * 4.) * an.z + fbm(vW.zy * 4.) * an.x + fbm(vW.xz * 4.) * an.y) * .65
@@ -1551,6 +1574,10 @@ void main() {
   } else if (mat > 14.5 && mat < 15.5) { // flower heads: soft, light coming through
     wrap = .6; trans = .7;
   }
+  if (mat > 17.5 && mat < 18.5) {       // glass: mostly what's behind it, more of it toward its edges
+    float e = 1. - abs(dot(n, normalize(uCam - vW))); if (door(gl_FragCoord.xy) > .16 + .75 * e * e) discard;
+    spec = .6; wrap = .5;
+  }
   float sh = shadowAt();
   vec3 L = uSunDir;
   float nl = dot(n, L);
@@ -1567,12 +1594,14 @@ void main() {
   col *= mix(uPool.w, 1.05, smoothstep(12., 3., pd));
   vec3 H = normalize(L + V);
   col += uSunCol * pow(max(dot(n, H), 0.), 20.) * spec * sh;
+  vec3 petal = alb * 1.3 + .04;         // the most a flower head may show: light close by would bleach it
   for (int i = 0; i < 8; i++) {
     vec3 d = uPL[i].xyz - vW; float r = uPL[i].w; float dd = length(d);
     float k = max(0., 1. - dd / max(r, .001)); k *= k;
     float lam = max(dot(n, d / max(dd, .001)), 0.) * .8 + .2;
     col += alb * uPC[i].rgb * k * lam * (1. + trans * .6);
   }
+  col += alb * uLamp * vLamp * (1. + trans * .5);   // lamp light worked out ahead
   // rim light from the sky behind
   float rim = pow(1. - max(dot(n, V), 0.), 2.5) * (.4 + .6 * max(dot(n, vec3(L.x, 0., L.z) * -1. + vec3(0., .3, 0.)), 0.) + .3);
   col += uRim * rim * (mat > 3.5 && mat < 4.5 ? .5 : .22) * (.4 + .6 * sh) * ao;
@@ -1582,7 +1611,7 @@ void main() {
   if (mat > 10.5 && mat < 11.5) col += alb * uCapGlow * .9;      // mushroom caps glow at night
   if (mat > 3.5 && mat < 4.5) col += alb * mix(.2, .1, uWarm);
   if (mat > 13.5 && mat < 14.5) col = alb * .85 + uGlowFog * pow(max(dot(reflect(-V, vec3(0., 1., 0.)), uSunSky), 0.), 30.) * .9;
-  if (mat > 14.5 && mat < 15.5) col += alb * uCapGlow * .25;
+  if (mat > 14.5 && mat < 15.5) { col += alb * uCapGlow * .25; if (vM.y > .5) col = min(col, petal); }
   float mirror = 0.;
   if (mat > 16.5 && mat < 17.5) {       // a veil: rising strands of dark, violet light in their veins (colour: how open, across, which sheet; extra: sheet + up)
     float id = floor(vM.y), up = fract(vM.y) / .9, across = pow(max(sin(vC.g * 3.1416), 0.), .8), sx = vW.x + sin(vW.y * .7 + uTime * .8 + id) * .22 + (noise(vec2(vW.y * .9 - uTime * 1.1, id)) - .5) * .5;
@@ -1601,6 +1630,7 @@ void main() {
     float F = .05 + .95 * pow(1. - max(dot(wn, V), 0.), 4.);
     vec3 skyc = mix(uSkyHor, uSkyTop, smoothstep(-.02, .42, R.y)); skyc = mix(skyc, vec3(.09, .34, .44), uDive * (1. - vM.y) * max(smoothstep(1.5, -5., vW.y), uCave) * (1. - .6 * uCave));   // down in the Hollow it's the haze that shows in it
     vec3 deep = mix(vec3(.012, .05, .10), vec3(.03, .20, .24), mix(.8, clamp(vUV.x * .6 + .25, 0., 1.), vM.y)) + uSkyCol * .05;
+    F = max(F, vC.g * (.42 + .3 * rp.x));     // a garden pond (green): mostly sky, in soft patches
     col = mix(deep, skyc * mix(.95, .75, vM.y), F);
     float mn = max(dot(R, uSunSky), 0.); col += uDisc * (min(pow(mn, 300.) * 4.5, 1.6) * (.35 + .65 * smoothstep(.35, .65, noise(vW.xz * vec2(1.3, 2.6) * mix(1., .35, far) + uTime * vec2(.4, -.3)))) * mix(1., .55, far) + pow(mn, 40.) * .22);
     for (int i = 0; i < 8; i++) { vec3 d = uPL[i].xyz - vW; float dd = length(d), k = max(0., 1. - dd / max(uPL[i].w * 1.8, .001)); col += uPC[i].rgb * k * k * (pow(max(dot(R, d / max(dd, .001)), 0.), 24.) * 1.6 + .05); }
@@ -1609,7 +1639,7 @@ void main() {
     float crest = smoothstep(.52, .8, vUV.x + (lace - .5) * .9) * vM.y * (1. - far) * .5;
     float surf = vC.r * smoothstep(.75 - .55 * vC.r, .95 - .35 * vC.r, lace + .18 * sin(uTime * 1.3 + vW.x * .8 + vW.z * .5));
     float froth = clamp(max(crest, surf), 0., 1.) * .85; col = mix(col, (uSkyCol * 1.3 + vec3(.34, .42, .48)) * (.75 + .5 * lace), froth);
-    mirror = clamp(.25 + F, 0., 1.) * mix(.92, .5, vM.y) * (1. - froth) * (1. - .6 * far);
+    mirror = clamp(.25 + F, 0., 1.) * mix(.92, .5, vM.y) * (1. - froth) * (1. - .6 * far) * (1. - vC.g);
   }
   // foreground: dark and soft (the depth blur does the rest), not black
   float fg = smoothstep(2.6, 3.6, vW.z);

@@ -49,6 +49,17 @@ Clawd's z + 1.6 thins to a screen door around him, so keep level faces at z <= 1
    `crystals(M, x, y, z, up, size, n, seed, col, glow)`.
    `grass: true` on a slab grows grass on its top. A level whose pit is a sea says `sea: { x0, x1, top }` (tint and
    splash), and `openSea: true` takes the far land away where `vistaK` opens the view.
+   A place that is made by hand rather than scattered (the hub's garden, `levels/cottage.js`) has more to say:
+   `bare(x, z)` true where the engine must scatter nothing; `dip(x, z)` how far the ground sinks (a pond, a path going down);
+   `house: { own: true, windows, smoke, inside, lamp }` when `decorate()` builds the house; `lanternAt(M, x, y, z)` draws the
+   level's own lantern; `openEnd: true` leaves out the hedge at the end; `ridgeDrop(x, z)` lowers the engine's far ridges;
+   `openAt(x)` 0..1 where the view stands open (the haze starts later and ends far off, less blur behind him);
+   `moonAt(x, lk, was)` where the sun or moon stands; `vistaCam(x)` the camera's own `vistaK`; `finish(M, tools)` a last pass over
+   every vertex; `moving(M, ctx)` things that move, built each frame (the door).
+   Lamp light can be worked out ahead: `lamplit(material, 0..1)` (in `finish`'s tools) puts a point's share of it beside its material number, and the
+   shader adds it, brighter at blue hour. A path is the ground material (1) with `extra` as how trodden it is; `extra` 2 or 3 on
+   wood is squared timber; material 18 is glass; a garden pond is water (16) with green 1.
+   Ready-made shapes from Blender: see `tools/cottage-blender/README.md` and `stamp()` in `levels/cottage.js`.
 4. Load it in `index.html` with a `<script src="look-test/walk/levels/<key>.js">` after the engine, open `index.html?level=<key>`.
 5. Prove it: add the key to the keys loop in `check-walk25d.js` if it has keys or gates (otherwise
    copy the act 1 reach and soft-lock block), and run `ONLY=<key> node look-test/check-walk25d.js`.

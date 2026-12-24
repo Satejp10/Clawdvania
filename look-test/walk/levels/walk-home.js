@@ -131,7 +131,7 @@ L.decorate = function (B) {
       for (let k = 0; k < pts.length - 1; k++) { const [x0, z0] = pts[k], [x1, z1] = pts[k + 1], w = 0.45;
         quad(M, [x0 - w, groundH(x0 - w, z0) + 0.04, z0], [x0 + w, groundH(x0 + w, z0) + 0.04, z0], [x1 + w, groundH(x1 + w, z1) + 0.04, z1], [x1 - w, groundH(x1 - w, z1) + 0.04, z1], [0, 1, 0], [0.5, 0.6, 0.8], 14, 0); } }
     // the back gate beside the cottage, where the back path goes down to the Hollow (an exit when it's played as part of the world)
-    { const gx = 296, gz = -2.2, gy = 10;
+    if (!L.house.own) { const gx = 296, gz = -2.2, gy = 10;      // (the cottage's own garden brings a gate with it)
       for (const dx of [-1.05, 1.05]) tube(M, [[gx + dx, gy - 0.3, gz], [gx + dx, gy + 2.5, gz]], [0.13, 0.11], 6, C.wood, 2, 0);
       { const pts = [], rads = []; for (let k = 0; k <= 10; k++) { const t = k / 10; pts.push([gx - 1.05 + 2.1 * t, gy + 2.45 + Math.sin(t * Math.PI) * 0.55, gz]); rads.push(0.09); } tube(M, pts, rads, 5, C.wood, 2, 0); }
       for (const y of [0.45, 1.25]) box(M, gx - 0.95, gy + y, gz - 0.06, gx + 0.95, gy + y + 0.12, gz + 0.06, C.wood, 2, 0);
@@ -157,5 +157,6 @@ L.glow = function (spr, { t, lk, camX, g }) {
     spr([vx, vy, vz], 0.9 + 0.6 * h1(i * 7), [1, 0.72, 0.38], 0.45 * fl * (lk - 0.3), 0); spr([vx, vy, vz], 0.2, [1, 0.88, 0.6], 0.9 * fl * (lk - 0.3), 1); }
 };
 
+if (root.CLAWDVANIA_HOME) root.CLAWDVANIA_HOME(L);            // the cottage, its garden and the valley behind it (levels/cottage.js)
 (root.CLAWDVANIA_LEVELS = root.CLAWDVANIA_LEVELS || {})['walk-home'] = L;
 })(typeof window !== 'undefined' ? window : globalThis);

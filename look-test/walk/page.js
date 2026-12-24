@@ -6,7 +6,7 @@
 // and drawing (the rooms already built, the next ones made in a worker); moving between rooms; input; the loop; the
 // play report; the Acts menu; the map; leaving and coming back (a hidden tab, a lost graphics context).
 (function () {
-  const VERSION = 'v0.8';
+  const VERSION = 'v0.9';
   const $ = (id) => document.getElementById(id);
   const qs = new URLSearchParams(location.search), levels = window.CLAWDVANIA_LEVELS || {}, WORLD = window.CLAWDVANIA_WORLD, MAP = window.CLAWDVANIA_MAP;
   // the world (walk/world.js) unless the address names one act (?level=old-oak plays that act on its own, as before);

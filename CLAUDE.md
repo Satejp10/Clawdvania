@@ -31,7 +31,8 @@ The current build, as facts rather than rules:
   `.claude/context/plans/world.md`). Its checks are `node look-test/check-walk25d.js` (`ONLY=world`
   for the joined world), `check-real-page.js` (the real page on a real WebGL2 context, in Node) and
   `playthrough.js` (the whole game by key presses, start to ending). After a change to a level's
-  rock, wisps or keys, or to the moves, run all three (`playthrough.js plan` first).
+  rock, wisps or keys, or to the moves, run all three (`playthrough.js plan` first). The hub's cottage and
+  garden were designed in Blender: `tools/cottage-blender/README.md` says how to change them.
 - **The 2D game** (v0.5, live 2026-12-22 to 2026-12-23) is now `v05.html`, one self-contained
   file: vanilla JS drawing the world with WebGL2 and the HUD with Canvas 2D, with no engine,
   library, build step or asset files, and it runs from `file://`. Playing it needs nothing
